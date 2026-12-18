@@ -1,3 +1,4 @@
+import {tenantName} from './places.js';
 import { blocksShopEntry } from './room.js';
 import { passDepth } from './kitchens.js';
 
@@ -27,7 +28,7 @@ const menus={
 };
 
 function house(place,seed){
-  const name=place.name||'';
+  const name=tenantName(place);
   switch(place.kind){
     case 'italian':
       if(/john.s of 12th|trattoria|little italy|parmigiana/i.test(name))return 'trattoria';

@@ -215,11 +215,15 @@ export function personalNames(places, rare = 2) {
   return found;
 }
 /** What a place is called on a sign, on the map and on the phone: its trade name, or failing that the kind of place it is. */
-export const placeName = place => place.name || KIND[place.kind]?.label.toUpperCase() || 'SHOP';
+const defaultLabel = place => KIND[place.kind]?.label.toUpperCase() || 'SHOP';
+export const placeName = place => place.name || defaultLabel(place);
+// Only for simulation and matching records. A blank register entry remains blank
+// even if the art department gives its stall a name in the public edition.
+export const tenantName = place => place.registeredName ?? place.name ?? '';
 
 /** Layout, stock and house specials follow the same address across visits. */
 export function placeSeed(place) {
-  const text=`${placeName(place)}|${place.x}|${place.z}`;
+  const text=`${tenantName(place) || defaultLabel(place)}|${place.x}|${place.z}`;
   let h=2166136261;
   for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);
   return (h^(h>>>15))>>>0;
@@ -484,7 +488,8 @@ export function solveFrontages(places, footprints, isStreet, { reach = 28, homes
         Number(b.place.id.startsWith('o')) - Number(a.place.id.startsWith('o')) || a.place.id.localeCompare(b.place.id));
       const tenants = [];
       for (const front of claims) {
-        if (front.place.name && tenants.some(other => other.place.name === front.place.name &&
+        const trade = tenantName(front.place);
+        if (trade && tenants.some(other => tenantName(other.place) === trade &&
             other.place.kind === front.place.kind && Math.abs(along(other) - along(front)) < 15)) continue;
         tenants.push(front);
         if (tenants.length >= Math.max(1, Math.floor(wall.length / 5.5))) break;

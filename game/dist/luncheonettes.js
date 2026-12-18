@@ -1,3 +1,4 @@
+import {tenantName} from './places.js';
 import { blocksShopEntry } from './room.js';
 import { passDepth } from './kitchens.js';
 
@@ -13,7 +14,7 @@ const houses={
 };
 const names=Object.keys(houses);
 function style(r){
-  const name=r.place.name||'';
+  const name=tenantName(r.place);
   const i=r.seed>>>2;
   if(/\b(diner|luncheonette)\b/i.test(name))return ['chrome','fountain','stream'][i%3];
   if(/\b(grill|tavern|inn|chop|social|club)\b/i.test(name))return ['rail','club','stream'][i%3];

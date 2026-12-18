@@ -3,7 +3,7 @@ import {houseMenu} from './house-menus.js';
 // each is, not its prices: the menus and what they cost are the game's.
 import { dishStyle,drinkStyle } from './food-catalog.js';
 export {plateStyles} from './food-catalog.js';
-import { KIND, placeSeed } from './places.js';
+import { KIND, placeSeed, tenantName } from './places.js';
 import {spiceHouse} from './spice-house.js';
 import {sandwichMenu} from './salad-menu.js';
 import {houseSlice} from './slice-menu.js';
@@ -127,7 +127,7 @@ function offered(rows,place){
     place.kind==='pizza'?[houseSlice(place)].filter(Boolean):
     place.kind==='coffee'?cafeSpecials[cafeHouse(place,placeSeed(place))]:
     place.kind==='seafood'?['Glass of white wine']:
-    ['italian','french','steakhouse'].includes(place.kind) || place.kind==='bar' && /wine|vino|enoteca/i.test(place.name)?['Glass of red wine']:null;
+    ['italian','french','steakhouse'].includes(place.kind) || place.kind==='bar' && /wine|vino|enoteca/i.test(tenantName(place))?['Glass of red wine']:null;
   const rest=rows.slice(staples).map((row,i)=>[Math.imul(h^Math.imul(i+1,0x9e3779b1),0x85ebca6b)>>>0,i])
     .filter(([,i])=>!specials || !localOnly.has(rows[staples+i][0]) || specials.includes(rows[staples+i][0]))
     .sort((a,b)=>a[0]-b[0]);

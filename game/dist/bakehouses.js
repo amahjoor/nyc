@@ -1,7 +1,7 @@
 // Choose the trade before fitting the furniture. A counter on a narrow
 // frontage can turn through ninety degrees and keep the same case, kitchen
 // and hand-off marks as the wider version of the shop.
-import {placeName} from './places.js';
+import {tenantName} from './places.js';
 import {bays,displayUnit} from './retail-plan.js';
 
 const shops={
@@ -22,7 +22,7 @@ const shops={
 };
 
 export function bakeryStyle(place,seed){
-  const name=placeName(place);
+  const name=tenantName(place);
   const choose=items=>items[(seed>>>6)%items.length];
   if(place.kind==='icecream'){
     if(/gelat|sorbet|italian ice|amorino/i.test(name))return 'gelato';

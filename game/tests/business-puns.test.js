@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
-import {aliasForPlace, KIND, packPlace, unpackPlace} from '../dist/places.js';
+import {menuFor} from '../dist/menu.js';
+import {bakeryStyle} from '../dist/bakehouses.js';
+import {noodleHouse} from '../dist/noodle-houses.js';
+import {nightRoom} from '../dist/nightlife.js';
+import {aliasForPlace, KIND, packPlace, unpackPlace, placeSeed, tenantName} from '../dist/places.js';
 import {archiveName, archiveStock} from '../dist/archive-stock.js';
 import {ARCHIVE} from '../dist/archive-collection.js';
 import {parodyLabel, parodyFabric} from '../dist/business-puns.js';
@@ -55,5 +59,22 @@ test('every wardrobe house has a fictional label and every replaced print is loc
     assert.match(result.map,/^fictional\//);
     assert.ok(existsSync(new URL('tex/'+result.map,source)),result.map);
     if(part.id==='supreme-box-logo-hoodie')assert.equal(result.map,'fictional/subordinate.png');
+  }
+});
+
+test('rewriting the sign keeps the tenant, floor plan seed and kitchen specials intact',()=>{
+  for(const [kind,name,choose,style] of [
+    ['donuts','DUNKIN',bakeryStyle,'commuter'],['bagels','BLACK SEED BAGELS',bakeryStyle,'hearth'],
+    ['japanese','HIROHISA',noodleHouse,'hinoki'],['bar','SMALL WINE BAR',nightRoom,'cellar'],
+    ['club','PALLADIUM TIMES SQUARE',nightRoom,'dance'],['coffee','MAMAN'],['chinese','WO HOP'],
+    ['parking','RL MERCER STREET'],['bakery',''],['fruitstand',''],
+  ]){
+    const row=[32,-7,KIND[kind].index,name,14,780,''];
+    const original=unpackPlace(row,'test',false),edited=unpackPlace(row,'test',true);
+    assert.notEqual(edited.name,original.name);
+    assert.equal(tenantName(edited),name);
+    assert.equal(placeSeed(edited),placeSeed(original),name);
+    assert.deepEqual(menuFor(edited),menuFor(original),name);
+    if(choose)for(let i=0;i<17;i++)assert.equal(choose(edited,i*179),style,name);
   }
 });

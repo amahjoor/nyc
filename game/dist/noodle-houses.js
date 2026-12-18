@@ -1,6 +1,6 @@
 // A chef's counter, a short lunch line or a grill-room pass. Seating,
 // wall fittings and the working kitchen all use the same floor plan.
-import {placeName} from './places.js';
+import {tenantName} from './places.js';
 
 const houses={
   // plaster, woodwork, serving surface, upholstery, trim, light, prints
@@ -16,7 +16,7 @@ const houses={
 };
 
 export function noodleHouse(place,seed){
-  const name=placeName(place),n=(seed>>>9)%8;
+  const name=tenantName(place),n=(seed>>>9)%8;
   if(place.kind==='korean'){
     if(/c[oô]te|steak|jungsik|chophouse/i.test(name))return 'grill';
     if(/bbq|galbi|barbe(?:c|q)ue|gogi|jongro|hot pot|bulgogi/i.test(name))return 'galbi';

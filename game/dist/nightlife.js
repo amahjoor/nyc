@@ -1,6 +1,6 @@
 // A bar's service path, bar rail, booths, stage and back wall share one
 // plan. The same plan is used for interaction, collision and lighting.
-import {placeName} from './places.js';
+import {tenantName} from './places.js';
 import {guestVenue} from './guest-cast.js';
 
 const rooms={
@@ -17,14 +17,13 @@ const rooms={
 };
 
 export function nightRoom(place,seed){
-  const name=placeName(place),roll=(seed>>>13)%12;
+  const name=tenantName(place),roll=(seed>>>13)%12;
   // The room the guests play (guest-cast.js) has a dance floor and decks, whatever its lot would have drawn.
   if(guestVenue(name))return 'dance';
   if(place.kind==='club'){
-    const booking=place.registeredName || name;
-    if(/^public records$/i.test(booking))return 'listening';
-    if(/^(?:elsewhere|avant gardner|good room)$/i.test(booking))return 'loft';
-    if(/house of yes|disco|^marquee$|^le bain |night ?club/i.test(booking))return 'dance';
+    if(/^public records$/i.test(name))return 'listening';
+    if(/^(?:elsewhere|avant gardner|good room)$/i.test(name))return 'loft';
+    if(/house of yes|disco|^marquee$|^le bain |night ?club/i.test(name))return 'dance';
   }
   if(/house of yes|disco|rave|night ?club/i.test(name))return 'dance';
   if(/record|music|listening|hi[ -]?fi|vinyl|clover|sound/i.test(name))return 'listening';
@@ -170,7 +169,7 @@ export function nightlife(r,prop){
       prop('clubSpeaker',x,d-.242,.496,.408,.859,wood,{y:1.09,solid:false,face:[0,-1]});
     }
     f.console={a,b};
-    if(!r.venue?.level && guestVenue(placeName(r.place)))f.guests=true;
+    if(!r.venue?.level && guestVenue(tenantName(r.place)))f.guests=true;
     if(w>5.962 && d>7.1 && dance)prop('queueRail',half-.44,.69,.237,.891,.89,seat);
   }else if((vinyl || type==='corner') && w>5.433 && d>6.2){
     const a=galley?-1.019:.216;
