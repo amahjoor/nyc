@@ -49,6 +49,17 @@
     th { font-size: 13px; color: #b7c2c1 } th:last-child, td:last-child { text-align: right }
     table button { border: 0; background: transparent; cursor: pointer; padding: 3px 0; color: var(--brand-blush); font: inherit; text-decoration: underline; text-underline-offset: .16em }
     @media(max-width: 720px) { .layout { display: flex; flex-direction: column; gap: 16px } aside { padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px } .shortcuts { margin: 0; padding: 0; border: 0 } figure { order: 2 } }
+    @media(max-width:720px) {
+      aside { grid-template-columns: minmax(0,1fr) minmax(0,1fr) }
+      #convertible-filters { display: contents }
+      #convertible-filters label:first-child { grid-column: 1 / -1; grid-row: 2 }
+      #convertible-filters:not([hidden]) + #paints { grid-column: 1 / -1; margin: 0 }
+      #convertible-filters select { text-overflow: ellipsis }
+    }
+    @media(max-width:360px) {
+      aside { grid-template-columns: minmax(0,1fr) }
+      #convertible-filters label:first-child { grid-row: auto }
+    }
   </style>
   <link rel="stylesheet" href="./vehicle-stats.css">
 </head>
@@ -63,14 +74,18 @@
         <p id="stock-powertrain"></p><small id="stock-basis"></small></section><p id="credit"></p>
     </figure>
     <aside aria-label="Find a vehicle">
-      <label>Collection<select id="collection"><option value="cars">Passenger cars</option><option value="transport">City transport</option></select></label>
+      <label>Collection<select id="collection"><option value="cars">Passenger cars</option><option value="convertibles">Convertibles</option><option value="transport">City transport</option></select></label>
       <div id="passenger-filters">
         <label>Make<select id="make"></select></label>
         <label>Model<select id="model"></select></label>
         <label>Model year and body<select id="variant"></select></label>
         <label class="shortcuts">Jump to a licensed exterior<select id="exteriors"></select></label>
-        <fieldset id="paints"><legend>Preview paint</legend></fieldset>
       </div>
+      <div id="convertible-filters" hidden>
+        <label>Open car<select id="convertible"></select></label>
+        <label>Model year<select id="open-year"></select></label>
+      </div>
+      <fieldset id="paints"><legend>Preview paint</legend></fieldset>
       <label id="transport-filter" hidden>Vehicle<select id="city-transport"></select></label>
     </aside>
   </div>

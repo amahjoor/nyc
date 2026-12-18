@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import { catalogVehicles, vehicleName } from './fleet.js';
+import { catalogVehicles, convertibleOption, vehicleName } from './fleet.js';
 import { decodeVehicleMesh } from './vehicle-assets.js';
 import { generateVehicle } from './vehicle-generator.js';
 import { designFor } from './vehicle-designs.js';
@@ -64,10 +64,14 @@ function studio(canvas) {
   shadow.rotation.x = -Math.PI/2; shadow.position.y = .008; scene.add(shadow);
   const camera = new THREE.PerspectiveCamera(31, 1, .1, 120);
   let yaw = .83, elevation = .25, car, focusY = .75;
+  let pending=0,viewWidth=0,viewHeight=0;
   function render() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    if(w!==viewWidth || h!==viewHeight){
+      viewWidth=w;viewHeight=h;
+      renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+    }
     const radius = Math.max(7.25, 6.15 / camera.aspect);
     camera.position.set(Math.sin(yaw) * Math.cos(elevation) * radius, focusY+.05 + Math.sin(elevation) * radius, Math.cos(yaw) * Math.cos(elevation) * radius);
     camera.lookAt(0, focusY, 0); renderer.render(scene, camera);
@@ -89,6 +93,10 @@ function studio(canvas) {
   return (mesh, aim = .75) => {
     if (car) scene.remove(car);
     car = mesh; focusY = aim; if (car) scene.add(car); render();
+    // The studio is otherwise idle. Refresh once when a new set of
+    // materials and its shadow map have been submitted to the GPU.
+    cancelAnimationFrame(pending);
+    if(car)pending=requestAnimationFrame(render);
   };
 }
 
@@ -103,6 +111,11 @@ async function preview(v) {
   const zip = el('area').value;
   el('population').textContent = zip ? count(areaWeights.get(v.index) || 0) + ' registrations in ZIP ' + zip + ' · ' + count(v.total) + ' citywide for this year and body.'
     : count(v.total) + ' NYC passenger registrations for this model year and body.';
+  if(v.roofPreview){
+    const seats=asset.design.openTop==='roadster'?'Two seats':'Four seats';
+    el('population').textContent=seats+' · '+(v.roofPreview.share?
+      Math.round(100*v.roofPreview.share)+'% of matching two-door registrations were convertibles.':'Open cabin');
+  }
   el('stock-specs').hidden = !v.performance;
   if (v.performance) {
     renderStats(el('stock-stats'),v.performance.handling);
@@ -194,17 +207,43 @@ async function start() {
     const label = document.createElement('label'), input = document.createElement('input'), dot = document.createElement('i');
     input.type = 'radio'; input.name = 'paint'; input.checked = value === tint; input.setAttribute('aria-label', name);
     label.title = name; dot.style.setProperty('--paint', value); label.append(input, dot); el('paints').append(label);
-    input.onchange = () => { tint = value; preview(selected); };
+    input.onchange = () => { tint = value; collection(); };
   }
   try { display = studio(el('preview')); }
   catch { el('status').textContent = '3D preview needs WebGL.'; }
   select(byAsset.values().next().value || vehicles[0]);
   const totals = el('summary').textContent;
   options('city-transport',Object.entries(TRANSPORT).map(([id,spec]) => [id,spec.name]),'helicopter');
+  // Keep separate body styles out of the registration totals. One
+  // model-year weight can dress both the coupe and its open sibling.
+  const open=new Map();
+  for(const car of vehicles){
+    const {make,year,shape}=car,option=convertibleOption(make,car.model,year,shape);
+    if(!option && !car.asset?.design?.openTop)continue;
+    const model=option?.model || car.model,key=make+' '+model;
+    if(!open.has(key))open.set(key,[]);
+    open.get(key).push({...car,model,asset:designFor(make,model,year,shape),roofPreview:option||{}});
+  }
+  for(const group of open.values())group.sort((a,b)=>b.year-a.year);
+  const names=[...open.keys()].sort();
+  options('convertible',names.map(name=>[name,name]),open.has('Ford Mustang Convertible')?'Ford Mustang Convertible':names[0]);
+  function years(){
+    const group=open.get(el('convertible').value);
+    options('open-year',group.map((v,i)=>[i,String(v.year)]),0);
+  }
+  if(names.length)years();
   function collection() {
     const transport = el('collection').value === 'transport';
+    const convertible=el('collection').value==='convertibles' && names.length>0;
     el('transport-filter').hidden = !transport;
-    for (const id of ['passenger-filters','passenger-credits','passenger-ranking']) el(id).hidden = transport;
+    el('paints').hidden=transport;
+    el('convertible-filters').hidden=!convertible;
+    for (const id of ['passenger-filters','passenger-credits','passenger-ranking']) el(id).hidden = transport || convertible;
+    if(convertible){
+      el('summary').textContent=names.length+' open models from New York City traffic. Pick a model year to inspect the cabin.';
+      preview(open.get(el('convertible').value)[+el('open-year').value]);
+      return;
+    }
     el('summary').textContent = transport ? 'Choose a vehicle to see its exterior, boarding points and controls.' : totals;
     if (!transport) { preview(selected); return; }
     ++request;
@@ -222,6 +261,11 @@ async function start() {
   }
   el('collection').onchange = collection;
   el('city-transport').onchange = collection;
-  if (location.hash === '#transport') { el('collection').value = 'transport'; collection(); }
+  el('convertible').onchange=()=>{years();collection();};
+  el('open-year').onchange=collection;
+  if(['#transport','#convertibles'].includes(location.hash)){
+    el('collection').value=location.hash.slice(1);
+    collection();
+  }
 }
 start().catch(() => { el('summary').textContent = 'The vehicle catalog could not be loaded.'; });
