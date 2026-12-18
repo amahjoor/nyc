@@ -1,4 +1,5 @@
 import { inFootprint } from './footprints.js';
+import { chainSign } from './chain-signs.js';
 import { districtSign } from './district-signs.js';
 export { inFootprint, indexFootprints } from './footprints.js';
 import {fitAngledLots,shareFloor} from './room-fit.js';
@@ -678,7 +679,12 @@ export function signFor(place, language = null) {
   const district=districtSign(place);
   if(district)return {name:placeName(place),...district};
   if(place.fictional && place.storeSign)return {name:placeName(place),...place.storeSign};
-  const name = placeName(place), brand = place.registeredName === undefined && brandOf(name), schemes = KIND_SCHEMES[place.kind] || SCHEMES[KIND[place.kind]?.group] || SCHEMES.shop;
+  const name=placeName(place);
+  if(place.registeredName){
+    const chain=chainSign(name,brandKey(place.registeredName),place.kind);
+    if(chain)return chain;
+  }
+  const brand = place.registeredName === undefined && brandOf(name), schemes = KIND_SCHEMES[place.kind] || SCHEMES[KIND[place.kind]?.group] || SCHEMES.shop;
   const [background, lettering] = brand || schemes[hashText(`${name}|${place.x}|${place.z}`) % schemes.length];
   // A chain's sign is its name and nothing more.
   if (brand) return { name, tagline: '', background, lettering };

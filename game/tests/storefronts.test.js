@@ -7,7 +7,8 @@ import { shared, NYC_COMMON_GLSL } from '../dist/gfx-common.js';
 import { FACADE_FRAGMENT_PARS, FACADE_FRAGMENT, ATLAS_CELL_HEIGHT } from '../dist/facade.js';
 import { shopWorkshop,prepareFurnishings } from '../dist/shop-prep.js';
 import { planRoom } from '../dist/interiors.js';
-import { indexFootprints, solveFrontages, KIND } from '../dist/places.js';
+import { chainSign } from '../dist/chain-signs.js';
+import { brandNames, indexFootprints, solveFrontages, KIND, signFor, unpackPlace } from '../dist/places.js';
 import { drawLogo, LOGO_TRIM, createStorefronts, rasterFronts, drawSign, MAP_SPAN, TABLE_ROWS, ATLAS, signTexture } from '../dist/storefronts.js';
 
 test('a new shop uploads only its changed scanlines and keeps the surrounding lettering',()=>{
@@ -405,4 +406,29 @@ test('a mapped shop keeps its trade in the window before and after the full inte
     assert.equal(table[59],0);
     assert.deepEqual(sample(),displays);
   }finally{store.dispose();}
+});
+
+test('each chain has legible original paint, kept across branches in the public edition',()=>{
+  const luminance=hex=>[.2126,.7152,.0722].reduce((sum,w,i)=>{
+    const c=parseInt(hex.slice(1+i*2,3+i*2),16)/255;
+    return sum+w*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+  },0);
+  for(const [key,name] of brandNames()){
+    const paint=chainSign('Sample lettering',key,'');
+    assert.ok(paint?.wordmark,key);
+    const ratio=(luminance(paint.background)+.05)/(luminance(paint.lettering)+.05);
+    assert.ok(Math.max(ratio,1/ratio)>=4.5,name);
+  }
+  const shop=(name,x,usePuns)=>signFor(unpackPlace([x,6200,KIND.donuts.index,name],'c'+x,usePuns));
+  const a=shop('Dunkin',5500,true),b=shop('DUNKIN DONUTS',2250,true);
+  assert.deepEqual(a,b);
+  assert.notEqual(a.background,shop('DUNKIN',5500,false).background);
+  const joint=shop("Dunkin' / Baskin Robbins",3330,true);
+  assert.equal(a.wordmark,joint.wordmark);
+  const surface=canvas();
+  drawSign(surface.getContext(),joint,0,0,640,80);
+  assert.equal(surface.drawn.length,2);
+  assert.equal(surface.drawn.map(d=>d.text).join(' '),joint.name.toUpperCase());
+  assert.ok(surface.drawn[0].y<surface.drawn[1].y);
+  assert.ok(!shop('My Donuts',7000,true).wordmark);
 });

@@ -15,6 +15,7 @@ import { shared } from './gfx-common.js';
 import { ATLAS_CELL_HEIGHT } from './facade.js';
 import { drawDisplayMarks } from './window-display.js';
 import { tradeWindow } from './window-trades.js';
+import { drawWordmark } from './chain-signs.js';
 import { punMode } from './business-puns.js';
 import { isOpen, signFor, brandKey, placeName } from './places.js';
 import { bankIdentity, drawBankName } from './bank.js';
@@ -87,6 +88,7 @@ export function rasterFronts(fronts, originX, originZ, data, nearest) {
 export function drawSign(context, sign, x, y, width, height) {
   context.clearRect(x, y, width, height);
   context.fillStyle = '#ffffff'; context.textAlign = 'center'; context.textBaseline = 'middle';
+  if(sign.wordmark)return drawWordmark(context,sign,x,y,width,height);
   if(sign.style?.district)return districtLettering(context,sign,x,y,width,height);
   const fit = (text, size, weight, limit) => {
     context.font = `${weight} ${size}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`;
@@ -94,9 +96,9 @@ export function drawSign(context, sign, x, y, width, height) {
     if (measured > limit) { size = Math.max(14, Math.floor(size * limit / measured)); context.font = `${weight} ${size}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`; }
   };
   if (sign.tagline) {
-    fit(sign.name, Math.round(height * .7), 800, width * .96); context.fillText(sign.name, x + width / 2, y + height * .38);
-    fit(sign.tagline, Math.round(height * .25), 700, width * .94); context.fillText(sign.tagline, x + width / 2, y + height * .85);
-  } else { fit(sign.name, Math.round(height * .86), 800, width * .96); context.fillText(sign.name, x + width / 2, y + height * .53); }
+    fit(sign.name, Math.round(height * .7), 800, width * .96); context.fillText(sign.name, x + width / 2, y + height * .38,width*.96);
+    fit(sign.tagline, Math.round(height * .25), 700, width * .94); context.fillText(sign.tagline, x + width / 2, y + height * .85,width*.96);
+  } else { fit(sign.name, Math.round(height * .86), 800, width * .96); context.fillText(sign.name, x + width / 2, y + height * .53,width*.96); }
 }
 
 /**
