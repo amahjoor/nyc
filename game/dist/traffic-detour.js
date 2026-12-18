@@ -162,7 +162,7 @@ export function noteBlockage(sim,car,leader,walker,signal,dt){
   // A queue for a light, a moving pedestrian, or a passenger at the
   // curb isn't evidence of an obstruction.
   const fixed=car._stuckTime>.24 || car._contactUntil>sim.elapsed;
-  if(car.speed>.51 || car.siren || car.errand || car.threat || car.parked || !car._edge ||
+  if(car.speed>.51 || car.siren || car.errand || car.cabBay || car.threat || car.parked || !car._edge ||
      car._cruise<.5 || car._merge?.committed && !fixed || signal<.6){
     car._jam=0;return;
   }

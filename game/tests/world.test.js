@@ -420,7 +420,7 @@ test('traffic beyond a few car lengths is drawn together, cabs in their own colo
   updateCarVisuals(close,cars[0],0);
   assert.equal(close.userData.detail.lamps.material,nearLamps.material);
   const indicators = named(`Distant ${carShape('sedan', cars[0].id)} lamps`).geometry.getAttribute('aIndicator');
-  for (const side of [1,-1,0]) {
+  for (const side of [1,-1,2,0]) {
     cars[0].indicator = side;
     updateCarVisuals(close,cars[0],0);
     assert.equal(traffic.update(cars),true,'a stationary indicator updates on each flash');

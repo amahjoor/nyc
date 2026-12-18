@@ -1608,7 +1608,7 @@ export class Simulation {
       changed = true; return false;
     });
     const ids = new Set(this.cars.map(car => car.id)), sequence = this._rngState;
-    const reserved = new Set(this.cars.map(car=>car.errand?.space.id));
+    const reserved = new Set(this.cars.map(car=>car.errand?.space.id??car.cabBay?.space.id));
     for (const space of spaces) {
       if (reserved.has(space.id) || ids.has(space.id) || !Number.isFinite(space.x) || !Number.isFinite(space.z) || !Number.isFinite(space.angle)) continue;
       // Bumper to bumper is fine; overlapping is not.
@@ -2235,6 +2235,9 @@ export class Simulation {
         stepFloodedCar(this,car,dt);
         continue;
       }
+      if(car.parked && (car.hired || car.chauffeured) && !car.cabBay){
+        car.indicator=(this.onlineClock??this.elapsed)%.8<.4?2:0;
+      }
       // Online, another game runs the street's traffic. This one still drives the player's car and the cab they booked.
       if (car.onlineDriver || this.onlineReplica && !car.controlled && !car.ownRide) {
         // The car was moved before this step, and the player's own walk has already stepped them clear of it.
@@ -2286,7 +2289,7 @@ export class Simulation {
       if (car.slumped) this._slumped(car);
       if (car.bumped) this._roadRage(car);
       if (car._shoved && car.parked && !(car._loose > 0) && !car.controlled) this._recover(car);
-      if (car.errand?.phase==='boarded') this._leaveParking(car);
+      if ((car.errand||car.cabBay)?.phase==='boarded') this._leaveParking(car);
       if (car.controlled || (car.parked && !(car._loose > 0))) continue;
       const x = car.x, z = car.z, angle = car.angle;
       if (car._loose > 0) this._coast(car, dt);
@@ -3533,7 +3536,7 @@ export class Simulation {
 
   planShopStops(spaces, stores) {
     if (!spaces.length || !stores.length) return;
-    const reserved=new Set(this.cars.map(car=>car.errand?.space.id));
+    const reserved=new Set(this.cars.map(car=>car.errand?.space.id??car.cabBay?.space.id));
     for (const car of this.cars) {
       const edge=car._edge;
       if (!edge || car.errand || car.finishedErrand || car.type!=='sedan' || car.parked || car.controlled ||
@@ -3557,7 +3560,7 @@ export class Simulation {
   }
 
   _leaveParking(car) {
-    const trip=car.errand;
+    const trip=car.errand||car.cabBay;
     trip.boardedAt ??= this.elapsed;
     const waiting=this.elapsed-trip.boardedAt;
     car.indicator=waiting % .8 < .4 ? -trip.side : 0;
@@ -3566,7 +3569,9 @@ export class Simulation {
     if (!edge) return;
     const station=closestOnSegment(car.x,car.z,edge.from.x,edge.from.z,edge.to.x,edge.to.z).t;
     if (!this._mergeClear(car,edge,car._lane||0,station)) return;
-    car.parked=false; car.errand=null; car.finishedErrand=true;
+    car.parked=false;
+    if(car.cabBay)car.cabBay=null;
+    else {car.errand=null;car.finishedErrand=true;}
   }
 
   _driverHorn(car, startled = false) {
@@ -3635,14 +3640,15 @@ export class Simulation {
       }
     }
     let parkingSpeed=Infinity;
-    const errand=car.errand;
+    const errand=car.errand||car.cabBay;
     if (errand?.phase==='approach') {
       const {space}=errand, sin=Math.sin(edge.angle),cos=Math.cos(edge.angle);
       const remaining=(space.x-car.x)*sin+(space.z-car.z)*cos;
       if (remaining < -.7 || this.elapsed-errand.since>32 || this._nearCar(space.x,space.z,2.4,car.id,car.y)) {
-        car.errand=null;
+        if(car.cabBay)car.cabBay=null;
+        else car.errand=null;
       } else if (distance(car,space)<.65 && car.speed<.45) {
-        car.angle=space.angle; car.parked=true; car.finishedErrand=true; car.onPhone=false;
+        car.angle=space.angle; car.parked=true; car.finishedErrand=!!car.errand; car.onPhone=false;
         resetVehicleDynamics(car); errand.phase='parked'; car.indicator=0;
         return;
       } else {
@@ -3875,7 +3881,7 @@ export class Simulation {
     const finishing=car._finishingTurn;
     if(finishing && (car.siren || finishing.edge!==edge ||
       Math.abs(turnDelta(car.angle,edge.angle))<(finishing.side?.18:.065)))car._finishingTurn=null;
-    const signal = car.errand || car._merge || car._finishingTurn || (preview && Math.abs(preview.angle)>=STRAIGHT_ON?preview:null) || (turn && Math.abs(turn.angle) >= STRAIGHT_ON ? turn : null);
+    const signal = car.errand || car.cabBay || car._merge || car._finishingTurn || (preview && Math.abs(preview.angle)>=STRAIGHT_ON?preview:null) || (turn && Math.abs(turn.angle) >= STRAIGHT_ON ? turn : null);
     car.indicator = signal && (this.elapsed-signal.since) % .8 < .4 ? (signal.side ?? Math.sign(signal.angle)) : 0;
     if (car._held > BLOCK_PATIENCE) edge._blockedAt = this.elapsed;
     let blockingWalker=afoot?this.player:null;

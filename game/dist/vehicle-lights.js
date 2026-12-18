@@ -12,7 +12,7 @@ export function headlightSetting(car) {
 }
 
 export function effectiveHeadlights(car) {
-  if (!car.controlled) return car.parked ? 'off' : 'auto';
+  if (!car.controlled) return car.parked && !car.hired && !car.chauffeured ? 'off' : 'auto';
   if (car.highBeamFlash) return 'high';
   return headlightSetting(car);
 }

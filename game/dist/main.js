@@ -6094,7 +6094,7 @@ async function boot() {
   }).catch(error=>console.warn('People could not be loaded:',error));
   phoneHand=createPhoneHand(ROOM_LAYER,HANDHELD_LAYER,$('phone'));
   phoneHand.tone('#'+PLAYER_LOOK.skin.toString(16).padStart(6,'0'));
-  cityRides=new CityRides(sim,{planner:()=>plannerReady,paid:()=>saveProgress('Ride fare')});
+  cityRides=new CityRides(sim,{planner:()=>plannerReady,parking:availableKerbParking,paid:()=>saveProgress('Ride fare')});
   phoneLens=createPhoneLens();
   atmTerminal=createATM({$,balances:()=>({
     cash:Math.round(sim.cash*100),availableCash:availableCents(sim,'cash'),checking:phoneBank.checking,availableChecking:availableCents(sim,'card'),

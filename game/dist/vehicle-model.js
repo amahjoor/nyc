@@ -315,7 +315,8 @@ varying vec4 vLens;
   float tail=ordinary*step(1.,-position.z);
   float stop=step(.5,aLampRole)-step(1.5,aLampRole);
   float reverseLight=step(1.5,aLampRole);
-  float indicator=ordinary*step(.45,position.x*state.x)*step(1.,abs(position.z));
+  float litSide=state.x>1.5?abs(position.x):position.x*state.x;
+  float indicator=ordinary*step(.45,litSide)*step(1.,abs(position.z));
   float running=ordinary*(1.-tail*.64);
   // Keep the roof sign and forward lamps on their own circuit.
   vLens=vec4(running,(tail+stop)*mod(state.y,2.),reverseLight*step(1.5,state.y),indicator);

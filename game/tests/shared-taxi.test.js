@@ -167,6 +167,48 @@ test('an online seat claim can interrupt boarding without a charge and the calle
   assert.equal(t.phase,'traveling');
 });
 
+test('an available kerb space lets the cab pull off the lane, wait and signal before merging',async()=>{
+  for(const occupied of [false,true]){
+    const {rides,sim}=streetGame();
+    const space={id:'slot-842',x:2,z:5.72,angle:Math.PI/2};
+    rides.parking=()=>[space];
+    if(occupied)sim.cars.push(sim._makeCar('parked','sedan',space,space.angle,null));
+    rides.request(await rides.quote(destination));
+    const t=rides.trip,c=t.car;
+    const step=()=>{sim.step({},1/40);rides.update();};
+    const from=c.z;
+    let signaled=false;
+    for(let i=0;i<40*60 && t.phase==='approaching';i++){
+      const x=c.x,z=c.z;
+      step();
+      assert.ok(Math.hypot(c.x-x,c.z-z)<.25);
+      if(c.cabBay && c.indicator===1)signaled=true;
+    }
+    assert.equal(t.phase,'waiting');
+    assert.ok(c.parked && !c.speed);
+    const lights=new Set();
+    for(let i=0;i<50;i++){step();lights.add(c.indicator);}
+    if(occupied){
+      assert.ok(!c.cabBay && !signaled);
+      assert.ok(Math.abs(c.z-from)<.5);
+      assert.deepEqual([...lights].sort(),[0,2]);
+    }else{
+      assert.ok(signaled);
+      assert.equal(c.cabBay?.phase,'parked');
+      assert.ok(Math.hypot(c.x-space.x,c.z-space.z)<.55);
+      assert.deepEqual([...lights],[0]);
+      sim.syncParkedCars([space]);
+      assert.ok(!sim.cars.some(other=>other.id===space.id));
+    }
+    Object.assign(sim.player,{x:c.x-1,z:c.z-1.6,y:c.y});
+    assert.ok(rides.board());
+    const merge=new Set();
+    for(let i=0;i<40*8;i++){step();merge.add(c.indicator);}
+    assert.ok(!merge.has(2) && !c.parked && c.x>space.x+6);
+    if(!occupied)assert.ok(merge.has(-1));
+  }
+});
+
 test('a D-Rite guest can board first without taking the pickup seat or changing the booking',async()=>{
   const host=streetGame(),guest=streetGame();
   assert.equal(host.rides.request(await host.rides.quote(destination)),'');

@@ -419,7 +419,7 @@ const flashingSide = car => hasDriver(car) && !car.controlled ? car.indicator ||
 // neighbours carry the same two rear bits in the indicator buffer.
 function lampSet(rear){
   const make=(side=0,front=1)=>createLampMaterial(side,front,rear);
-  const lamps={auto:make(),left:make(1),right:make(-1),normal:make(),high:make(0,1.8),off:make()};
+  const lamps={auto:make(),left:make(1),right:make(-1),hazards:make(2),normal:make(),high:make(0,1.8),off:make()};
   lamps.high.name='Vehicle high beams';
   lamps.high.emissiveIntensity=lamps.normal.emissiveIntensity=3.15;
   lamps.off.name='Parked car lamps';
@@ -436,7 +436,7 @@ export const GREEN_CAB = 0x74b541;
 /** Lamps brighten after dark; 0 is daylight, 1 is night. Shared by every car. */
 export function setVehicleLamps(night) {
   const level=.55+2.6*Math.max(0,Math.min(1,night));
-  for(const lamps of lampSets)lamps.left.emissiveIntensity=lamps.right.emissiveIntensity=lamps.auto.emissiveIntensity=level;
+  for(const lamps of lampSets)lamps.hazards.emissiveIntensity=lamps.left.emissiveIntensity=lamps.right.emissiveIntensity=lamps.auto.emissiveIntensity=level;
   setPlateGlow(night);
 }
 
@@ -905,7 +905,7 @@ export function updateCarVisuals(mesh, car, dt, display=null) {
   const signal = flashingSide(car);
   const headlights = effectiveHeadlights(car);
   const lamps=lampSets[rearLights(car)];
-  mesh.userData.detail.lamps.material=signal>0?lamps.left:signal<0?lamps.right:(lamps[headlights]||lamps.auto);
+  mesh.userData.detail.lamps.material=signal===2?lamps.hazards:signal>0?lamps.left:signal<0?lamps.right:(lamps[headlights]||lamps.auto);
   const steering = Number.isFinite(car._steering) ? car._steering : 0;
   mesh.userData.detail.steeringWheel.rotation.z = -3 * steering;
   const speed = Number.isFinite(car.speed) ? car.speed : 0;

@@ -3,6 +3,7 @@ import {CAB_DRIVERS as drivers,tripRow} from './cab-share.js';
 import { availableCents, paymentMethod, payFor } from './money.js';
 import { listingBySymbol, portfolio, sharePrice, restoreHoldings } from './market.js';
 import { hasDriver } from './vehicle-damage.js';
+import { pickupBay } from './taxi-curb.js';
 import { beginEntry } from './player-moves.js';
 import { vehicleTravelSpeed, resetVehicleDynamics } from './vehicle-dynamics.js';
 import { RideRoute } from './ride-route.js';
@@ -148,7 +149,8 @@ function findApproach(sim, stop) {
 }
 
 export class CityRides {
-  constructor(sim, {planner, paid}) {
+  constructor(sim, {planner, paid, parking}) {
+    this.parking=parking;
     this.sim=sim; this.planner=planner; this.paid=paid;
     this.trip=null; this.receipt=''; this.bookings=0;this.serial=0;
     // Online, every player's game books its own cabs. The tag keeps their names apart.
@@ -208,6 +210,7 @@ export class CityRides {
     const {car}=t;
     // Freeze the *actual* road and position. When the rider intercepts
     // their cab, both the itinerary and the next turn start at this curb.
+    if(car.cabBay?.phase!=='parked')car.cabBay=null;
     t.stop={point:{x:car.x,z:car.z},angle:car.angle,edge:car._edge||t.stop.edge};
     t.phase='waiting';t.eta=0;t.remaining=0;
     Object.assign(car,{parked:true,_edge:t.hail?t.stop.edge:null,_route:[],_turn:null,_nextTurn:null,_finishingTurn:null,
@@ -236,7 +239,7 @@ export class CityRides {
   }
   releaseBooking(car) {
     if(this.trip?.car===car && ['approaching','waiting'].includes(this.trip.phase)){
-      car.hired=false;car.ownRide=false;this.trip=null;this.receipt='Pickup canceled. No fare charged.';
+      car.hired=false;car.ownRide=false;car.cabBay=null;car.indicator=0;this.trip=null;this.receipt='Pickup canceled. No fare charged.';
     }
   }
   async quote(destination) {
@@ -311,11 +314,16 @@ export class CityRides {
       return;
     }
     const atStop=gap(car,stop.point);
+    if(car._edge===stop.edge && atStop<35 && atStop>12 && !t.checkedBay && !car._bypass){
+      t.checkedBay=true;
+      car.cabBay=pickupBay(s,car,stop,t.pickup,this.parking?.());
+    }
     // Traffic can change lanes. A car level with the pickup in an adjacent lane
     // has arrived even when the two lane centres are more than five metres apart.
     const along=(car.x-stop.point.x)*Math.sin(stop.angle)+(car.z-stop.point.z)*Math.cos(stop.angle);
     const alongside=along>=-1 && atStop<Math.max(6,(stop.edge.road.width || 10)*.8);
-    if(car._edge===stop.edge && (atStop<5 || alongside || (atStop<18 && car.speed<.8 && s.elapsed-t.lastProgress>4))){
+    if(car.cabBay?.phase==='parked' || !car.cabBay && car._edge===stop.edge &&
+      ((atStop<2.25 || alongside) && car.speed<.9 || atStop<18 && car.speed<.8 && s.elapsed-t.lastProgress>4)){
       this.waitHere(t);
       s._say(t.driver.name+' is here.',7);
       return;
@@ -325,7 +333,11 @@ export class CityRides {
     if(t.remaining<t.best-1){t.best=t.remaining;t.lastProgress=s.elapsed;}
     if(s.elapsed-t.lastProgress>110){this.cancel('Your driver was blocked. Request another pickup.');return;}
     t.eta=Math.max(1,Math.ceil(t.remaining/Math.max(3,(car._cruise+car.speed)*.5)));
-    if(car._edge===stop.edge)car._cruise=Math.min(car._cruise,Math.max(2,atStop*.6));
+    if(car._edge===stop.edge && !car.cabBay){
+      const room=Math.max(0,-along-.7);
+      car._cruise=Math.min(t.cruise,Math.sqrt(4.5*room),room*1.08);
+      if(along>0 && car.speed<.8)this.waitHere(t);
+    }
   }
   canBoard() {
     const s=this.sim,t=this.trip;
@@ -339,7 +351,7 @@ export class CityRides {
     const t=this.trip,car=t.car;
     if(t.phase==='waiting' && this.sim.cars.includes(car)){
       const edge=!car.destroyed && car.burningSince==null && !car.driverEjected?t.stop.edge:null;
-      Object.assign(car,{hired:false,ownRide:false,pickupKey:null,_edge:edge,_cruise:t.cruise,_wait:1.75,parked:!edge});
+      Object.assign(car,{hired:false,ownRide:false,pickupKey:null,cabBay:null,indicator:0,_edge:edge,_cruise:t.cruise,_wait:1.75,parked:!edge});
     }else this.removeCar();
     this.trip=null;this.receipt=message;
   }
@@ -412,6 +424,11 @@ export class CityRides {
     car._edge=backwards?edge:car._route.shift();
     if(!car._edge)return 'No route from this curb. No fare charged.';
     Object.assign(car,{passengerSeat:seat,parked:false,_cruise:t.cruise,_wait:.35,_turn:null});
+    if(car.cabBay?.phase==='parked'){
+      car.parked=true;
+      car.cabBay.phase='boarded';
+    }
+    car.indicator=0;
     t.fastSpeed=roadFigures(vehicleHandling(car)).topSpeed*MPS_PER_MPH;
     t.phase='traveling';t.remaining=route.distance;t.lastProgress=s.elapsed;t.best=Infinity;
     t.fareCovered=Boolean(s.infiniteMoney);
@@ -477,7 +494,7 @@ export class CityRides {
     // Return the driver to local traffic once the passenger is clear of the door.
     const nearby=s._nearestEdge(car.x,car.z,car.angle);
     const next=!car.destroyed && car.burningSince==null && !car.driverEjected && nearby?.distance<12 ? nearby.edge : null;
-    Object.assign(car,{hired:false,ownRide:false,passengerSeat:null,rideHurry:false,_ridePlan:null,_cruise:t.cruise,_edge:next,_route:[],_turn:null,_wait:2,parked:!next});
+    Object.assign(car,{hired:false,ownRide:false,cabBay:null,indicator:0,passengerSeat:null,rideHurry:false,_ridePlan:null,_cruise:t.cruise,_edge:next,_route:[],_turn:null,_wait:2,parked:!next});
     if(!s.ending)s._say(this.receipt,6);
   }
 }
