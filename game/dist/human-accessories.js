@@ -90,9 +90,9 @@ export function fitAccessories(built,look,bones,inverses){
       const hair=new THREE.BufferGeometry();
       hair.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
       for(const [name,data] of [['position',coords],['normal',normals],['color',colours]])hair.setAttribute(name,new THREE.Float32BufferAttribute(data,name==='color'?4:3));
-      const color=beardColour(look.hair);
+      const color=beardColour(look.beardColour || look.hair);
       const beard=attach('Head','Facial hair',hair,{color,vertexColors:true,roughness:1,transparent:true,alphaTest:.015,
-        polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,depthWrite:false,opacity:style==='stubble'?.42:.98});
+        polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,depthWrite:false,opacity:style==='stubble'?.42:look.fineBeard?.48:.98});
       beard.castShadow=style!=='stubble';
       lightHuman(beardGrain(beard.material),'hair');
     }

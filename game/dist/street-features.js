@@ -35,9 +35,9 @@ export function paintWhiskers(ctx,pieces,marks,look){
   const coverage=beardCoverage(skin,marks,look.beard);
   const mask=faceHairMask(skin,marks,look.beard,coverage);
   const coat=ctx.getImageData(...PORTRAIT),pixels=coat.data;
-  const tone=parseInt((look.hair||'#302520').slice(1),16);
+  const tone=parseInt((look.beardColour||look.hair||'#302520').slice(1),16);
   const hair=[tone>>16,tone>>8&255,tone&255].map(c=>c*.76+6);
-  const stubble=look.beard==='stubble';
+  const stubble=look.beard==='stubble' || look.fineBeard;
   const random=mulberry(583),grain=new Float32Array(mask.length);
   // The jaw points across the rotated UV chart. Comb in the direction
   // of growth while leaving gaps in both the roots and cheek line.
