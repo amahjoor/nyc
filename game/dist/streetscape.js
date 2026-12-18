@@ -1,3 +1,4 @@
+import {isTunnelRoad} from './road-level.js';
 import * as THREE from './vendor/three.module.min.js';
 import { CITY_ORIGIN, worldToGeographic } from './city-ground.js';
 import { treeCensus } from './tree-census.js';
@@ -645,7 +646,7 @@ export async function buildCell(surfaces, roads, { heightAt = () => 0, bounds = 
   const lifted = [], grounded = [];
   for (const line of roads) {
     const high = line.kind === 'bridge' || line.roadwayType === 3 || line.fromLevel > 13 || line.toLevel > 13;
-    if (line.kind === 'tunnel' || line.roadwayType === 4) continue;
+    if (isTunnelRoad(line)) continue;
     for (let i = 1; i < line.points.length; i++) {
       const a = line.points[i - 1], b = line.points[i], steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 12));
       for (let s = 0; s <= steps; s++) (high ? lifted : grounded).push(a[0] + (b[0] - a[0]) * s / steps, a[1] + (b[1] - a[1]) * s / steps);
@@ -921,7 +922,7 @@ export async function buildCell(surfaces, roads, { heightAt = () => 0, bounds = 
   // traffic drives in: beside wide streets, and on the far side of one-way ones.
   // The street a kerb belongs to is the nearest centreline of any kind; only
   // an ordinary street at grade, wide enough to pass a parked car, qualifies.
-  const lines = roads.filter(line => line.kind !== 'tunnel' && Array.isArray(line.points));
+  const lines = roads.filter(line => !isTunnelRoad(line) && Array.isArray(line.points));
   const parkable = line => line.roadwayType === 1 && line.kind !== 'bridge' && line.fromLevel === 13 && line.toLevel === 13 && line.width >= 7;
   const lineAt = (x, z) => {
     let best = null;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {nearestStreet} from '../dist/road-stream.js';
 import {Simulation} from '../dist/simulation.js';
 import {fitTrafficLanes,sampleLanes,fittedOffset} from '../dist/traffic-lanes.js';
 import {buildCell,cellBounds} from '../dist/streetscape.js';
@@ -10,6 +11,24 @@ const straight=()=>({
   first:3,step:-3,lane:2.4,lanes:3
 });
 const bulb=(x,z)=>x<-2.7 && z>=40 && z<=58?'sidewalk':'road';
+
+test('the tunnel below Washington Street is not a surface road and an elevated crossing is not a turn',()=>{
+  const roads=JSON.parse(readFileSync(new URL('../dist/roads/-1_-1.json',import.meta.url))).roads;
+  const tunnel=roads.find(road=>road.id==='cscl:438');
+  assert.equal(nearestStreet([tunnel],{x:-707,z:-156}),null);
+  const lines=[tunnel,
+    {id:'normal',width:11,points:[[-65,0],[0,0],[120,0]]},
+    {id:'over',kind:'bridge',width:12,fromLevel:17,toLevel:17,points:[[0,-70],[0,0],[0,75]]},
+    {id:'up',kind:'ramp',width:9,fromLevel:13,toLevel:17,points:[[-65,0],[-25,25],[0,75]]}];
+  const sim=new Simulation({bounds:{minX:-1000,minZ:-1000,maxX:1000,maxZ:1000},roads:lines,buildings:[],missionPoints:[],spawn:{x:0,z:12}});
+  const edges=sim._graph.edges;
+  assert.ok(!edges.some(e=>e.road===tunnel));
+  const options=(id,x,z)=>edges.find(e=>e.road.id===id && e.to.x===x && e.to.z===z).to.edges.map(e=>e.road.id);
+  assert.deepEqual(options('over',0,0),['over','over']);
+  assert.deepEqual(options('normal',0,0),['normal','normal']);
+  assert.ok(options('up',-65,0).includes('normal'));
+  assert.ok(options('up',0,75).includes('over'));
+});
 
 test('a mid-block bulb narrows a one-way file gradually and releases all lanes downstream',()=>{
   const edge=straight();

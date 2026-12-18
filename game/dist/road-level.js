@@ -2,6 +2,14 @@
 // level: 13 is the ground, and each step of four is one level up or down.
 export const GRADE = 13;
 
+// CSCL also labels sections inside the tunnel as ramps and streets.
+// These centre lines have no driveable deck in the surface game. Keep
+// open cuts (e.g. the expressways) and the streets above them separate.
+export function isTunnelRoad(road){
+  return road.kind==='tunnel' || road.roadwayType===4 ||
+    (road.fromLevel<GRADE || road.toLevel<GRADE) && /\b(?:TUNL|TUNNEL)\b/i.test(road.name);
+}
+
 /** Distance along a road's centreline to each of its points. */
 export function measure(road) {
   const at = [0];

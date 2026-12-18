@@ -1,3 +1,5 @@
+import {isTunnelRoad} from './road-level.js';
+
 export function cellsAround(index, point, radius = 850) {
   const size=index.cellSize, cells=[];
   for(let x=Math.floor((point.x-radius)/size);x<=Math.floor((point.x+radius)/size);x++){
@@ -11,7 +13,7 @@ export function cellsAround(index, point, radius = 850) {
 export function nearestStreet(roads, point, maxDistance = 500) {
   let nearest=null;
   for(const road of roads){
-    if(road.kind==='tunnel'||road.roadwayType===4)continue;
+    if(isTunnelRoad(road))continue;
     for(let i=1;i<road.points.length;i++){
       const [ax,az]=road.points[i-1],[bx,bz]=road.points[i],dx=bx-ax,dz=bz-az,length2=dx*dx+dz*dz;
       if(!length2)continue;
@@ -27,7 +29,7 @@ export function nearestStreet(roads, point, maxDistance = 500) {
 export function localDestinations(roads, focus) {
   const found=[],seen=new Set();
   for(const road of roads){
-    if(!road.name||seen.has(road.name)||road.kind==='tunnel'||road.points.length<2)continue;
+    if(!road.name||seen.has(road.name)||isTunnelRoad(road)||road.points.length<2)continue;
     // Use an actual segment; the chord across a curved street can cross buildings.
     const middle=Math.floor(road.points.length/2),a=road.points[middle-1],b=road.points[middle],x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
     const distance=Math.hypot(x-focus.x,z-focus.z);

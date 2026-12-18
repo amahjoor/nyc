@@ -32,7 +32,7 @@ import { linkApproaches,junctionSpeed,distanceToEnd } from './traffic-junction.j
 import { planTrafficTurn,cornerStation,cornerTarget,guideTraffic } from './traffic-steering.js';
 import { closingRoom,crossingLimit,followingSpeed,trafficSpeed } from './traffic-motion.js';
 import { TrafficNeighbours } from './traffic-neighbours.js';
-import { roadLevelAt, trafficAtHeight } from './road-level.js';
+import { GRADE, isTunnelRoad, measure, roadLevelAt, trafficAtHeight } from './road-level.js';
 import { createFleet, drawVehicle, drawPaint, drawTaxi, WHEEL } from './fleet.js';
 import { walkAisle, roomPoint, roomLocal, roomHasSight, roomOccupants, DOOR } from './room.js';
 import { guestBill } from './guest-cast.js';
@@ -219,14 +219,28 @@ function segmentIntersection(a, b) {
   return t >= -0.00001 && t <= 1.00001 && u >= -0.00001 && u <= 1.00001 ? { t: clamp(t, 0, 1), u: clamp(u, 0, 1) } : null;
 }
 
+// Compare the actual levels at a crossing. A ramp's surveyed endpoints
+// can meet different roads and the streets under a bridge stay connected.
+function junctionLevel(segment,t){
+  const {base,rise}=segment;
+  return Math.round((base+rise*t)*4);
+}
+
 /** Build directed edges at shared OSM nodes and geometric street crossings. */
 function buildRoadGraph(roads) {
   const segments = [];
   for (const road of roads) {
+    if(isTunnelRoad(road))continue;
+    const from=road.fromLevel??GRADE,to=road.toLevel??GRADE;
+    const at=from!==to?measure(road):null;
+    const slope=at?.at(-1)>0?(to-from)/at.at(-1):0;
+    const level=road.kind==='bridge' && from===GRADE && to===GRADE?GRADE+4:from;
     for (let i = 1; i < road.points.length; i++) {
       const [ax, az] = road.points[i - 1], [bx, bz] = road.points[i];
-      if (Math.hypot(bx - ax, bz - az) < 0.5) continue;
-      segments.push({ ax, az, bx, bz, road, cuts: [0, 1] });
+      const length=Math.hypot(bx-ax,bz-az);
+      if(length<.5)continue;
+      const base=level+(at?at[i-1]*slope:0);
+      segments.push({ ax, az, bx, bz, road, base, rise:slope*length, cuts: [0, 1] });
     }
   }
   // Most streets already share vertices. The grid also joins crossings in
@@ -244,7 +258,7 @@ function buildRoadGraph(roads) {
           if (pairs.has(pair)) continue;
           pairs.add(pair);
           const intersection = segmentIntersection(segment, segments[otherIndex]);
-          if (intersection) {
+          if (intersection && junctionLevel(segment,intersection.t)===junctionLevel(segments[otherIndex],intersection.u)) {
             segment.cuts.push(intersection.t);
             segments[otherIndex].cuts.push(intersection.u);
           }
@@ -256,8 +270,9 @@ function buildRoadGraph(roads) {
   }
   const nodes = [];
   const nodeKeys = new Map();
-  const nodeAt = (x, z) => {
-    const key = `${Math.round(x * 2)},${Math.round(z * 2)}`;
+  const nodeAt = (segment,t) => {
+    const x=segment.ax+(segment.bx-segment.ax)*t,z=segment.az+(segment.bz-segment.az)*t;
+    const key = `${Math.round(x * 2)},${Math.round(z * 2)},${junctionLevel(segment,t)}`;
     if (!nodeKeys.has(key)) {
       nodeKeys.set(key, nodes.length);
       nodes.push({ id: nodes.length, x, z, edges: [] });
@@ -284,8 +299,7 @@ function buildRoadGraph(roads) {
     const cuts = [...new Set(segment.cuts.map(cut => Math.round(cut * 100000) / 100000))].sort((a, b) => a - b);
     const oneWay = segment.road.oneway;
     for (let i = 1; i < cuts.length; i++) {
-      const a = nodeAt(segment.ax + (segment.bx - segment.ax) * cuts[i - 1], segment.az + (segment.bz - segment.az) * cuts[i - 1]);
-      const b = nodeAt(segment.ax + (segment.bx - segment.ax) * cuts[i], segment.az + (segment.bz - segment.az) * cuts[i]);
+      const a=nodeAt(segment,cuts[i-1]),b=nodeAt(segment,cuts[i]);
       const forward = oneWay !== '-1' && oneWay !== -1, backward = oneWay !== true && oneWay !== 'yes' && oneWay !== '1' && oneWay !== 1;
       if (forward) addEdge(a, b, segment.road, !backward);
       if (backward) addEdge(b, a, segment.road, !forward);

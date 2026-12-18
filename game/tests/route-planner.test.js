@@ -46,6 +46,15 @@ test('unmodeled tunnels remain visible source roads but cannot supply driving co
   assert.equal(p.snap(xy(150,0),{roadId:'cscl:2'}),null);
 });
 
+test('a below-grade tunnel ramp is not an ordinary surface route for a cab',()=>{
+  const ramps=JSON.parse(readFileSync(new URL('../dist/roads/-1_-1.json',import.meta.url))).roads;
+  const tunnel=ramps.find(road=>road.id==='cscl:438');
+  assert.equal(tunnel.kind,'ramp');
+  const p=planner([tunnel,road(25,[[-530,0],[-430,0]],{name:'HOLLAND TUNNEL EXIT'})]);
+  assert.equal(p.snap(xy(-702,-154),{roadId:tunnel.id}),null);
+  assert.equal(p.stats.routableRoads,1,'at-grade exit remains available');
+});
+
 test('routes follow surveyed bends and preserve continuous partial endpoint geometry',()=>{
   const p=planner([road(1,[[0,0],[30,40],[60,0]])]);
   const route=p.plan(xy(0,0),xy(60,0));assert.equal(route.distance,100);assert.deepEqual(route.points,[[0,0],[30,40],[60,0]]);
@@ -83,7 +92,9 @@ test('explicit source road hints select the correct overlapping level without ad
 test('bundled network is compact and connects actual source destinations across all five boroughs',()=>{
   const raw=readFileSync(new URL('../dist/navigation-roads.json',import.meta.url)),data=JSON.parse(raw),p=createRoutePlanner(data);
   assert.ok(raw.length<6_000_000);assert.equal(p.roads.length,118916);assert.equal(data.stats.points,356357);assert.equal(Object.keys(data.stats.byBorough).length,5);
-  assert.equal(data.stats.byKind.tunnel,164);assert.equal(p.stats.routableRoads,118752);
+  assert.equal(data.stats.byKind.tunnel,164);
+  // Another 56 ramps and 32 below-grade streets run inside named tunnels.
+  assert.equal(p.stats.routableRoads,p.roads.length-164-56-32);
   const index=JSON.parse(readFileSync(new URL('../dist/road-index.json',import.meta.url))),byId=new Map(p.roads.map(road=>[road.id,road]));
   const seen=new Set();for(const cell of Object.values(index.cells))for(const source of JSON.parse(readFileSync(new URL('../dist/'+cell.url.slice(2),import.meta.url))).roads){
     if(seen.has(source.id))continue;seen.add(source.id);const actual=byId.get(source.id);

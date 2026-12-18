@@ -1,3 +1,5 @@
+import {isTunnelRoad} from './road-level.js';
+
 const EPS=1e-7,CELL=500;
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -52,7 +54,7 @@ export function createRoutePlanner(data){
     const id=`cscl:${row[0]}`;if(roadIds.has(id)||typeof name!=='string'||typeof kind!=='string'||!Number.isFinite(fromLevel)||!Number.isFinite(toLevel)||borough<1||borough>5)throw new Error('Invalid navigation source identity or levels.');
     const points=decodeGeometry(row[3]),lengths=stations(points),road={id,name,points,kind,borough,oneway:direction===1?'yes':direction===2?'-1':false,fromLevel,toLevel,stations:lengths,length:lengths.at(-1)};
     roadIds.set(id,roads.length);roads.push(road);
-    if(kind==='tunnel'||road.length<=EPS)continue;
+    if(isTunnelRoad(road)||road.length<=EPS)continue;
     road.from=node(points[0],fromLevel);road.to=node(points.at(-1),toLevel);
     // Signed (index + 1) references share one measured road in both directions.
     if(direction!==2)nodes[road.from].edges.push(roads.length);if(direction!==1)nodes[road.to].edges.push(-roads.length);
