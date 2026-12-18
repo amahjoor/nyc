@@ -61,11 +61,13 @@ function exchange(from,to,seed,t){
 // At most one encounter. People retain their own collision, reaction,
 // traffic and locomotion controllers and are never moved to a staging spot.
 export class StreetEncounters {
-  constructor(sim,crowd,{speak=()=>{},random=Math.random}={}){
+  constructor(sim,crowd,{speak=()=>{},random=Math.random,neighborhood=()=>null}={}){
     this.sim=sim;
     this.crowd=crowd;
     this.random=random;
     this.speak=speak;
+    this.neighborhood=neighborhood;
+    this.pending=null;
     this.wait=65+80*random();
     this.active=null;
   }
@@ -119,29 +121,64 @@ export class StreetEncounters {
     return partner ? {target:owner,hold:1.65,pace:3.5} : {target,hold:.89,pace:5.2};
   }
 
-  prompt(yaw){
-    const a=this.active,p=this.sim.player;
-    if(!a || a.helped || !['demand','take','run'].includes(a.stage) || p.mode!=='walk' ||
-        this.sim.heat || this.sim.seat || this.sim.room || this.sim.ending || p.water || p.armed || p.move ||
-        p.reaction || p.swing || p.grounded===false || this.sim.onlineReplica)return null;
-    const t=a.suspect,d=gap(p,t);
-    if(d>22 || d>2.7 && (a.shouted || facing(p,t,yaw)<.63) || Math.abs(p.y-t.y)>1.5 ||
+  signal(){
+    const a=this.active;
+    if(!a || a.helped || !['demand','take','run'].includes(a.stage))return 0;
+    return (a.stolen?2:1)*(a.shouted?-1:1);
+  }
+  available(p,t,signal,yaw){
+    if(!signal || !t || t.reaction || t.gone || t.dead || this.sim.heat || this.sim.room || this.sim.ending)return null;
+    const d=gap(p,t);
+    if(d>22 || d>2.7 && (signal<0 || facing(p,t,yaw)<.63) || Math.abs(p.y-t.y)>1.5 ||
         !this.sim._hasSight(p,t))return null;
-    return d<=2.7 ? {touch:'STOP',label:a.stolen?'Demand the phone back':'Step between them'} :
+    return d<=2.7 ? {touch:'STOP',label:Math.abs(signal)===2?'Demand the phone back':'Step in'} :
       {touch:'SHOUT',label:'Call out the thief'};
+  }
+  prompt(yaw){
+    const p=this.sim.player;
+    if(p.mode!=='walk' || this.sim.seat || p.water || p.armed || p.move || p.reaction || p.swing || p.grounded===false)return null;
+    if(!this.sim.onlineReplica)return this.available(p,this.active?.suspect,this.signal(),yaw);
+    const actor=this.neighborhood()?.actors.find(p=>p.streetRole?.signal);
+    const ask=this.available(p,actor,actor?.streetRole.signal,yaw);
+    return ask && {...ask,actor};
   }
   intervene(yaw){
     const prompt=this.prompt(yaw);
     if(!prompt)return false;
+    if(prompt.actor){
+      const view=this.neighborhood();
+      view.send(['intervene',prompt.actor.sceneId,Math.sin(yaw),Math.cos(yaw),prompt.touch]);
+      this.pending={actor:prompt.actor,id:view.id,expires:this.sim.elapsed+18};
+      return true;
+    }
+    this.respond(prompt.touch,this.sim.player);
+    return true;
+  }
+  assist(actor,source,yaw,touch){
+    if(!this.active || actor!==this.active.suspect || !Number.isSafeInteger(source?.id) || source.id<=0 ||
+      !Number.isFinite(yaw) || ![source.x,source.y,source.z].every(Number.isFinite))return false;
+    const prompt=this.available(source,actor,this.signal(),yaw);
+    if(!prompt || prompt.touch!==touch)return false;
+    this.respond(touch,source);
+    return true;
+  }
+  respond(touch,source){
     const a=this.active;
-    if(prompt.touch==='SHOUT'){
+    const remote=source!==this.sim.player;
+    const stop=()=>{
+      a.helper=source;
+      if(remote)a.helperId=source.id;
+      this.standDown();
+    };
+    if(touch==='SHOUT'){
       a.shouted=true;
       a.hesitate=1.45;
-      this.sim._say('“Hey! Leave them alone!”');
+      a.caller=source;
+      if(!remote)this.sim._say('“Hey! Leave them alone!”');
       this.report(29);
-      if(!a.stolen && this.random()<.58)this.standDown();
-    }else this.standDown();
-    return true;
+      if(!a.stolen && this.random()<.58)stop();
+    }else stop();
+    a.suspect.streetRole.signal=this.signal();
   }
   standDown(){
     const a=this.active;
@@ -158,7 +195,8 @@ export class StreetEncounters {
   recovered(){
     const a=this.active;
     a.stolen=false;
-    if(a.helped)this.sim.reputation.help('intervene');
+    if(a.helperId)a.suspect.streetRole.credit=a.helperId;
+    else if(a.helped)this.sim.reputation.help('intervene');
     this.change('thanks');
   }
 
@@ -205,6 +243,16 @@ export class StreetEncounters {
   }
   step(dt,yaw,eligible=true){
     const sim=this.sim;
+    if(this.pending){
+      const view=sim.onlineReplica && this.neighborhood();
+      const {actor,id,expires}=this.pending;
+      if(!eligible || !view || id!==view.id || !view.actors.includes(actor) || sim.elapsed>expires)this.pending=null;
+      else if(actor.streetRole?.credit===id){
+        this.pending=null;
+        sim.reputation.help('intervene');
+        sim._say('The phone is safe. “Thank you for stepping in.”');
+      }
+    }
     if(!eligible || sim.onlineReplica || sim.heat>0 || sim.ending || sim.police.calls.length){
       this.finish();
       return;
@@ -246,7 +294,7 @@ export class StreetEncounters {
     if(a.hesitate>0){
       // Freeze the exchange as well as the feet during a shout.
       a.hesitate-=dt;
-      direct(s,sim.player,'flinch');
+      direct(s,a.caller,'flinch');
       (a.stolen?s:v).streetRole.phone=handset(seed,a.age,a.stolen?.1:.65);
       return;
     }
@@ -292,7 +340,7 @@ export class StreetEncounters {
         if(time>1.18)this.recovered();
         break;
       case 'thanks':
-        direct(v,a.helped?sim.player:a.lead,'talk');
+        direct(v,a.helper||a.lead,'talk');
         v.streetRole.phone={...handset(seed,a.age,.68*(1-ease((time-1)/.84))),pocket:1-ease((time-1.9)/.71)};
         if(!a.thanked && time>.55){
           this.say(v,'Thank you. My whole life’s on this thing.','I thought that was gone for good. Thank you.');
@@ -336,5 +384,6 @@ export class StreetEncounters {
         if(patrol.board(s,dt)){s.gone=true;this.finish();}
         break;
     }
+    if(this.active)s.streetRole.signal=this.signal();
   }
 }

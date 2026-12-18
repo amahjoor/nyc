@@ -177,7 +177,9 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       }
       const figure=bodies.get(id), actor=figure?.contactActor || figure;
       if(!figure || Math.hypot(figure.x-source.x,figure.z-source.z)>(kind==='strike'?5:160))return;
-      if(kind==='shot'){
+      if(kind==='intervene'){
+        sim.police.encounters?.assist(actor,source,Math.atan2(dx,dz),zone);
+      }else if(kind==='shot'){
         applyNpcShot(figure,{x:dx,z:dz},zone);
       }else if(kind==='strike'){
         if(sim.police.officers.includes(actor) || sim.police.fieldOfficers.includes(actor))sim.police.strike(source.x,source.z,dx,1,source.y,false,actor);

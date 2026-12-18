@@ -4817,7 +4817,7 @@ function frame(now) {
       if(sim.fishing?.active?.held && !input.keys.has('KeyE') && !input.padButtons?.[input.ps5?3:15])sim.fishing.release();
       sim.step(pickup?.active?{}:controls,dt);
       sim.police.encounters?.step(dt,yaw,!subwayVisit && !sim.busPassenger && !pickup?.active && !cityView &&
-        !sim.room && !onlineCity?.replica && !switchShot.active && !sim.fishing?.active);
+        !sim.room && !switchShot.active && !sim.fishing?.active && !sim.ferry?.ride);
       if(sim.room?.cameraTurn){yaw+=sim.room.cameraTurn;sim.room.cameraTurn=0;}
       if(!pickup?.active && !switchShot.active && !sim.room && !sim.seat && !sim.busPassenger && !sim.ending)fieldApproach=previous;
       pizzaShift?.tick(dt);
@@ -6181,10 +6181,11 @@ async function boot() {
   crowd.mesh.traverse(object=>{object.layers.enable(ROOM_LAYER);object.layers.enable(SUBWAY_LAYER);});
   // Whoever reports a crime on the street is one of the people on it, seen doing it and able to be stopped (police.js).
   sim.callIn=(at,reach,victim)=>crowd.callIn(at.x,at.z,reach,{y:at.y,exclude:victim});
-  sim.police.encounters=new StreetEncounters(sim,crowd,{speak:(actor,line)=>{
-    announce('“'+line+'”');
-    audio.reply(actor,line);
-  }});
+  sim.police.encounters=new StreetEncounters(sim,crowd,{
+    speak:(actor,line)=>{announce('“'+line+'”');audio.reply(actor,line);},
+    neighborhood:()=>onlineCity?.replica && onlineLobby?.joined?
+      {actors:onlineCity.actors,id:onlineLobby.playerId,send:event=>onlineLobby.contact(event)}:null,
+  });
   // The city's own lists: sidewalk counts, and the signals that favour people
   // on foot. Without them the model answers alone and nothing is lost but detail.
   const signalHints=(x,z)=>({...cityLife.hintsAt(x,z),core:manhattanCore(x,z)});

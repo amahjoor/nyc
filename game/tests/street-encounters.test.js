@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createOnlineCity} from '../dist/online-city.js';
+import {validScene} from '../dist/shared-scene.js';
 import {Simulation} from '../dist/simulation.js';
 import {createCrowd,dress,seeded} from '../dist/crowd.js';
 import {StreetEncounters} from '../dist/street-encounters.js';
@@ -167,4 +169,52 @@ test('normal police business, collision reactions and leaving the street release
     if(reason==='reaction')assert.equal(suspect.reaction.clip,'stumble');
     crowd.dispose();
   }
+});
+
+test('a second player sees the live handoff, can help, and only gets credit after the host sees a return',()=>{
+  const {sim,crowd,e,tick,suspect}=street({witness:true});
+  const friend=street();
+  const env=()=>({policeScene:{captureEquipment:()=>[]}});
+  const host=createOnlineCity(sim,crowd,{},()=>[],()=>{},env);
+  const peer=createOnlineCity(friend.sim,friend.crowd,{},()=>[],()=>{},env);
+  const send=()=>{
+    const frame=JSON.parse(JSON.stringify(host.capture()));
+    assert.equal(validScene(frame),true);
+    peer.receive(frame);
+    return frame;
+  };
+  assert.ok(tick(5,()=>e.active?.stage==='take' && e.active.elapsed>.22));
+  const exchange=send();
+  const hands=peer.actors.map(p=>p.streetRole?.phone).filter(Boolean);
+  assert.equal(hands.length,2);
+  assert.equal(hands.filter(h=>h.empty).length,1);
+  assert.ok(hands.every(h=>h.grasp>0 && h.goal.length===3));
+  const cue=exchange.actors.find(row=>row[19]?.length===14)[19];
+  for(const [slot,value] of [[2,50],[3,4],[4,-1],[5,2],[9,'bad'],[12,42]]){
+    const old=cue[slot];cue[slot]=value;assert.equal(validScene(exchange),false);cue[slot]=old;
+  }
+  assert.ok(tick(2,()=>e.active?.stage==='run'));
+  send();
+  const local=friend.sim.player;
+  let contact;
+  const id=37;
+  friend.e.neighborhood=()=>({actors:peer.actors,id,send:event=>{contact=event;}});
+  local.x=suspect.x;local.z=suspect.z-2;
+  assert.equal(friend.e.prompt(0)?.touch,'STOP');
+  assert.ok(friend.e.intervene(0));
+  assert.equal(friend.sim.reputation.goodTurns,0);
+  for(const source of [{x:340,y:0,z:0,id},{x:local.x,y:11,z:local.z,id},{...local,id:null}]){
+    host.contact(contact,source);assert.equal(e.active.helped,undefined);
+  }
+  host.contact(contact,{x:local.x,y:local.y,z:local.z,id});
+  assert.equal(e.active.helped,true);
+  assert.ok(tick(6,()=>e.active?.stage==='thanks'));
+  for(let i=0;i<4;i++){send();friend.e.step(.05,0);}
+  assert.equal(friend.sim.reputation.goodTurns,1);
+  assert.equal(sim.reputation.goodTurns,0);
+  assert.ok(!sim.heat && !friend.sim.heat);
+  tick(4);
+  send();
+  assert.ok(peer.actors.every(p=>!p.streetRole && !p.replicaCall));
+  friend.crowd.dispose();crowd.dispose();
 });
