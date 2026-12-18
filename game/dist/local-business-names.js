@@ -11,6 +11,29 @@ export const signKey=text=>text.toUpperCase().normalize('NFD').replace(/[^\p{L}\
 // a distinctive name deserves its own spelling.
 const signs = new Map([
   ...branchSigns,
+  ['Ora La Casa de las Flores','Flora La Casa de las Flores'], ['Ora La Casa de la Flores','Flora La Casa de las Flores'],
+  ['Chez Ma Tante','Chez Ma Tarte'],
+  ['La Petite Joie','La Pépite Joie'], ['La Petite Chambre','La Pépite Chambre'],
+  ['Le Petit Garage','Le Petit Virage'],
+  ['Le Petit Chandelier','Le Petit Champ’d’Air'], ['La Belle Tasse','La Belle Terrasse'],
+  ['La Boulangerie','La Boule en Joie'], ['Jacques Brasserie','Jacques Brasse-Rit'],
+  ['Empanada Papa','Empanada Papá Noel'],
+  ['La Espiga Real Panaderia Deli','La Espiga Ideal Panadería Deli'],
+  ['La Casa de Frida','La Casa de Frita'], ['La Casa del Pollo','La Brasa del Pollo'],
+  ['La Casa del Pollo Peruano','La Brasa del Pollo Peruano'],
+  ['La Casa del Pollo Peruano II','La Brasa del Pollo Peruano II'],
+  ['La Casa del Pollo and Juice Bar','La Brasa del Pollo & Juice Bar'],
+  ['El Sabor de la Vida','El Saber de la Vida'], ['El Sabor de mi Tierra Restaurant','El Saber de Mi Tierra'],
+  ['El Rincón','El Rico Rincón'], ['La Fonda','La Onda'], ['La Casa Bella','La Masa Bella'],
+  ['Santo Taco','Santo Antojo'], ['La Casa del Taco','La Masa del Taco'],
+  ['Taco Mahal','Taco Majalapeño'], ['La Casa del Mofongo & Piano Bar','La Casa del MofonGroove'],
+  ['El Comedor Restaurante','El Come-Dos Restaurante'],['Taqueria El Buchon','Taquería El Muchón'],
+  ['Il Porto Ristorante','Il Piatto Ristorante'], ['Trattoria Toscana','Trattoria Tostana'],
+  ['Piccola Cucina','Piccola Cucinema'], ['Piccola Cucina Osteria','Piccola Cucinema Osteria'],
+  ['Pasticceria Rocco','Pasticceria Ciocco'],
+  ['Osteria del Porto','Osteria del Porro'], ['Osteria Nonnino','Osteria NonnoVino'],
+  ["L’Osteria","L’Osteria Allegra"], ['Osteria Carlina','Osteria Caramellina'],
+  ['Osteria Carlina Tribeca','Osteria Caramellina Tribeca'], ['Caffè Bene','Caffè Benone'],
   ['Public Records','Public Re-Chords'], ['Jupiter Disco','Juniper Disco'], ['Petite Disco','Petit Disc’Oh'],
   ['House of Yes','Haus of Yes'], ['Elsewhere','Elsewear'], ['Good Room','Groove Room'],
   ['Avant Gardner','Avant Gardener'], ['Marquee','Mar-Key'],
@@ -266,14 +289,38 @@ export const wholeSign=name=>signs.get(signKey(name));
 
 // Keep the distinctive stem. These are replacements for a word on a
 // sign, never a replacement for the entire business around it.
+// A whole trade word often has a better local double meaning than
+// respelling a proprietor’s name. Match its accented spelling as well
+// as the capital-only, unaccented version in a city license.
+const wordplay = {
+  TAQUERIA:'Taco Quería|Te Quería|Taquerisa', TORTILLERIA:'TortillArte', TORTILLA:'Tortillita',
+  PANADERIA:'Panalegría|Pan y Poesía', PASTELERIA:'Pastel y Ría', DULCERIA:'Dulcerisa',
+  CARNICERIA:'Carne Sería', PESCADERIA:'Pescado del Día', HELADERIA:'Heladería Mía',
+  EMPANADA:'Empanadicta', EMPANADAS:'Empanadictas', AREPAS:'Arepasión', CERVECERIA:'CerveCerca',
+  SALSAS:'Salsabores', COCINA:'Cocina con Alma|Cocinarte', CANTINA:'Canta y Cena|Cantinela',
+  SABOR:'Saber|Saborazo', SABORES:'Saberes', SAZON:'Sa-Son|Corazón', RINCON:'Rincón con Sazón',
+  FONDA:'Onda', MERCADO:'MercaTodo', RESTAURANTE:'RestaurArte',
+  PELUQUERIA:'Pelo Quería', BARBERIA:'BarbArte', ZAPATERIA:'Zapatéate', FLORERIA:'Flor y Ría',
+  RISTORANTE:'RistorArte|RisoRante', TRATTORIA:'Attrattoria', OSTERIA:'Tosteria|Past’eria',
+  PASTICCERIA:'Pasticc’è', GELATERIA:'Gelat’Arte', CUCINA:'Cucinema', PANETTERIA:'Panetteria Mia',
+  NONNA:'Nonna Stop', FORNO:'BuonForno', TAVOLA:'Favola', ENOTECA:'Vinoteca', CAFFE:'Caffè Amore',
+  BOULANGERIE:'Boulangénie', PATISSERIE:'Pâtiss’Rire', BRASSERIE:'Brasse-Rires',
+  BISTROT:'Bistr’Oh', CHEZ:'Chai', FROMAGERIE:'Fromagie', CREPERIE:'Crêpe et Ris',
+};
+const kitchenGroups=new Set(['food','cafe','dining','bar']);
+const kitchenPhrases=/\b(?:LE PETIT|LA CASA DEL?|LA PETITE)\b/;
+const kitchenNames={
+  'LE PETIT':'L’Appétit', 'LA PETITE':'L’Appétite', 'LA CASA DEL':'La Masa del', 'LA CASA DE':'La Masa de',
+};
+
 const trades = {
-  DELI:'Belly|Deli-ish|Deli-cious', DELICATESSEN:'Delicatesting', BODEGA:'Bodego', GROCERY:'Grossery|Grocer-Ease', GROCERIES:'Grosseries',
+  CAFETERIA:'Caffeinteria|Café Area', DELI:'Belly|Deli-ish|Deli-cious', DELICATESSEN:'Delicatesting', BODEGA:'Bodego', GROCERY:'Grossery|Grocer-Ease', GROCERIES:'Grosseries',
   GOURMET:'Gourmay|Gourmate', SUPERMARKET:'Soupermarket|Supermartian', MINI:'Minnie', MARKET:'Mark It|Marquet', MART:'Smart|Cart',
   PRODUCE:'Pro Juice', FRUIT:'Froot', MEAT:'Meet', MEATS:'Meets', BUTCHER:'Butcherly', FISH:'Fins', PANTRY:'Pan Tree',
   FOOD:'Mood|Good', FOODS:'Moods', ORGANIC:'Organik', FRESH:'Freshly|Fresher', BAGEL:'Beigel|Baggle', BAGELS:'Bae-gulls|Beigels',
   BAKERY:'Bakerye|Cakery|Bakeree', BAKESHOP:'Bakeshoppe', BREAD:'Bred', BUN:'Fun', BUNS:'Puns', BAKING:'Making',
   CAKE:'Bake', CAKES:'Bakes', PASTRY:'Pastry & Rye', DONUTS:'Dough-Nots', CREAMERY:'Dreamery', GELATO:'Gelat-Oh',
-  RESTAURANT:'Resto|Rest & Rant|Restorant', RESTAURANTE:'RestaurArte', CATERING:'Platering', CUISINE:'Cruisine', KITCHEN:'Kitsch-en|Kitchenette',
+  RESTAURANT:'Resto|Rest & Rant|Restorant', CATERING:'Platering', CUISINE:'Cruisine', KITCHEN:'Kitsch-en|Kitchenette',
   GRILL:'Thrill|Griddle|Grillz', GRILLE:'Grill’d', DINER:'Finer|Dine-In', DINING:'Dine-In', BISTRO:'Brisk-o|Bistroh', STEAK:'Stake',
   STEAKHOUSE:'Stakehouse', SANDWICH:'Sandwichcraft', SANDWICHES:'Sandwitches', BBQ:'Bar-B-Cue', BARBECUE:'Bar-B-Cue',
   CHICKEN:'Chick-In|Kickin’', BURGER:'Burgher|Burger-ish', BURGERS:'Burghers', HOT:'Haute', WINGS:'Swings',
@@ -284,13 +331,11 @@ const trades = {
   CHOW:'Show', RICE:'Nice', DUCK:'Luck', HONG:'Hon', FONG:'Tongs', PALACE:'Palate', DRAGON:'Drag Inn', PANDA:'Pan-Dough',
   SHANGHAI:'Shang-High', BEIJING:'Bei-Jingle', PEKING:'Peeking', LUCKY:'Plucky', GOLDEN:'Folden', PEARL:'Purl',
   THAI:'Tie|Thai Me', PHO:'Faux', INDIA:'Indi-Ah', SPICE:'Nice|Slice', CURRY:'Hurry', DOSA:'Dosa More',
-  TACOS:'Taco Two|Taco-So', TACO:'Taco ’Bout', TORTILLA:'Tortill-Yeah', TAQUERIA:'Tacquería', TAQUERÍA:'Tacquería',
-  FONDA:'Fonda You', POLLO:'Polloco', PARRILLA:'Parrillita', SABOR:'Sabroso', SABORES:'Sabe Más', DULCE:'Dulcecito',
-  COCINA:'Cocinita', PANADERIA:'Panadería Mía', PANADERÍA:'Panadería Mía', MERCADO:'Mercadito', CANTINA:'Cantinita',
-  CASA:'Casita', RINCON:'Rinconcito', RINCÓN:'Rinconcito', PUEBLA:'Pueblita', MEXICO:'Mixico', MEXICAN:'Mexcellent',
-  BELLA:'Belly', BELLO:'Bellissimo', NONNA:'Nonna Stop', TRATTORIA:'Trattorìa Mia', PASTA:'Pasta La', VINO:'Vino Vidi',
+  TACOS:'Taco Two|Taco-So', TACO:'Taco ’Bout', POLLO:'Polloco', PARRILLA:'Parrillita', DULCE:'Dulcecito',
+  CASA:'Casita', PUEBLA:'Pueblita', MEXICO:'Mixico', MEXICAN:'Mexcellent',
+  BELLA:'Mozzabella|Bell’Idea', BELLO:'Bellissimo', PASTA:'Pasta La', VINO:'Vino Vidi',
   PIZZA:'Piezza|Pisa|Pizza Pie', PIZZERIA:'Piezzeria|Pie-zzeria', SLICE:'Splice', PIE:'Pi', PIES:'Pieswise', OVEN:'Lovin’',
-  ROAST:'Toast', ROASTERS:'Toasters', COFFEE:'Cawfee|Coffree|Coffee Break', CAFFE:'Caffèine', CAFE:'Caffèine|Café Au Late', CAFÉ:'Caffèine',
+  ROAST:'Toast', ROASTERS:'Toasters', COFFEE:'Cawfee|Coffree|Coffee Break', CAFE:'Caffèine|Café Au Late', CAFÉ:'Caffèine',
   TEA:'Tee|Tease', JUICE:'Joose', JUICES:'Juicy', SMOOTHIE:'Smoothly', BEAN:'Been', ESPRESSO:'Expresso', LATTE:'Late', BUBBLE:'Double',
   BAR:'Barre|Jar|Bar None', TAP:'Tap Tap', PUB:'Hub', SPIRITS:'High Spirits', CELLARS:'Sellers', CELLAR:'Seller',
   BREWERY:'Brewstory', LIQUOR:'Quicker|Liqueur', LIQUORS:'Liqueurs|Liquids', BEER:'Bier', WINE:'Whine|Vine', WINES:'Vines|Whines',
@@ -374,6 +419,7 @@ const local = {
   ROYAL:{barber:'Royal Flush',salon:'Royal Brush',bakery:'Roll-yal'},
   KING:{barber:'King Clip',market:'King Sized',chicken:'Wing',bakery:'King Cake'},
   HOUSE:{bar:'House Pour',coffee:'House Blend',dining:'Haus',food:'Haus'},
+  CAFETERIA:{latin:'Café y Teoría',mexican:'Café y Teoría',caribbean:'Café y Teoría'},
   GOLDEN:{bakery:'Golden Crust',chinese:'Foldin’',pizza:'Golden Crust',salon:'Golden Locks'},
   WORLD:{bar:'Whirled',cafe:'Whirled',salon:'Curled'},
   STAR:{coffee:'Stir',nails:'Star Shine',bar:'Bar Star',pizza:'Star Pie'},
@@ -444,6 +490,11 @@ function soundAlike(word,kind,group){
 
 export function independentName(name,kind,group,seed){
   const source=key(name);
+  const phrase=kitchenGroups.has(group)&&source.match(kitchenPhrases);
+  if(phrase){
+    const rest=source.replace(words,(word,index)=>index&&small.has(word)?word.toLowerCase():title(word));
+    return (rest.slice(0,phrase.index)+kitchenNames[phrase[0]]+rest.slice(phrase.index+phrase[0].length)).replace(/'/g,'’');
+  }
   let best=null,weight=0,longest=null;
   const parts=Array.from(source.matchAll(words));
   if(!parts.length)return null;
@@ -451,9 +502,10 @@ export function independentName(name,kind,group,seed){
     const [word]=part;
     if(!longest || word.length>=longest[0].length)longest=part;
     const specific=local[word]?.[kind] || local[word]?.[group];
-    const variants=specific || trades[word] || roots[word];
+    const trade=wordplay[/[^\x00-\x7f]/.test(word)?signKey(word):word];
+    const variants=trade || specific || trades[word] || roots[word];
     if(!variants)continue;
-    const score=specific?4:roots[word] && !trades[word]?3:2;
+    const score=trade?5:specific?4:roots[word] && !trades[word]?3:2;
     if(score>weight){
       const choices=variants.split('|');
       for(let i=0;i<choices.length;i++){
@@ -461,7 +513,7 @@ export function independentName(name,kind,group,seed){
         if(signKey(value)===signKey(word))continue;
         if(parts.some(p=>p!==part && p[0]===key(value)))continue;
         weight=score;
-        best={index:part.index,value};
+        best={index:part.index,value,inLanguage:!!trade};
         break;
       }
     }
@@ -469,7 +521,7 @@ export function independentName(name,kind,group,seed){
   const change=best||{index:longest.index,value:soundAlike(longest[0],kind,group)};
   const result=source.replace(words,(word,index)=>{
     if(index===change.index)return change.value;
-    if(index && (small.has(word)||source[index-1]==="'"))return word.toLowerCase();
+    if(index && (small.has(word)||(change.inLanguage && word==='DEL')||(source[index-1]==="'"&&word.length<=2)))return word.toLowerCase();
     return title(word);
   });
   return result.replace(/'/g,'’');

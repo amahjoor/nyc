@@ -133,3 +133,21 @@ test('trade-only permits get local signs while named tenants keep their names at
     assert.equal(aliasForPlace(name,KIND[kind],4,18),aliasForPlace(name,KIND[kind],200,406),name);
   }
 });
+
+test('local wordplay preserves the proprietor, articles, accents and trade context',()=>{
+  for(const [name,kind,expected] of [
+    ['TAQUERIA LA HACIENDA','mexican','Taco Quería La Hacienda'],
+    ['Taquería La Hacienda','mexican','Taco Quería La Hacienda'],
+    ['La Casa del Pan','bakery','La Masa del Pan'],
+    ['Le Petit Parisien','coffee','L’Appétit Parisien'],
+    ['Chez Joséphine','french','Chai Joséphine'],
+    ['Spiga Ristorante','italian','Spiga RistorArte'],
+    ['Trattoria Azzurra','italian','Attrattoria Azzurra'],
+    ['A & J Peluquería','salon','A & J Pelo Quería'],
+    ['Mi Carnicería','bodega','Mi Carne Sería'],
+    ['Ora La Casa De Las Flores','coffee','Flora La Casa de las Flores'],
+    ['Ora La Casa De Las Flores','florist','Flora La Casa de las Flores'],
+  ])assert.equal(aliasForPlace(name,KIND[kind],-43,127),expected,name);
+  assert.doesNotMatch(aliasForPlace('La Casa de Sue',KIND.barber,0,0),/Masa/i);
+  assert.doesNotMatch(aliasForPlace('Staff Cafeteria',KIND.american,0,0),/Teoría/);
+});
