@@ -86,7 +86,7 @@ export function populateShop(view, tones) {
   view.visitNumber = 0;
   const mode = serviceMode(room);
   const foodService = room.kind === 'eat' || room.kind === 'bar';
-  view.menu=menuFor(room.place);
+  view.menu=menuFor(room.place,room);
   view.displays=mode?[]:shopDisplays(room);
   let servings=foodService?view.menu.map(item=>servingFor(item,true)).filter(Boolean):[];
   const bakery=room.finish?.bakery;

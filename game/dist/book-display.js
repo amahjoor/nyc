@@ -1,3 +1,4 @@
+import {displayGap,stackDepth,easelDepth} from './bookseller.js';
 import {vase} from './house-plants.js';
 import {fixtureFrame} from './room-model.js';
 import {coverInk,spineInk,labelInk} from './book-model.js';
@@ -133,7 +134,7 @@ function bay(m,t,finish){
     if(facing){
       const n=t.selection?4:gallery?Math.max(2,Math.floor((w-.128)/.305)):1+Math.floor(rand()*2);
       const tall=Math.min(height*.91,(to-from)/n*1.314);
-      const gap=t.selection||gallery?(to-from)/n:tall*.76;
+      const gap=t.selection?displayGap(w,false):gallery?(to-from)/n:tall*.76;
       const left=t.selection||gallery?from:from+(to-from-n*gap)*(.19+rand()*.63);
       for(let i=0;i<n;i++){
         const offset=t.batch+finish.seed+i+j*3;
@@ -242,11 +243,11 @@ function bookTable(m,t,finish){
       volume(m,f,u,s*d*.348,.206,id,.241,.071,.044);
     }
   }
-  const gap=(w-.117)/4,scale=Math.min(.349,gap*1.203);
+  const gap=displayGap(w,true),scale=Math.min(.349,gap*1.203);
   for(const [i,id] of t.selection.entries()){
     const u=-m.right*gap*(i-1.5);
     const count=2+((id+i*3)%5);
-    const z=Math.min(d*.411,.348),rear=-d*.097;
+    const z=stackDepth(d),rear=easelDepth(d)+.046;
     for(let j=0;j<count;j++){
       const offset=.009*Math.cos(i*1.372+1.93*j);
       volume(m,f,u+offset,z+offset,h+.037*j,id,scale,Math.PI/2,.036);

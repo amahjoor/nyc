@@ -148,8 +148,8 @@ export function legacyDish(kind,key){
  * What is sold at a place: rows of { name, price, effect }; none where nothing
  * is sold over a counter. Asked of a kind alone, it is everything such places sell.
  */
-export function menuFor(place) {
-  const stock=fittingStock(place);
+export function menuFor(place,room) {
+  const stock=fittingStock(place,room);
   const rows=KINDS[place.kind] || MENUS[KIND[place.kind]?.group] || [];
   const menu=place.kind==='sandwiches'?sandwichMenu(place,rows):houseMenu(place,rows);
   const extras=offered(menu,place).map(([name, price, effect]) => ({ name, price, effect }));

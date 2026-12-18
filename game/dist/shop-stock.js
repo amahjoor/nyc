@@ -109,11 +109,11 @@ export const ownedWearables=sim=>Object.keys(sim.purchases||{}).filter(sku=>sim.
 /** Whether a look has a piece on. */
 export const wearing=(look,item)=>Boolean(look && item?.design) && Object.entries(item.design).every(([key,value])=>(look[key]??null)===(value??null));
 
-export function fittingStock(place) {
+export function fittingStock(place,room) {
   if(place.core)return corePhones;
   const kind=typeof place==='string'?place:place.kind, name=place.registeredName ?? place.name ?? '';
   if(kind==='gifts' || kind==='stationery' || kind==='art')return giftsForSale(typeof place==='string'?{kind}:place);
-  if(kind==='books')return booksForSale(place);
+  if(kind==='books')return booksForSale(place,room);
   // What a furniture shop sells is delivered to the storage of the player's homes.
   if(kind==='furniture')return furnitureForSale();
   // A florist's plants, a housewares shop's kettle and an electronics shop's turntable go the same way.
@@ -165,7 +165,7 @@ export function ownedStock(sim) {
 }
 
 export function purchaseStock(sim, shop, item, {unpaid=portableStock(item),sale}={}) {
-  if (sim.room?.place !== shop || !fittingStock(shop).some(row=>row.sku===item.sku)) return null;
+  if (sim.room?.place !== shop || !fittingStock(shop,sim.room).some(row=>row.sku===item.sku)) return null;
   if (ownsWearable(sim,item)) return {paid:0};
   const portable=portableStock(item);
   if(unpaid && !sim.shopping)return null;

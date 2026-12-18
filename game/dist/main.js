@@ -1412,7 +1412,7 @@ function action(name,event) {
     if(cafeQuestions.ask(sim,figures))return;
     if(openFoodCounter({$,sim,interaction,work,hours:gfx.hours,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress}))return;
     // Indoors, at the counter: what the place sells.
-    const menu=menuFor(sim.room.place);
+    const menu=menuFor(sim.room.place,sim.room);
     const boutique=menu.some(item=>item.sku);
     if(!menu.length)announce('Nothing is sold over the counter here.');
     else if(closedAfterIncident(sim.room.place))announce('This shop is temporarily closed.');

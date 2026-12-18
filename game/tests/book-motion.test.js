@@ -19,7 +19,9 @@ test('the customer carries the selected cover out of the shop after one sale',()
   const view={plan,floor:1,door:new ShopDoor(),actors:[],occupied:new Set()};
   populateShop(view);
   const list=view.menu.filter(item=>item.model==='book');
-  assert.equal(list.length,12);
+  assert.equal(list.length,16);
+  const display=plan.things.flatMap(t=>t.selection??[]);
+  assert.deepEqual(list.slice(0,8).map(item=>item.jacket),display);
   assert.deepEqual(list.slice(0,4).map(item=>item.jacket),plan.finish.featured);
   assert.equal(list.at(-1).edition,'douglass');
   view.menu=[list[1]];

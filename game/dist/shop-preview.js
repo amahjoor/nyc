@@ -1,3 +1,4 @@
+import {bookPositions} from './bookseller.js';
 import {roomRayDistance} from './room.js';
 import {stockProp,liftDisplay} from './stock-hand.js';
 import { purchaseLimit } from './money.js';
@@ -213,16 +214,22 @@ export function changeClothes({sim,interaction,available,getLook,wear,tryOn=()=>
 export function displayInReach(room,player,yaw){
   const fx=Math.sin(yaw),fz=Math.cos(yaw);
   let best=null,score=Infinity;
-  for(const thing of room.things){
-    const changing=thing.shape==='fittingRoom',sku=thing.sku??thing.more?.sku;
-    if(!changing && !sku)continue;
-    const a=thing.a+(room.skew||0)*thing.b;
-    const dx=room.x+room.tx*a-room.nx*thing.b-player.x;
-    const dz=room.z+room.tz*a-room.nz*thing.b-player.z;
+  const consider=(thing,sku,x,z,changing=false)=>{
+    const a=x+(room.skew||0)*z;
+    const dx=room.x+room.tx*a-room.nx*z-player.x;
+    const dz=room.z+room.tz*a-room.nz*z-player.z;
     const along=fx*dx+fz*dz,range=Math.hypot(dx,dz);
-    if(along<-.06 || range>(changing?1.9:1.35))continue;
+    if(along<-.06 || range>(changing?1.9:1.35))return;
     const cost=.38*range+Math.abs(fz*dx-fx*dz)+.26*(range-along);
     if(cost<score){score=cost;best=changing?{changing:true}:{sku,fixture:thing};}
+  };
+  for(const thing of room.things){
+    const changing=thing.shape==='fittingRoom',sku=thing.sku??thing.more?.sku;
+    if(changing || sku)consider(thing,sku,thing.a,thing.b,changing);
+    else if(thing.selection && room.place?.kind==='books'){
+      const side=room.tx*room.nz-room.tz*room.nx>0?1:-1;
+      bookPositions(thing,side,(id,a,b)=>consider(thing,'folio-'+id,a,b));
+    }
   }
   return best;
 }
@@ -424,7 +431,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
     if(shelves.length)return directory();
     return catalog();
   }
-  const featured=start && samples.find(item=>item.sku===start && item.model==='keepsake');
+  const featured=start && samples.find(item=>item.sku===start && (item.model==='keepsake'||item.model==='book'));
   if(featured)return inspect(featured);
   const at=start && shelves.find(section=>section.items.some(item=>item.sku===start));
   if(at)rack(at,at.items.findIndex(item=>item.sku===start));

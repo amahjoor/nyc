@@ -4,6 +4,8 @@ import {planRoom,buildRoom} from '../dist/interiors.js';
 import {counterPath,populateShop} from '../dist/shop-life.js';
 import {shopAisle} from '../dist/room-walk.js';
 import {blocksShopEntry} from '../dist/room.js';
+import {menuFor} from '../dist/menu.js';
+import {displayInReach} from '../dist/shop-preview.js';
 import {frontTable} from '../dist/bookseller.js';
 import {coverInk} from '../dist/book-model.js';
 
@@ -78,4 +80,28 @@ test('readers turn pages at real desks while a chair remains available to the pl
       assert.ok(Math.abs(actor.reading.y-view.floor-desk.h-.005)<.0001);
     }
   }
+});
+
+test('each featured jacket can be selected from its own position in either handed shop',()=>{
+  const fixtures=new Set();
+  for(const side of [-1,1])for(const skew of [0,.3,-.22])for(const [width,depth] of [[4,4.08],[4.25,12],[7,12]]){
+    const r=plan('Three Lives',width,depth,skew,side);
+    const menu=menuFor(r.place,r);
+    for(const t of r.things.filter(t=>t.selection)){
+      const table=t.shape==='bookTable',[da,db]=t.face,w=da?t.d:t.w,d=da?t.w:t.d;
+      fixtures.add(table?(da?'cart':'table'):'bay');
+      for(const [i,id] of t.selection.entries()){
+        const gap=(w-(table?.117:.108))/4;
+        const u=-side*(i-1.5)*gap;
+        const v=table?Math.min(d*.411,.348):Math.min(d,.362)-d*.5-.067;
+        const a=t.a+db*u+da*v,b=t.b-da*u+db*v;
+        const dx=side*(da+skew*db),dz=-db;
+        const p={x:side*(a+b*skew)+dx*.61,z:-b+dz*.61};
+        const chosen=displayInReach(r,p,Math.atan2(-dx,-dz));
+        assert.equal(chosen?.sku,'folio-'+id,[side,width,skew,t.shape,i]);
+        assert.ok(menu.some(row=>row.sku===chosen.sku));
+      }
+    }
+  }
+  assert.deepEqual([...fixtures].sort(),['bay','cart','table']);
 });
