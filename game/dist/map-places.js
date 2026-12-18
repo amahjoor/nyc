@@ -43,19 +43,22 @@ export function createPlaceLayer(data = null) {
   const grid = new Map();
   let doors = null, linked = [], localOnly = [], merged = new Map();
   let count = 0;
-  for (const [raw, x, z, recorded] of data?.places || []) {
-    const kind = facilityIndex(recorded, raw, data.kinds);
-    const label = data.kinds[kind];
+  function addRecord({name,x,z,kindIndex:kind,kind:label}){
     const category = CATEGORY_BY_LABEL.get(label) ?? CATEGORY_OF[kind];
-    if (category === undefined || category < 0) continue;
+    if (category === undefined || category < 0) return;
     const kindId = CATEGORY_BY_LABEL.has(label) ? MAP_CATEGORIES[category].id : KINDS[kind]?.id;
-    const name = punMode && KINDS[kind]?.label === label ? aliasForPlace(raw,KINDS[kind],x,z) : raw;
     const place = { name, x, z, kind: label || '', kindId, category };
     count++;
     members.get(MAP_CATEGORIES[category].id).push(place);
     const key = cellAt(x, z);
     if (!grid.has(key)) grid.set(key, []);
     grid.get(key).push(place);
+  }
+  for (const [raw,x,z,recorded] of data?.places || []) {
+    const kind = facilityIndex(recorded, raw, data.kinds);
+    const label = data.kinds[kind];
+    const name = punMode && KINDS[kind]?.label === label ? aliasForPlace(raw,KINDS[kind],x,z) : raw;
+    addRecord({name,x,z,kindIndex:kind,kind:label});
   }
   const wanted = categories => { const list = categories ? [...categories] : MAP_CATEGORIES.map(category => category.id); return MAP_CATEGORIES.map(category => list.includes(category.id)); };
   const each = (bounds, visit) => {
@@ -70,6 +73,7 @@ export function createPlaceLayer(data = null) {
     each(bounds, place => { if (show[place.category]) visit(place, MAP_CATEGORIES[place.category].id); });
   };
   return {
+    addRecord,
     get count() { return count + localOnly.length; },
     members(id) { return merged.get(id) || members.get(id) || []; },
     /** Attach real entrances to catalog locations and retain doors absent from the catalog. */

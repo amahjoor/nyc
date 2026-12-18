@@ -77,7 +77,7 @@ import { RoadPilot } from '../dist/road-pilot.js';
 import { GameMap, bindMapZoom } from '../dist/game-map.js';
 import { createRoutePlanner } from '../dist/route-planner.js';
 import { createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title } from '../dist/local-search.js';
-import { createPlaceLayer } from '../dist/map-places.js';
+import { buildCityDirectory } from '../dist/city-directory.js';
 import {advanceHours} from '../dist/city-clock.js';
 import { createGraphics } from '../dist/gfx.js';
 import { createStreetscape, ROAD_LIFT, SIDEWALK_LIFT } from '../dist/streetscape.js';
@@ -133,7 +133,7 @@ import { writeMovements } from '../dist/body-moves.js';
 import { streetSight } from '../dist/street-sight.js';
 import { createFigures } from '../dist/people-figures.js';
 import { createStreetProps } from '../dist/street-props.js';
-import { isOpen, setOpeningHours, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, facilityIndex } from '../dist/places.js';
+import { isOpen, setOpeningHours, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages } from '../dist/places.js';
 import {visitTogether,leaveMeetingSeat} from '../dist/companion-seat.js';
 import { roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire } from '../dist/room.js';
 import { pathsFromDoor } from '../dist/room-walk.js';
@@ -472,8 +472,8 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     createPatioStops, frozenGrip, fitCornerWindows, RENDEZVOUS, meetupSpot,
     Ownership,createHotelStays,createPropertyLife,createHousing,createAutoMarket,carPortrait,headlightSetting,
     createSportsCourts, addCourtPlaces, createPickupPlay, withTeamShirt, fitBasketballHands, createClubDance, createPizzaShift, PICKUP_NAMES,
-    vehicleName, facilityIndex, pizzaVenue,
-    interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, talkDestination, warmStreetModel, streetKey, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,
+    vehicleName, pizzaVenue,
+    interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, talkDestination, warmStreetModel, streetKey, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, buildCityDirectory, createRoutePlanner,
     lotsReady:async()=>false,lots:()=>null,
     createCityStream:(fullIndex,options)=>{
       assert.equal(fullIndex.stats.buildingFeatures,index.stats.buildingFeatures);

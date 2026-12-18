@@ -213,14 +213,23 @@ export function parseQuery(text) {
  * `data` is place-names.json: { kinds, places: [[name, x, z, kind, borough]] }.
  */
 export function createPlaceIndex(data = null, usePuns = punMode) {
-  const places = (data?.places || []).map(([raw,x,z,kind,borough,listing])=>{
+  return indexPlaceRecords(placeRecords(data,usePuns));
+}
+
+// A chunk of the city directory can be prepared in a module worker.
+// Search and map pins consume the same corrected kind and trade name.
+export function placeRecords(data,usePuns=punMode){
+  return (data?.places || []).map(([raw,x,z,kind,borough,listing])=>{
     const kindIndex=facilityIndex(kind,raw,data.kinds);
     const known = KINDS[kindIndex];
     const renamed=usePuns && known?.label === data.kinds[kindIndex];
     const name = renamed ? aliasForPlace(raw,known,x,z) : raw;
-    const companion=renamed?companionName(raw,x,z):'';
-    return {name,x,z,kindIndex,companion,...(listing?.id?{listing}:{}),kind:data.kinds[kindIndex] || '',borough:BOROUGH_NAMES[borough] || '',order:borough,words:plain(name).split(' ')};
+    const companion=renamed?companionName(raw,x,z):'',terms=plain(name);
+    return {name,x,z,kindIndex,companion,...(listing?.id?{listing}:{}),kind:data.kinds[kindIndex] || '',borough:BOROUGH_NAMES[borough] || '',order:borough,terms,words:terms.split(' ')};
   });
+}
+
+export function indexPlaceRecords(places){
   const facilities = {
     hospital: places.filter(place => place.kind === 'Hospital'),
     courthouse: places.filter(place => place.kind === 'Courthouse' && /\b(?:CRIM(?:INAL)?|DETENTION)\b/i.test(place.name)),
@@ -248,7 +257,7 @@ export function createPlaceIndex(data = null, usePuns = punMode) {
       for (const place of places) {
         if (borough && place.order !== borough) continue;
         if(listings && KINDS[place.kindIndex]?.label!==place.kind)continue;
-        const name = place.words.join(' ');
+        const name = place.terms;
         let score = 0;
         // The mapped clubs use both spellings, and some share a name with their café.
         if (kindQuery === place.kind) score = 5;

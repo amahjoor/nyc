@@ -63,8 +63,8 @@ import { createRoadStream, nearestStreet, localDestinations } from './road-strea
 import { createCityNavigation } from './city-navigation.js';
 import { GameMap, bindMapZoom } from './game-map.js';
 import { createRoutePlanner } from './route-planner.js';
-import { createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title } from './local-search.js';
-import { createPlaceLayer } from './map-places.js';
+import { createStreetIndex, matchPresets, searchLocal, title } from './local-search.js';
+import { buildCityDirectory } from './city-directory.js';
 import { createGraphics } from './gfx.js';
 import { createStreetscape } from './streetscape.js';
 import { createCityBirds } from './city-birds.js';
@@ -127,7 +127,7 @@ import {fitPurchase,fitExchange} from './gift-motion.js';
 import {carryPizzaBox} from './box-motion.js';
 import {fitPlayerReading} from './reading-motion.js';
 import { createStreetProps } from './street-props.js';
-import { createPlaceSource, placeName, isOpen, setOpeningHours, joinPlaceSources, indexFootprints, solveFrontages, facilityIndex } from './places.js';
+import { createPlaceSource, placeName, isOpen, setOpeningHours, joinPlaceSources, indexFootprints, solveFrontages } from './places.js';
 import {visitTogether,leaveMeetingSeat} from './companion-seat.js';
 import { roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire } from './room.js';
 import { seatApproach, seatEyeOffset, seatHeight } from './seating.js';
@@ -5763,9 +5763,8 @@ let streetIndex=null, placeIndex=null, placeIndexReady=null;
 // Search, map layers and recovery share one citywide list of places.
 function loadPlaceNames(){
   const read=file=>fetch('./'+file,{signal:AbortSignal.timeout(30000)}).then(response=>response.ok?response.json():null);
-  placeIndexReady||=Promise.all([read('place-names.json'),read('landmarks.json').catch(()=>null),loadCourts().catch(()=>[]),marketFile('residential-lots.json').catch(()=>null)]).then(([raw,named,courts,lots])=>{
+  placeIndexReady||=Promise.all([read('place-names.json'),read('landmarks.json').catch(()=>null),loadCourts().catch(()=>[]),marketFile('residential-lots.json').catch(()=>null)]).then(async ([raw,named,courts,lots])=>{
     if(!raw)throw new Error('The citywide places could not load.');
-    cityPizzerias=raw.places.filter(([name,,,kind])=>raw.kinds[facilityIndex(kind,name,raw.kinds)]==='Pizza').map(([name,x,z])=>({name,x,z}));
     const data={...raw,kinds:[...raw.kinds],places:[...raw.places]};
     if(lots){
       const kind=data.kinds.push('Residential property')-1;
@@ -5776,7 +5775,10 @@ function loadPlaceNames(){
     addCourtPlaces(data, courts);
     addCorePlaces(data);
     addSkatePlaces(data);
-    placeIndex=createPlaceIndex(data);gameMap?.setPlaces(createPlaceLayer(data));
+    const directory=await buildCityDirectory(data);
+    cityPizzerias=directory.pizzerias;
+    placeIndex=directory.index;
+    gameMap?.setPlaces(directory.layer);
   }).catch(()=>{placeIndexReady=null;});
   return placeIndexReady;
 }
