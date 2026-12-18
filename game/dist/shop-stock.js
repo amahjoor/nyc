@@ -1,3 +1,4 @@
+import {apparelLine} from './apparel-identity.js';
 import {corePhones} from './core-products.js';
 import { giftsForSale } from './city-gifts.js';
 // Game stock. Garment and haircut options use IDs from the player character
@@ -81,9 +82,21 @@ const tjMaxx=[
   dyed(shirts[1],'shirt-olive','Button-down · Olive',24,'#69735a'),
   dyed(shirts[0],'crew-sand','Cotton crew · Sand',14,'#c3ac8c'),...sneakers,
 ];
+// Folded stock belongs to the fitting menu too. Order these by hue so
+// a shirt taken from a wall bay keeps its colour in the fitting mirror.
+const cotton=[
+  ['ivory','#f1e5cf'],['apricot','#eb9e71'],['tomato','#bd372b'],['oxblood','#782734'],
+  ['oat','#c8b59e'],['ochre','#d39936'],['leaf','#798658'],['pine','#1d5244'],
+  ['sky','#a2c6d2'],['lake','#527ea4'],['midnight','#263351'],['ash','#656667'],
+].map(([label,dye])=>dyed(shirts[0],'cotton-'+label,'Cotton crew · '+label,22,dye));
+const denim=[
+  ['rinse','#2c3a50'],['washed','#718ca4'],['coal','#45454a'],['natural','#c6b297'],
+].map(([label,dye])=>({sku:'straight-'+label,name:'Straight jeans · '+label,price:74,slot:'bottom',
+  color:dye,design:{bottom:'male_casualsuit04-bottom',bottomColour:dye}}));
+
 // Everything the shops' own lines have to wear, by its number: a changing room has to know a piece its shop does not sell.
 const wearables=new Map();
-for(const item of [...shirts,...sneakers,...dressShoes,...archive,...oldNavy,...tjMaxx])if(item.design && item.slot!=='hair')wearables.set(item.sku,item);
+for(const item of [...shirts,...sneakers,...dressShoes,...archive,...oldNavy,...tjMaxx,...cotton,...denim])if(item.design && item.slot!=='hair')wearables.set(item.sku,item);
 /** A piece that can be worn, by its number, wherever it is sold; null for anything else. */
 export function wearable(sku){
   if(wearables.has(sku))return wearables.get(sku);
@@ -107,7 +120,7 @@ export function fittingStock(place) {
   if(sellsWares(kind))return waresForSale(kind);
   const chain=(kind==='clothes' || kind==='department') && (/\bold navy\b/i.test(name)?oldNavy:/\bt\.?\s*j\.?\s*maxx\b/i.test(name)?tjMaxx:null);
   const own=recordShop(place)?albums:chain || stock[kind] || [];
-  // A house's own shop and the resale shops sell only the archive collection; every other clothing shop has some of it beside its own lines.
+  // Designer boutiques and specialist resale shops can be archive-only.
   const found=archiveStock(place);
   if(kind==='shoes' && name){
     const line=footwearLine(name);
@@ -115,6 +128,17 @@ export function fittingStock(place) {
     // A house may have just one archival pair, alongside everyday styles.
     // Reserve the fitting bench for footwear even when the maker sells clothing.
     return [...own.filter(t=>everydayPair(line,t.design.shoes)),...shoes];
+  }
+  const shop=typeof place!=='string' && ['clothes','department','sports'].includes(kind);
+  if(shop){
+    const line=apparelLine(place);
+    // A single vintage collaboration should not fill every rail at a
+    // denim label or an outfitter. Their everyday lines go beside it.
+    if(line==='workroom')return [...denim,...own,...(found?.items||[])];
+    if(line==='basics')return [...own,...cotton,...(found?.items||[])];
+    if((line==='trail'||line==='track')&&found?.only&&found.items.length<=4){
+      return [...found.items,...own.filter(item=>!item.archive)];
+    }
   }
   return found?found.only?found.items:[...own,...found.items]:own;
 }
