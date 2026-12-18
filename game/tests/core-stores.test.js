@@ -4,7 +4,7 @@ import {KIND,KINDS,aliasForPlace,isOpen,setOpeningHours,signFor} from '../dist/p
 import {createPlaceIndex} from '../dist/local-search.js';
 import {blipOpen,doorBlips} from '../dist/map-blips.js';
 import {listPlaces} from '../dist/phone.js';
-import {CORE_STORES,coreFront,coreNearby,installCoreStores,addCorePlaces} from '../dist/core-stores.js';
+import {CORE_STORES,coreFront,coreNearby,coreArrivalDoor,installCoreStores,addCorePlaces} from '../dist/core-stores.js';
 
 test('all twelve stores retain their names and stable keys on the map, phone and in the street',()=>{
   const data={kinds:KINDS.map(k=>k.label),places:[]};
@@ -46,4 +46,15 @@ test('reserve only a confirmed wall and do not put a second street door over an 
   hosts.at=()=>({id:'nyc:479936:0'});
   installCoreStores(premises,[p],hosts);
   assert.equal(premises[0].place,p);assert.equal(premises[1],other);assert.equal(premises.length,2);
+});
+
+test('a street number on the far side of a Core lot resolves to the correct public entrance',()=>{
+  for(const place of CORE_STORES){
+    const c=place.core;
+    const lot={name:c.address.replace('Fifth Avenue','5 AVENUE').replace('W 14th Street','WEST 14 ST')+' · New York',x:place.x-19*c.nx,z:place.z-19*c.nz};
+    assert.equal(coreArrivalDoor(lot),c.id==='wtc'?undefined:c);
+    assert.equal(coreArrivalDoor({...lot,name:'483 Riverside Drive'}),undefined);
+    assert.equal(coreArrivalDoor({...lot,x:lot.x+130}),undefined);
+    assert.equal(coreArrivalDoor(place),c.id==='wtc'?undefined:c);
+  }
 });

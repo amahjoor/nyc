@@ -8,7 +8,7 @@ import { RENDEZVOUS } from './lobby-protocol.js';
 import { meetupSpot } from './sidewalk-arrival.js';
 import { createATM } from './atm.js';
 import { createSkateParks } from './skate-parks.js';
-import {addCorePlaces,coreNearby,installCoreStores,showroomWalls,openShowroom} from './core-stores.js';
+import {addCorePlaces,coreNearby,coreArrivalDoor,installCoreStores,showroomWalls,openShowroom} from './core-stores.js';
 import { addSkatePlaces, skateArrival } from './skate-sites.js';
 import { createSportsCourts, addCourtPlaces } from './sports-courts.js';
 import { createPickupPlay } from './pickup-play.js';
@@ -5724,8 +5724,7 @@ async function travel(place,recovery=null){
     let arrival;
     if(!place.boarding && !place.busExit && !place.roadPilot && !runUp && !recovery &&
       (place.mapPin || place.kind==='place' || String(place.id||'').startsWith('nycpad:'))){
-      const branch=coreNearby.near(place.x,place.z,1).find(p=>p.core.id!=='wtc');
-      const door=branch?.core??fronts.find(f=>Math.hypot(f.place.x-place.x,f.place.z-place.z)<.8);
+      const door=coreArrivalDoor(place)??fronts.find(f=>Math.hypot(f.place.x-place.x,f.place.z-place.z)<.8);
       arrival={pin:place,streets:streetscape,door,search:place.name!=='Map pin'};
     }
     sim.setActiveCity({roads,buildings,missionPoints:destinationsFor(roads,target)},

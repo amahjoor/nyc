@@ -1,3 +1,4 @@
+import {parseStreet} from './local-search.js';
 import {KIND} from './places.js';
 import {furnishedOverlap} from './room-fit.js';
 import {OCULUS,DOOR,WALL} from './oculus-plan.js';
@@ -52,6 +53,18 @@ export const coreNearby={
     return CORE_STORES.filter(p=>Math.abs(p.x-x)<=radius && Math.hypot(p.x-x,p.z-z)<=radius);
   }
 };
+
+// GeoSearch supplies a lot point and a postal address. A large corner
+// parcel can be closer to the side street than its public entrance.
+function addressKey(name){
+  const match=/^(\d+(?:-\d+)?[a-z]?)\s+([^·,]+)/i.exec(name);
+  return match && match[1].toUpperCase()+' '+parseStreet(match[2]).key;
+}
+export function coreArrivalDoor(place){
+  const key=addressKey(place.name);
+  return coreNearby.near(place.x,place.z,55).find(p=>p.core.id!=='wtc' &&
+    (key?addressKey(p.core.address)===key:Math.hypot(p.x-place.x,p.z-place.z)<1))?.core;
+}
 
 export function addCorePlaces(data){
   const kind=KIND.phones.index;
