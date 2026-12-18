@@ -5,7 +5,7 @@ import {pose,reachPosition,stepPace,workPosition} from './incident-walk.js';
 import {carryAisle,carryStreet,handles,stepLitter} from './stretcher.js';
 import {crewExits,stepCrewExit,finishExit} from './patrol-exit.js';
 import {roomLocal} from './room.js';
-import {shopAisle} from './room-walk.js';
+import {aroundPeople,shopAisle} from './room-walk.js';
 import {carPoint} from './car-door.js';
 
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -58,14 +58,15 @@ function doorMotion(team,a,dt){
   if(!a.exiting && move.returning)a.boarded=true;
 }
 
-function orderEntry(team){
+function orderEntry(team,sim){
   const {people,file:{view}}=team;
   team.first=people[0];
   if(!view || people.length<2)return;
   const aisle=shopAisle(view);
+  const open=aroundPeople(view,[sim.player],{a:0,b:.5});
   function distanceFromDoor(a){
     let p={a:0,b:.5},d=0;
-    const path=aisle.route(p,a.goal);
+    const path=aisle.route(p,a.goal,open) || aisle.route(p,a.goal);
     for(const q of path||[]){d+=Math.hypot(p.a-q.a,p.b-q.b);p=q;}
     return d;
   }
@@ -80,19 +81,32 @@ function beginWork(police,team,patient){
   team.planning=null;team.path=null;
   const transport=unit!=='investigation';
   if(transport){
-    const aisle=view && carryAisle(view,site);
+    // A player at the end of the counter can close an entire aisle.
+    // Include that occupied spot without editing or caching it in the shop.
+    const p=police.sim.player;
+    let plan=view?.plan;
+    if(plan && Math.abs(p.y-view.floor)<1.6){
+      const at=roomLocal(plan,p.x,p.z);
+      if(at.b>0 && at.b<plan.depth && Math.abs(at.a)<plan.width/2){
+        plan={...plan,things:[...plan.things,{...at,w:.64,d:.64,solid:true}]};
+      }
+    }
+    const aisle=view && carryAisle({plan},site);
     if(view && !aisle)return false;
     team.aisle=aisle;
     team.planning=carryStreet(police.sim,car,view?aisle.at(-1):site,!!view);
   }
   let first;
   for(const a of people){
-    a.goal=workPosition(police,a,site,view,first);
+    const witness=police.sim.player;
+    a.witness=a.unit==='homicide' && view && police.sim.doorway===view &&
+      Math.abs(witness.y-view.floor)<1.4 && roomLocal(view.plan,witness.x,witness.z).b>0 && gap(site,witness)<10 ? witness : null;
+    a.goal=workPosition(police,a,a.witness||site,view,first);
     if(!a.goal)return false;
     first??=a.goal;
     a.ready=false;a.footRoute=a.roomRoute=null;
   }
-  orderEntry(team);
+  orderEntry(team,police.sim);
   stage(team,'approaching');
   return true;
 }
@@ -110,7 +124,7 @@ function travel(police,team,dt){
           people[i].goal=spots[i];
           people[i].ready=false;
         }
-        orderEntry(team);
+        orderEntry(team,police.sim);
       }
     }
   }
@@ -124,6 +138,10 @@ function travel(police,team,dt){
     // Let the person going furthest in clear the doorway before following.
     const wait=a!==team.first && (file.view?!team.first.room && team.time<18:team.time<.78);
     if(a.ready || wait){pose(a,'idle',dt,patient||at);continue;}
+    if(a.witness && a.room===file.view && gap(a,a.witness)<1.63 &&
+       shopAisle(file.view).clear(roomLocal(file.view.plan,a.x,a.z),roomLocal(file.view.plan,a.witness.x,a.witness.z),.08)){
+      a.ready=true;pose(a,'idle',dt,a.witness);continue;
+    }
     const reach=team.path?.length ? .17 : .3;
     a.ready=reachPosition(police,a,a.goal,file.view,pace,dt,reach);
   }
@@ -143,7 +161,7 @@ function examine(police,team,dt) {
     const notes=unit==='investigation' && (file.units[i]!=='scene' && file.units[i]!=='collision');
     if(notes){
       a.task=time<2?'survey':time<5?'interview':'notes';
-      pose(a,time<2?'idle':time<5?'talk':'reach',dt,patient||at);
+      pose(a,time<2?'idle':time<5?'talk':'reach',dt,a.witness || patient || at);
     }else{
       const camera=unit==='investigation' && (time<2 || time>6);
       a.task=camera?'photograph':unit==='investigation'?'evidence':unit==='medical'?'treat':'check';

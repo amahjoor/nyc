@@ -18,7 +18,8 @@ const moves=[[0,1,0],[1,0,0],[-1,0,0],[0,-1,0],[0,0,1],[0,0,-1],[-1,0,1],[1,0,-1
 export function carryAisle(view,patient) {
   // A folded evacuation sling fits service lanes that cannot accept a
   // rigid trolley. Try it only when the full-length stretcher will not fit.
-  return aisleFor(view,patient,HALF,.31,.25) ?? aisleFor(view,patient,COMPACT_HALF,.28,.23);
+  return aisleFor(view,patient,HALF,.31,.25) ?? aisleFor(view,patient,COMPACT_HALF,.28,.23) ??
+    aisleFor(view,patient,.42,.187,.18);
 }
 
 function aisleFor(view,patient,half,width,step){
@@ -50,10 +51,10 @@ function aisleFor(view,patient,half,width,step){
     return true;
   }
   const fringe=new Heap(),seen=new Map();
-  let best=null,dist=1.26;
+  let best=null,dist=.72;
   const key=(i,j,k)=>((j*1024+i)*8+((k%8+8)%8));
   function visit(i,j,k,cost,prev){
-    if(j< -6 || (j<=0 && (k || i)) || j*step>room.depth || Math.abs(i)>=500)return;
+    if(j<toe || (j<=0 && (k || i)) || j*step>room.depth || Math.abs(i)>=500)return;
     const id=key(i,j,k);
     if((seen.get(id)??Infinity)<=cost)return;
     const u=i*step,b=j*step,yaw=k*TURN;
@@ -63,11 +64,12 @@ function aisleFor(view,patient,half,width,step){
     seen.set(id,cost);
     fringe.push({i,j,k,cost,prev,d,f:cost+1.25*d});
   }
-  visit(0,-6,0,0,null);
+  const toe=-Math.ceil(1.38/step);
+  visit(0,toe,0,0,null);
   for(let count=0;count<3000 && fringe.values.length;count++){
     const cur=fringe.pop(),{i,j,k,cost,d}=cur;
     if(cost!==seen.get(key(i,j,k)))continue;
-    if(d<dist){
+    if(d<dist && !solids.some(t=>crossesFixture({a:(i-skew*j)*step,b:j*step},end,t,.06))){
       best=cur;dist=d;
       if(d<=.26)break;
     }

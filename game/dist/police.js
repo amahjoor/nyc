@@ -11,7 +11,7 @@ import { canStepOver, hasStandingRoom, limitPedestrianStep, localWalkRoute, rout
 import { resetVehicleDynamics } from './vehicle-dynamics.js';
 import { patrolAppearance } from './human-cast.js';
 import { roomHasSight, roomLocal, roomPoint, walkRoom } from './room.js';
-import { peopleInRoom, roomWalkStep, shopAisle } from './room-walk.js';
+import { aroundPeople, peopleInRoom, roomWalkStep, shopAisle } from './room-walk.js';
 import { shopStairRoute } from './shop-entrance.js';
 import { streetRoomLine } from './weapon-aim.js';
 import { OFFICER_LINES } from './social-focus.js';
@@ -1065,20 +1065,33 @@ export class Police {
   // both directions, regardless of which task sent them to the address.
   _walkInside(officer,view,at,goal,pace,dt) {
     const sim=this.sim,aisle=shopAisle(view);
-    let next = goal;
-    if (pace>.05 && goal.b>=0 && !aisle.clear(at,goal,.18)) {
-      const route = officer.roomRoute;
-      if (!route || route.until<=sim.elapsed || Math.hypot(route.goal.a-goal.a,route.goal.b-goal.b)>.6) {
-        officer.roomRoute = {goal,until:sim.elapsed+.5,path:aisle.route(at,goal)};
+    let next=goal;
+    const detour=officer.roomRoute?.open && officer.roomRoute.until>sim.elapsed;
+    const blocked=officer.aisleWait>.55 && !(officer.retryAisle>sim.elapsed);
+    if(pace>.05 && goal.b>=0 && (detour || blocked || !aisle.clear(at,goal,.18))){
+      let route=officer.roomRoute;
+      if(blocked){
+        officer.retryAisle=sim.elapsed+1.5;
+        const others=peopleInRoom(view,officer);
+        for(const p of [sim.player,...this.officers,...this.responders.people]){
+          if(p!==officer && !canStepOver(p) && Math.abs(p.y-officer.y)<1.5 && !others.includes(p))others.push(p);
+        }
+        const open=aroundPeople(view,others,at),path=aisle.route(at,goal,open);
+        if(path)route=officer.roomRoute={goal,until:sim.elapsed+12,open,path};
       }
-      const path = officer.roomRoute.path;
+      if(!route || route.until<=sim.elapsed || Math.hypot(route.goal.a-goal.a,route.goal.b-goal.b)>.6){
+        route=officer.roomRoute={goal,until:sim.elapsed+.5,path:aisle.route(at,goal)};
+      }
+      const {path,open}=route;
       // The last few centimetres around a shelf can be essential.
       while(path?.length>1 && Math.hypot(at.a-path[0].a,at.b-path[0].b)<.18 &&
-            aisle.clear(at,path[1],.15))path.shift();
-      next = path?.[0];
-    } else officer.roomRoute = null;
+            aisle.clear(at,path[1],.15) && (!open || open(at,path[1])))path.shift();
+      next=path?.[0];
+    }else officer.roomRoute=null;
     if (next && pace>.05) {
-      if(!this._roomStep(officer,view,next,pace,dt) || next!==goal)return false;
+      const reached=this._roomStep(officer,view,next,pace,dt);
+      officer.aisleWait=!reached && officer.speed<.12 ? (officer.aisleWait||0)+dt : 0;
+      if(!reached || next!==goal)return false;
       if(officer.roomExit?.[0]===goal){
         officer.roomExit.shift();
         if(!officer.roomExit.length)officer.room=officer.roomExit=officer.roomGoal=officer.roomRoute=officer.checkedRoom=null;

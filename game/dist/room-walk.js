@@ -32,11 +32,11 @@ export function shopAisle(view) {
   if(view.aisle)return view.aisle;
   const room=view.plan, solids=room.things.filter(t=>t.solid), nodes=pathsFromDoor(room,.25,.18,solids);
   const clear=(a,b,radius=.18,except=null)=>!solids.some(t=>t!==except && crossesFixture(a,b,t,radius));
-  function nearest(point, visible=false) {
+  function nearest(point, visible=false, open=null) {
     let best=null, gap=Infinity;
     for(const node of nodes) {
       const d=distance(point,node);
-      if(d<gap && (!visible || clear(point,node,.14))) {best=node;gap=d;}
+      if(d<gap && (!visible || clear(point,node,.14)) && (!open || open(point,node))) {best=node;gap=d;}
     }
     return best;
   }
@@ -57,15 +57,15 @@ export function shopAisle(view) {
     return next;
   }
   const previous=new Map(),queue=[];
-  function route(start,end) {
-    if(clear(start,end))return [end];
-    const from=nearest(start,true),to=nearest(end,true);
+  function route(start,end,open=null) {
+    if(clear(start,end) && (!open || open(start,end)))return [end];
+    const from=nearest(start,true,open),to=nearest(end,true,open);
     if(!from || !to)return null;
     previous.clear();previous.set(from,null);
     queue.length=0;queue.push(from);
     for(let i=0;i<queue.length && !previous.has(to);i++){
       const node=queue[i];
-      for(const n of adjacent(node))if(!previous.has(n)){
+      for(const n of adjacent(node))if(!previous.has(n) && (!open || open(node,n))){
         previous.set(n,node);queue.push(n);
       }
     }
@@ -76,12 +76,34 @@ export function shopAisle(view) {
     const result=[];
     for(let i=0;i<path.length;i++) {
       const anchor=result.at(-1)||start;
-      while(i+1<path.length && clear(anchor,path[i+1]))i++;
+      while(i+1<path.length && clear(anchor,path[i+1]) && (!open || open(anchor,path[i+1])))i++;
       result.push(path[i]);
     }
     return result;
   }
   return view.aisle={nodes,clear,nearest,route,adjacent};
+}
+
+// Treat people as temporary circles in the orthonormal floor plane.
+// Leave the static aisle graph alone so the next visitor can still use it.
+export function aroundPeople(view,others,start){
+  const room=view.plan,skew=room.skew||0;
+  const obstacles=others.map(p=>{
+    const {a,b}=roomLocal(room,p.x,p.z);
+    return {x:a+b*skew,z:b,r:pedestrianRadius(p)+.405};
+  });
+  return (a,b)=>{
+    const x=a.a+skew*a.b,z=a.b,dx=b.a+skew*b.b-x,dz=b.b-z;
+    const len=dx*dx+dz*dz;
+    for(const p of obstacles){
+      const u=p.x-x,v=p.z-z,t=len?Math.max(0,Math.min(1,(u*dx+v*dz)/len)):0;
+      if((u-t*dx)**2+(v-t*dz)**2>=p.r*p.r)continue;
+      // A person already shoulder to shoulder can always step away.
+      if(a===start && t===0 && len>0)continue;
+      return false;
+    }
+    return true;
+  };
 }
 
 export const floorAt=(view,actor)=>roomLocal(view.plan,actor.x,actor.z);

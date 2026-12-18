@@ -274,13 +274,13 @@ test('a solo investigator enters a tight store, takes notes and leaves without a
 });
 
 // Counter and display dimensions measured in the Spring Street bakery.
-function atBakery(){
+function atBakery(aisle=2.07){
  const s=longBlock();
  const v=shop('cupcakes',9);
  Object.assign(v.plan,{nx:-1,nz:0,tx:0,tz:1,width:7,depth:3.6,skew:-.19665162,
    things:[[.395,2.047,4.65,.817],...[-2.7131,-1.3553,.0025,1.3603,2.7181].map(a=>[a,3.382,1.3438,.389])].map(([a,b,w,d])=>({a,b,w,d,solid:true}))});
  v.door=new ShopDoor();s.doorway=v;
- const p=patient(9+2.72,5+2.07+v.plan.skew*2.72);
+ const p=patient(9+2.72,5+aisle+v.plan.skew*2.72);
  p.dead=true;p.reaction.angle=Math.PI/2;p.reaction.grounded=true;v.actors=[p];
  s.player.x=8;s.player.z=-5;
  s.offence('killing',{x:p.x,y:0,z:p.z,impactTarget:p,roomView:v,seen:true});
@@ -307,5 +307,29 @@ test('a folded sling can get behind the Spring Street bakery counter in single f
   }
   assert.ok(phases.has('investigation-examining') && phases.has('recovery-loading'));
   assert.ok(p.transported);
+  assert.equal(s.police.responders.teams.length,0);
+});
+
+test('a witness in the shorter aisle can stay put through interviews and a carry through the other opening',()=>{
+  const {s,v,p}=atBakery(.26);
+  Object.assign(s.player,{x:10.13,z:5-2.68+v.plan.skew*1.13});
+  let interviewed=false,carried=false;
+  for(let i=0;i<3600;i++){
+    s.step({},.05);
+    const team=s.police.responders.teams[0];
+    if(!team){if(p.transported)break;continue;}
+    if(team.people[1]?.task==='interview'){
+      const actor=team.people[1];
+      assert.equal(actor.witness,s.player);assert.ok(Math.hypot(actor.x-s.player.x,actor.z-s.player.z)<1.64);
+      interviewed=true;
+    }
+    if(team.frame?.loaded){
+      for(const actor of team.people){
+        assert.ok(Math.hypot(actor.x-s.player.x,actor.z-s.player.z)>.61);
+        if(actor.x>10.5 && actor.z>7.2)carried=true;
+      }
+    }
+  }
+  assert.ok(interviewed && carried && p.transported);
   assert.equal(s.police.responders.teams.length,0);
 });
