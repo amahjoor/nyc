@@ -212,6 +212,7 @@ const employees=[OLDER,3,4,5,6,7,8,RUNNER];
 
 function staffStyle(look,room,role){
   if(role==='mechanic')return 5;
+  if(role==='valet')return room.seed%3?11:9;
   if(role==='grill' && room.kind==='halalcart')return [0,13,12,1][room.style]??0;
   if(room.kind==='pugbooth')return 7;
   const f=room.finish,trade=room.place?.kind;

@@ -5,6 +5,7 @@ import {figureDetail} from './figure-detail.js';
 import {hairBendGLSL,hairShape,swingHair} from './hair-motion.js';
 import {fitInspection,fitParcel,fitExchange} from './gift-motion.js';
 import {fitHurry} from './hurry-motion.js';
+import {fitDoorPose} from './car-door-pose.js';
 import {fitCabinPose} from './cabin-fit.js';
 import {fitBook,counterCopy} from './book-motion.js';
 import {fitFlorist} from './florist-motion.js';
@@ -711,6 +712,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       to.mesh.setMatrixAt(at,matrix);
       const prep=actor?.preparation && !actor.preparation.task.turning?actor.preparation:actor?.peel;
       const working=prep && (prep.slice || prep.task.time>=0) && !actor.escape && !actor.reaction && !actor.suspendCarry && (clip===prep.task.clip || prep.slice);
+      const boarding=!reaction && actor?.boarding?.access && actor.boarding;
       const ride=!reaction && (clip==='drive' || clip==='sit') && actor?.vehicleSeat;
       const soccerGrip=actor?.soccerGrip, hands=actor?.pickupHands;
       const job=actor?.stockSale || actor?.visit?.task || actor?.serviceOwner?.task;
@@ -823,7 +825,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
-      }else if((response || ride || reaction?.fall || reaction?.brace || cleanup || clearing || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || paying || delivery || notes || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
+      }else if((response || ride || boarding || reaction?.fall || reaction?.brace || cleanup || clearing || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || paying || delivery || notes || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
         const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || browsing || shelf || examine || exchanging || cutting || delivery && !job.delivery.seated || (wine || receipt) && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
         if(cleanup)motion.blend(base,motion.sample('kneel',time,transition),crouchAmount(cleanup),base);
         if(working && prep.stage==='carry' && from && fade>0){
@@ -832,7 +834,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if((soccerGrip || hands || response) && from && fade>0)motion.blend(base,motion.sample(from,fromTime,transition),fade,base);
         const pose=fitPose(motion,entry.rig,base,fitted,customer||seatedTask||eating||paying||manicure||fitting||delivery && job.delivery.seated?support||sheetSeats[clip]:null,
           clearing?'tray':delivery || fitting || trial && job.demo.model==='shoebox'?carry:null);
-        if(ride){
+        if(boarding){
+          fitDoorPose(motion,entry.rig,pose,boarding,time);
+        }else if(ride){
           const scale=(height||entry.height)/entry.height;
           const drop=fitCabinPose(entry.rig,pose,ride.profile,{
             height:height||entry.height,passenger:clip==='sit',turn:ride.turn,detail:distance<23,crouch:ride.duck||0,slump:ride.slump,surrender:ride.handsUp||0

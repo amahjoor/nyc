@@ -3815,9 +3815,9 @@ function syncScene(dt,controls,fieldApproach) {
   }
   function drawDriver(car,seat,profile,rotation){
     const replica=car.onlineMotorist;
-    if(sharedDrivers && !replica && !car.ownRide && !car.chauffeured)return true;
+    if(sharedDrivers && !replica && !car.ownRide && !car.chauffeured && !car.valetDriver)return true;
     if(crowd?.mesh.visible){
-      const look=replica?.look || driverAppearance(car), scale=look.height/1.76, ahead=.267*scale;
+      const look=replica?.look || car.valetDriver?.look || driverAppearance(car), scale=look.height/1.76, ahead=.267*scale;
       // Shot where they sit: fallen forward over the wheel or back into the seat, within half a second of the round.
       const shot=car.slumped, slump=shot ? {amount:Math.min(1,(sim.elapsed-shot.at)/.55),forward:shot.forward,side:shot.side,dead:shot.dead,time:sim.elapsed} : null;
       const vehicleSeat=profile && {profile,x:seat.x,y:seat.y,z:seat.z,rotation:rotation.clone(),turn:shot?0:-3*(car._steering||0),duck:shot?0:car.duck||0,slump,handsUp:shot?0:car.handsUp||0};
@@ -4134,6 +4134,16 @@ function syncScene(dt,controls,fieldApproach) {
   }
   sportsCourts?.updateLife(p,dt,started&&!cityView&&!aloft&&!traveling&&!subwayVisit,pickup?.courtId,fieldApproach,crowd.roleHurt,pickup?.state,pickup?.watching());
   const localActors=busDrivers.concat(transportScene.guests,harborScene.actors,pickup?.actors||[],sportsCourts?.actors||[]);
+  if(!subwayVisit)for(const {plan,valet} of sim.sites.active.values())if(valet){
+    const attendant=valet.actor;
+    if(!attendant.look){
+      const look=dress('office',seeded(plan.seed),null,.28);
+      look.kit=KIT.cap;
+      dressStaff(look,plan,'valet');
+      attendant.look=look;
+    }
+    if(!attendant.inCar)localActors.push(attendant);
+  }
   const pickups=pizzaShift?.customers()||[];
   for(const guest of pickups){
     guest.look??=driverAppearance({id:'pizza-'+guest.name});
@@ -4815,6 +4825,7 @@ function interactionPrompt() {
   const incident=sim.police.encounters?.prompt(yaw);
   if(incident)return interact(incident.touch);
   const parking=sim.sites.visit();
+  if(parking?.valet)return interact(parking.valet==='offer'?'VALET':'CLAIM');
   if(parking?.select!=null || parking?.call!=null)return interact('LIFT');
   if(parking?.car)return interact('PAY');
   const route=sim.escapePrompt();
