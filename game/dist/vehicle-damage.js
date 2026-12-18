@@ -1,3 +1,5 @@
+import {openCabin} from './car-seats.js';
+
 // Local +X is the driver's side and +Z is the nose.
 export const PANEL = { left: 1, right: 2, front: 4, rear: 8, roof: 16, leftQuarter:32, rightQuarter:64 };
 const ALL_GLASS = Object.values(PANEL).reduce((mask, pane) => mask | pane, 0);
@@ -29,12 +31,17 @@ export function repairVehicle(car) {
     doorHold: 0, doorRear: false, evacuating: false, flood:null, burningSince: null, destroyed: false, _wrecked: false, struckAt: null, explodedAt: null });
 }
 
+export function hasVehiclePane(car,panel){
+  const id=car.identity;
+  return panel===PANEL.front || !id || !openCabin(id.make,id.model,id.shape||car.shape);
+}
+
 export function vehiclePaneBroken(car,panel) {
   return Boolean((car.brokenGlass | car.shotGlass) & panel);
 }
 
 export function strikeVehicleGlass(car, panel, origin) {
-  if (vehiclePaneBroken(car,panel)) return false;
+  if (!hasVehiclePane(car,panel) || vehiclePaneBroken(car,panel)) return false;
   if (panel===PANEL.front) {
     if (car.glassDamage>=.95) return false;
     car.glassDamage = Math.min(.95,(car.glassDamage || 0)+.37);
@@ -87,7 +94,7 @@ export function impactVehicle(car, speed, nx, nz, time, contact) {
   car.bodyRock = {at:time, weight:0, pitch:along*jolt*.006, roll:-across*jolt*.008, heave:-jolt*.002};
   car.struckAt = time;
   // The bonded windshield stays in its frame. Tempered side and rear panes can fall out.
-  if (panel !== PANEL.front && car.dents[panel] > .36) car.brokenGlass = (car.brokenGlass || 0) | panel;
+  if (panel !== PANEL.front && car.dents[panel] > .36 && hasVehiclePane(car,panel)) car.brokenGlass = (car.brokenGlass || 0) | panel;
   car.lastImpact = { x:contact?.x ?? car.x, z:contact?.z ?? car.z, speed, nx, nz,
     shattered: !wasBroken && vehiclePaneBroken(car,panel), dusty:contact?.kind === 'building' };
   if (car.doorOpen > .3 && doorPanel(car.doorSide) === panel && speed > 5) tearDoor(car);
@@ -102,7 +109,7 @@ export function impactVehicle(car, speed, nx, nz, time, contact) {
 export function tearDoor(car) {
   const panel = doorPanel(car.doorSide,car.doorRear);
   car.missingDoors = (car.missingDoors || 0) | panel;
-  car.brokenGlass = (car.brokenGlass || 0) | panel;
+  if(hasVehiclePane(car,panel))car.brokenGlass = (car.brokenGlass || 0) | panel;
   car.damage = Math.min(1, (car.damage || 0) + .08);
   car.doorOpen = car.doorHold = 0;
 }
@@ -111,7 +118,7 @@ export function tearDoor(car) {
 export function stepVehicleFire(car, time) {
   if (car.destroyed || car.burningSince == null || time - car.burningSince < 9) return false;
   car.destroyed = car._wrecked = true;
-  car.damage = 1; car.brokenGlass = ALL_GLASS; car.burningSince = null;
+  car.damage = 1; car.brokenGlass = hasVehiclePane(car,PANEL.rear)?ALL_GLASS:PANEL.front; car.burningSince = null;
   car.parked = true; car._shoved = false; car._loose = 0; car._route = []; car._edge = null;
   car.siren = false;
   return true;

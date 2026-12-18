@@ -7,7 +7,7 @@ import { importedSupport,exteriorSupport } from './vehicle-assets.js';
 import { vehicleTop } from './vehicle-generator.js';
 import { roofSurface } from './roof-walk.js';
 import { GRAVITY } from './character-physics.js';
-import { doorPanel, vehiclePaneBroken } from './vehicle-damage.js';
+import { doorPanel, hasVehiclePane, vehiclePaneBroken } from './vehicle-damage.js';
 // What the player can do on foot besides walk, run, jump and punch: kick, get
 // over a car, climb onto something, and the few seconds it takes to open a
 // car door, break a window or haul the driver out. Each is a move that owns
@@ -40,7 +40,7 @@ export function carTop(car, x, z, margin = 0) {
   const ground=(car.y||0)+across*Math.tan(car.roll||0)-along*Math.tan(car.pitch||0);
   const shell=exteriorSupport(drawnShells.get(car)) || (!design && importedSupport(car.identity?.asset));
   if(design || shell){
-    const top=shell ? shell.top(across,along,margin) : vehicleTop(design,along,across,margin);
+    const top=shell && !design?.openTop ? shell.top(across,along,margin) : vehicleTop(design,along,across,margin);
     return top===null ? null : ground+top+.025;
   }
   if (Math.abs(along) > CAR.along + margin || Math.abs(across) > CAR.across + margin) return null;
@@ -334,7 +334,7 @@ export function beginEntry(sim, car, passengerSeat=null,booking=null) {
     return false;
   }
   const {access,door,approach}=path,left=access.side;
-  const panel = doorPanel(left,access.rear), open = Boolean(car.missingDoors & panel) || vehiclePaneBroken(car,panel);
+  const panel = doorPanel(left,access.rear), open = Boolean(car.missingDoors & panel) || !hasVehiclePane(car,panel) || vehiclePaneBroken(car,panel);
   const kind = occupied ? 'carjack' : !driven && !open && lockedAt(car) ? 'breakIn' : 'door';
   access.passenger=Boolean(passengerSeat);
   access.startOpen=car.doorSide===left && !!car.doorRear===access.rear?car.doorOpen||0:0;
