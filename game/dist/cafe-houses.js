@@ -5,7 +5,7 @@ export function cafeHouse(place,seed){
   if(place.kind!=='coffee')return null;
   if(place.id==='mercer-coffee')return 'roast';
   const name=place.registeredName||place.name||'';
-  if(/bubble|boba|pearls?|milk ?tea|gong ?cha|tiger sugar|milky|teado|machi machi|heytea|kung ?fu tea|wanpo|tapioca|fruit tea|tea shoppe|珍珠|奶茶/i.test(name))return 'pearl';
+  if(/bubble|boba|pearls?|milk ?tea|gong ?cha|tiger sugar|milky|teado|machi machi|hey ?tea|kung ?fu tea|tea ?pulse|chahalo|yaya tea|moge tee|mixue|prince tea house|happy lemon|nai ?snow|coco fresh tea|tbaar|wanpo|tapioca|fruit tea|tea shoppe|珍珠|奶茶/i.test(name))return 'pearl';
   if(/matcha|green tea|yuzu|抹茶|\btea\b(?!.*coffee)/i.test(name) && !/coffee/i.test(name))return 'matcha';
   if(/juice|smoothie|fruits?|a[cç]a[ií]/i.test(name))return 'press';
   if(/toast|breakfast|brunch|bagel|donut|doughnut|dunkin|waffle/i.test(name))return 'morning';

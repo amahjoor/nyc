@@ -5,13 +5,15 @@
 //
 // usage: node scripts/build-place-search.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
-import { KINDS } from '../dist/places.js';
+import { KINDS, storefrontPermits } from '../dist/places.js';
 import { createRoutePlanner } from '../dist/route-planner.js';
 
 const dist = new URL('../dist/', import.meta.url), read = path => JSON.parse(readFileSync(new URL(path, dist), 'utf8'));
 const planner = createRoutePlanner(read('navigation-roads.json')), byId = new Map(planner.roads.map(road => [road.id, road]));
 const places = [], labels = KINDS.map(kind => kind.label);
-for (const index of ['places-index.json', 'shops-index.json'].map(read)) for (const cell of Object.values(index.cells)) for (const [x, z, kind, name] of read(cell.url.slice(2)).places) {
+for (const index of ['places-index.json', 'shops-index.json'].map(read)) for (const cell of Object.values(index.cells)) for (const row of storefrontPermits(read(cell.url.slice(2)).places)) {
+  if(!row)continue;
+  const [x,z,kind,name]=row;
   if (!name) continue;
   const id = index.kinds[kind];
   if (id === 'dealer') continue;

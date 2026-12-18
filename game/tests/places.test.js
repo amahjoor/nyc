@@ -352,3 +352,20 @@ test('map imports keep native lettering while still filtering licensee names',()
   assert.equal(tradeName('永樂麵家',{owner:'王小明',trading:true}),'永樂麵家');
   assert.ok(personalNames([{kind:'repair',name:'JOHN JIMÉNEZ'}]).has('JOHN JIMÉNEZ'));
 });
+
+test('the same tenant and address get one counter while separate services keep their doors and row ids',async()=>{
+  const rows=[
+    ['american','GONG CHA'],['coffee','GONG CHA'],['coffee','NEXT DOOR'],['hotel','NEXT DOOR'],
+    ['american','YUNNAN NOODLES'],['chinese','YUNNAN NOODLES'],
+    ['salon','LIGHTHOUSE BARBER SHOP'],['barber','LIGHTHOUSE BARBER SHOP'],
+    ['barber','ANN’S BEAUTY SALON'],['salon','ANN’S BEAUTY SALON'],
+    ['secondhand','M V WIRELESS'],['phones','M V WIRELESS'],
+    ['nails',''],['salon',''],['juice','GONG CHA',25],['bar','N/A'],['american','N/A'],
+  ].map(([kind,name,x=20])=>[x,50,KIND[kind].index,name,7,1500,'']);
+  const source=createPlaceSource({index:{cells:{'0,0':{url:'test'}}},load:()=>({places:rows})});
+  source.request(20,50,15);
+  await Promise.resolve();
+  const tenants=source.near(20,50,15).map(({id,kind})=>[Number(id.split(':')[1]),kind]);
+  assert.deepEqual(tenants,[[1,'coffee'],[2,'coffee'],[3,'hotel'],[5,'chinese'],[7,'barber'],[9,'salon'],
+    [11,'phones'],[12,'nails'],[13,'salon'],[15,'bar'],[16,'american'],[14,'coffee']]);
+});

@@ -1,4 +1,5 @@
 import { inFootprint } from './footprints.js';
+import { needsNickname } from './shop-nicknames.js';
 import { chainSign } from './chain-signs.js';
 import { districtSign } from './district-signs.js';
 export { inFootprint, indexFootprints } from './footprints.js';
@@ -56,6 +57,9 @@ export const KIND = Object.fromEntries(KINDS.map(kind => [kind.id, kind]));
 // Explicit concessions and unrelated retailers keep their recorded trade.
 const FOOD_PERMITS = new Set(['american', 'juice', 'coffee', 'bar', 'club', 'bodega', 'grocery', 'supermarket']);
 const RESTAURANT_GROUPS = new Set(['food', 'dining', 'cafe', 'bar']);
+// Bubble-tea chains hold juice, bakery and general restaurant permits.
+// Classify the counter before choosing the room, menu and service crew.
+const TEA_COUNTER=/^(?:(?:gong ?cha|kung ?fu tea|hey ?tea|tiger sugar|vivi bubble tea|tea pulse|chahalo|yaya tea|jooy tea shoppe|i['’]?milky|teado|wanpo|machi machi|moge tee|mixue|matchaful|prince tea house|happy lemon|nai snow|coco fresh tea & juice|tbaar)(?: nyc| usa| new york)?|[\p{L} .'-]+ (?:bubble tea|boba tea|milk tea|boba shop))$/iu;
 const PIZZERIA_NAME = /\b(?:pizzas?|pizzeri[ae])\b|^(?:little caesars|domino['’]?s|papa john['’]?s)$/i;
 // Some music venues are listed by the food sold under the same permit.
 // Match the whole registered trade so a name like "Elsewhere Espresso"
@@ -63,6 +67,7 @@ const PIZZERIA_NAME = /\b(?:pizzas?|pizzeri[ae])\b|^(?:little caesars|domino['�
 const DANCE_VENUE=/^(?:public records|good room|jupiter disco|petite disco|elsewhere|house of yes|avant gardner|marquee|le bain \/ boom \/ the rooftop|bar & nightclub usult|tulum night club|tao downtown \/ tao nightclub)$/i;
 export function facilityKind(kind, name = '') {
   if(RESTAURANT_GROUPS.has(KIND[kind]?.group) && DANCE_VENUE.test(name?.trim()))return 'club';
+  if((kind==='bodega'||RESTAURANT_GROUPS.has(KIND[kind]?.group)) && TEA_COUNTER.test(name?.trim()))return 'coffee';
   if (kind !== 'pizza' && RESTAURANT_GROUPS.has(KIND[kind]?.group) && PIZZERIA_NAME.test(name)) {
     // A shared sign can list a different counter first, e.g. "Fried Chicken & Pizza".
     const primary = name.split(/\s*(?:[&/+]|\band\b)\s*/i, 1)[0];
@@ -296,6 +301,47 @@ export function unpackPlace(row, id, usePuns = punMode) {
     : {name:row[3] || ''}), bin: row[4] || 0, area: row[5] || 0, grade: kind.id === 'gym' || kind.group === 'public' ? '' : row[6] || '', ...(kind.id === 'gym' && row[7] ? { discipline: row[7] } : {}) } : null;
 }
 
+// A storefront can carry more than one permit (general food, a specific
+// cuisine, drink service, a secondhand license for trade-ins). Match only
+// the same signed trade at the same point. Never collapse the other tenants
+// of a hotel, school, multiplex, garage or shopping centre into that room.
+function permitGroup(kind){
+  if(RESTAURANT_GROUPS.has(KIND[kind]?.group) || ['bodega','grocery','supermarket'].includes(kind))return 'counter';
+  if(kind==='salon'||kind==='barber'||kind==='nails')return 'hair';
+  if(['electronics','phones','pawn','secondhand','jewelry'].includes(kind))return 'resale';
+  return null;
+}
+function permitRank(row){
+  const recorded=KINDS[row[2]].id, name=row[3], kind=facilityKind(recorded,name);
+  let rank=10;
+  if(kind==='american'||kind==='secondhand'||kind==='bar')rank=0;
+  if(kind==='barber')rank=/barber|cuts?\b|fade|clipper|qb house/i.test(name)?15:5;
+  if(kind==='nails'&&/nails?|mani[ -]?pedi/i.test(name))rank=16;
+  if(kind==='phones'||kind==='jewelry')rank=12;
+  if(kind==='pawn'&&/pawn/i.test(name))rank=18;
+  // Prefer the record for the actual trade over a reclassified permit.
+  return rank+(kind===recorded?1:0)+(row[6] ? .2 : 0);
+}
+
+export function storefrontPermits(rows){
+  const claims=new Map(),skip=new Set();
+  for(let i=0;i<rows.length;i++){
+    const [x,z,index,name]=rows[i];
+    if(!name||needsNickname(name))continue;
+    const group=permitGroup(KINDS[index]?.id);
+    if(!group)continue;
+    const key=x+'|'+z+'|'+group+'|'+name;
+    const previous=claims.get(key);
+    if(previous!==undefined){
+      if(permitRank(rows[previous])>=permitRank(rows[i])){skip.add(i);continue;}
+      skip.add(previous);
+    }
+    claims.set(key,i);
+  }
+  // Keep the original row number, used by saved orders and map contacts.
+  return rows.map((row,i)=>skip.has(i)?null:row);
+}
+
 // ---------------------------------------------------------------------------
 // Around the player
 
@@ -311,7 +357,7 @@ export function createPlaceSource({ load, index = null, prefix = '' } = {}) {
     const cell = { places: null };
     cells.set(key, cell);
     Promise.resolve(load(index.cells[key].url)).then(data => {
-      cell.places = (data?.places || []).map((row, i) => unpackPlace(row, `${prefix}${key}:${i}`)).filter(Boolean);
+      cell.places = storefrontPermits(data?.places || []).map((row, i) => row && unpackPlace(row, `${prefix}${key}:${i}`)).filter(Boolean);
       version++;
     }).catch(() => { cells.delete(key); });
   };
