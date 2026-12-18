@@ -16,7 +16,9 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Follow a call from the first patrol to later backup. Watch where each vehicle came from and how long it takes to reach the block.
 - [x] Watch an officer exit a car facing away, turn and track a moving target from a standing and kneeling position. Check the muzzle and the timing of shots.
 - [x] Stay inside after the first patrol goes down. Listen for the siren at the car, watch for the next search team at the door and check that fallen people stay in place.
-- [ ] Follow an investigation from arrival through scene work and removal. Look for distinct medical, investigative and transport roles, including inside shops.
+- [x] At the Spring Street bakery, leave one aisle occupied and follow the second route from the entrance. Watch the investigators interview a witness and photograph the scene, then follow the separate pickup crew out to the high-roof van. For a serious injury, follow the two medics instead. The chair handles should extend as the crew reaches clear pavement.
+- [x] Interrupt a carry before the patient is fully inside the van. The patient stays at the pickup point for a replacement, and no second crime is recorded. Check both street and indoor interruptions in the simulation.
+- [x] At Broadway and Spring, watch a bus finish crossing before the side street queue advances. If a driver must back up, a person walking behind the car should delay the maneuver.
 - [x] Visit a full basketball court and a small playground. Check stripes, hoop heights, net, backboard, rim and where a shot scores.
 - [x] Hold and release a shot while moving. Check the timing mark on your character in third person, first person and online.
 - [x] Walk up to a court before a game. Play solo and then with two friends, identify the regulars who fill the other spots, and find the rest watching from the sideline.
@@ -83,6 +85,10 @@ Try Blank Stare Coffee and Baked by Melissah near Spring Street, then the brasse
 - [x] Drive through a complete turn and follow moving traffic. Occupants should face forward and stay with their seats between updates.
 - [x] Sit down with the phone. Check the grip and the screen in third person while switching apps.
 - [x] Have a friend look at the phone from nearby. Check that a small preview follows the app and goes away when the phone closes. Keep personal details private.
+
+## Scene response references
+
+The [city fleet overview](https://home4.nyc.gov/assets/dcas/downloads/pdf/fleet/2026/nyc-fleet-newsletter-536-may-15-2026-ocme.pdf#page=2) informed the separation between investigative vehicles and high-roof transport vans. [OCME’s overview for families](https://www.nyc.gov/assets/ocme/downloads/pdf/OCME_ServingFamiliesBrochure.pdf#page=2) and [the NYPD Detective Bureau](https://www.nyc.gov/site/nypd/bureaus/investigative/detectives.page) informed the division of scene work. The game compresses timing and simplifies assignments. It sends one team at a time to a report, with priority for injured people. Vehicles, uniforms, task order and movement are game designs.
 
 ## Talking to people
 
