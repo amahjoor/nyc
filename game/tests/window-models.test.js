@@ -156,6 +156,13 @@ test('street menus, ovens and counters face the same cuisine as the walk-in room
   }
 });
 
+test('the coffee bar runs along the left wall with the centre aisle clear and tables opposite',()=>{
+  const {parts}=windowModel(display('coffee'));
+  assert.ok(parts.some(p=>p.hi[0]<.3 && p.hi[2]-p.lo[2]>.71 && p.hi[1]>.28));
+  assert.ok(parts.some(p=>p.lo[0]>.7 && p.lo[1]<.25 && p.hi[0]-p.lo[0]>.13));
+  assert.ok(!parts.some(p=>p.lo[0]<.6 && p.hi[0]>.4 && p.lo[2]<.72 && p.lo[1]<.53));
+});
+
 test('service businesses retain their counter or equipment in the street model',()=>{
   const trades=['barber','salon','nails','laundromat','cleaners','repair','bank','pharmacy'];
   assert.equal(new Set(trades.map(display)).size,trades.length);
@@ -179,9 +186,17 @@ test('the street display catalogue has distinct stock, a live trade per row and 
   }
   const labels={basics:'UNIQLO',workroom:"LEVI'S",loft:'J.CREW',resale:'L TRAIN VINTAGE',
     trail:'THE NORTH FACE',gallery:'ZARA',track:'ADIDAS'};
-  tradeModels.forEach(({rooms=[],kinds=[],line},i)=>{
+  tradeModels.forEach(({rooms=[],kinds=[],line,specialty},i)=>{
     const row=baseWalls.length+i;
-    assert.ok(kinds.length || rooms.length || line);
+    assert.ok(kinds.length || rooms.length || line || specialty);
+    if(specialty){
+      assert.equal(specialty,'cupcakes');
+      const place={name:'BAKED BY MELISSA',kind:'bakery'};
+      assert.equal(tradeWindow(place,roomStyle(place)),row);
+      assert.equal(tradeWindow({...place,registeredName:place.name,name:'Baked by Melissah'},roomStyle(place)),row);
+      assert.notEqual(display('bakery'),row);
+      assert.ok(windowModel(row).parts.some(p=>p.color===0xea8baf));
+    }
     if(line){
       assert.ok(labels[line]);
       const place={kind:'clothes',name:labels[line],x:43,z:24};

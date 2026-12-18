@@ -6,6 +6,7 @@ import {WINDOW_WIDTH_BITS} from './window-display.js';
 import * as THREE from './vendor/three.module.min.js';
 
 import {PAINT,METAL,WOOD,LIGHT,BOOKS,LABELS,FRAME,ROUND,walnut,oak,gilt,dark,ivory,fabric} from './window-materials.js';
+import {cafeWindow,pastryWindow} from './window-bakehouse.js';
 import {salonWindow} from './window-services.js';
 import {baseWalls,tradeModels} from './window-trades.js';
 export const WINDOW_MODEL_COUNT=baseWalls.length+tradeModels.length;
@@ -184,52 +185,34 @@ export function windowModel(id){
       }
     }
   }else if(id===1){
-    backRack(.53,.758,4,LABELS);
-    millwork(.386,.421,.608,.19,.233);
-    for(let i=0;i<2;i++){
-      const y=.245+i*.095;
-      solid(.386,y,.419,.592,.009,.18,gilt,METAL);
-      for(let j=0;j<9;j++)oval(.126+j*.065,y+.032,.394,.059,.054,.116,i%2?0xebac58:0xb46631);
-    }
-    for(const x of [.097,.675])solid(x,.228,.372,.009,.233,.012,gilt,METAL);
-    solid(.386,.438,.419,.592,.009,.18,ivory);
-    for(const x of [.16,.381,.605])pendant(x,.409,.69);
-    table(.823,.695,.213,.259);
-    plant(.867,.711,.267,.295);
+    pastryWindow({solid,oval,backRack,millwork,pendant,turned});
   }else if(id===2){
     for(const x of [.057,.943])shelf(x,.53,5,.76,BOOKS);
     for(const x of [.25,.503,.755])backRack(x,.246,6,BOOKS);
     table(.49,.334,.45,.22);
     for(let i=0;i<5;i++)solid(.324+i*.081,.296,.332,.073,.039+.07*next(),.135,fabric[i],BOOKS);
     for(const z of [.29,.705])pendant(.47,z,.68,.122);
-  }else if(id===3||id===7){
-    const pub=id===7;
-    if(pub){
-      for(let i=0;i<3;i++){
-        const base=.31+i*.164;
-        solid(.505,base,.939,.804,.014,.12,oak,WOOD);
-        for(let j=0;j<16;j++)bottle(.135+j*.049,base+.014,.924,.087+next()*.044,[0x324936,0xa86a25,0xb0482a][j%3]);
-      }
-    }else{
-      for(const x of [.223,.506,.789])picture(x,.462,.964,.252,.27,0x203330);
-      solid(.71,.391,.544,.274,.123,.116,0x874c40,METAL);
-      for(let i=0;i<6;i++)solid(.616+i*.037,.513,.543,.026,.044,.033,ivory);
+  }else if(id===3){
+    cafeWindow({solid,millwork,oval,turned,table,stool,pendant});
+  }else if(id===7){
+    for(let i=0;i<3;i++){
+      const base=.31+i*.164;
+      solid(.505,base,.939,.804,.014,.12,oak,WOOD);
+      for(let j=0;j<16;j++)bottle(.135+j*.049,base+.014,.924,.087+next()*.044,[0x324936,0xa86a25,0xb0482a][j%3]);
     }
-    millwork(.5,.58,.848,.208,.391,pub?walnut:oak);
+    millwork(.5,.58,.848,.208,.391);
     for(const x of [.22,.5,.78]){
-      stool(x,.348,.255,pub?0x67261b:0x21443e);
+      stool(x,.348,.255,0x67261b);
       pendant(x,.438,.69,.083);
     }
-    if(pub){
-      for(const x of [.182,.748]){
-        bottle(x,.391,.498,.12,0x836431);
-        turned(x+.048,.392,.462,.034,.051,.034,1.19,0xf2c285,METAL);
-      }
-      for(const x of [.075,.93]){
-        table(x,.124,.143,.131,.239);
-        turned(x,.24,.121,.045,.06,.045,.83,0xffd8a2,LIGHT);
-      }
-    }else plant(.1,.149,.55);
+    for(const x of [.182,.748]){
+      bottle(x,.391,.498,.12,0x836431);
+      turned(x+.048,.392,.462,.034,.051,.034,1.19,0xf2c285,METAL);
+    }
+    for(const x of [.075,.93]){
+      table(x,.124,.143,.131,.239);
+      turned(x,.24,.121,.045,.06,.045,.83,0xffd8a2,LIGHT);
+    }
   }else if(id===4){
     for(const x of [.13,.297,.692,.862]){
       table(x,.449,.166,.32,.187);
