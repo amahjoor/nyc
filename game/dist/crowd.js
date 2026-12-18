@@ -695,7 +695,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     let pass=person.pass;
     if(pass && (keepRight || pass.lead.state!=='walk' || pass.lead.run!==run || pass.lead.way!==way || !others.includes(pass.lead) ||
         (pass.lead.x-person.x)*fx+(pass.lead.z-person.z)*fz < -1.1))pass=person.pass=null;
-    const comfortable=person.limp?Math.min(look.pace,recoveryPace(person)):company?.pace??look.pace;
+    const comfortable=person.limp?Math.min(look.pace,recoveryPace(person)):person.streetRole?.run||company?.pace||look.pace;
     let pace=comfortable, lead=null, nearest=Infinity;
     obstacles.length=0;
     for(const p of others){
@@ -724,7 +724,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       if(p!==pass?.lead)pace=Math.min(pace,Math.max(0,.7*speed+2.2*(space-.05)));
       if(ahead<nearest){lead=p;nearest=ahead;}
     }
-    if(!keepRight && !pass && lead?.state==='walk' && lead!==company?.friend && look.pace>lead.look.pace+.38 && nearest<1.9 &&
+    if(!keepRight && !pass && lead?.state==='walk' && lead!==company?.friend && comfortable>lead.look.pace+.38 && nearest<1.9 &&
         Math.min(person.s,run.length-person.s)>4 && person.age>=(person.checkPassAt||0)){
       const lane=passingLane(person,lead,at,others,onWalk);
       if(lane!==null)pass=person.pass={lead,lane};
@@ -1072,7 +1072,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         person.avoidCheck=person.age+.7;keepAway(person);
         if(person.state!=='walk')return;
       }
-      if(run.plaza){
+      if(run.plaza && !person.streetRole){
         person.untilPlazaStop=(person.untilPlazaStop ?? (6+random()*12))-dt;
         if(person.untilPlazaStop<=0){person.untilPlazaStop=null;pauseOnPlaza(person);return;}
       }
@@ -2017,6 +2017,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     // A car bearing down on them: rooted to the spot, or backing off from it with their palms out.
     else if (person.trafficDodge?.frozen) { clip = 'frozen'; rate = 1; }
     else if (person.trafficDodge?.ward) { clip = 'backAway'; rate = 1; }
+    else if (person.streetRole?.clip && !person.trafficDodge) {clip=person.streetRole.clip;rate=1;}
     else if (speed < (person.clip==='idle' ? .14 : .07) || person.visit?.wait > 0) { clip = 'idle'; rate = 1; }
     else if(person.limp || person.wound?.keeps==='stagger'){rate/=shortStride(person.limp||.6);}
     else if(speed>(person.clip==='sprint'?5.6:6.05)) {clip='sprint';rate=speed/(SPRINT_PACE*scale*(gait?.run??1));}
@@ -2611,7 +2612,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   // and anyone close enough to interact still run on every frame.
   function quietPavement(p,focus){
     if(p.state!=='walk' || !p.run || p.s<3 || p.s>p.run.length-3 || p.age<1 || p.y==null ||
-       p.driverCar || p.visit || p.reaction || p.talkingTo || p.robbery || p.grappled ||
+       p.streetRole || p.driverCar || p.visit || p.reaction || p.talkingTo || p.robbery || p.grappled ||
        p.roadDetour || p.airborne || p.busWait || p.trafficDodge || p.shove?.[0] || p.shove?.[1] ||
        (p.x-focus.x)**2+(p.z-focus.z)**2<40*40 || !figures?.outsideView?.(p))return false;
     for(const motion of nearbyTraffic(p.x,p.z)){
@@ -2622,7 +2623,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   }
 
   function canRideBus(person) {
-    return !person.patioStop && !person.gone && !person.reaction && !person.airborne && !person.visit && !person.driverCar && !person.talkingTo &&
+    return !person.streetRole && !person.patioStop && !person.gone && !person.reaction && !person.airborne && !person.visit && !person.driverCar && !person.talkingTo &&
       !person.grappled && !person.robbery && !person.roadDetour && ['walk','rest'].includes(person.state);
   }
 
@@ -2822,7 +2823,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         if (people.length > wanted + 6) {
           for (let i = people.length - 1, drop = Math.ceil((people.length - wanted) * .1); i >= 0 && drop > 0; i--) {
             const person = people[i];
-            if ((person.state === 'walk' || (person.state==='rest' && person.run?.plaza)) && !person.resident && !person.driverCar && !person.busWait && !visible(person)) { neighbours.remove(person); people.splice(i, 1); drop--; }
+            if ((person.state === 'walk' || (person.state==='rest' && person.run?.plaza)) && !person.resident && !person.driverCar && !person.busWait && !person.streetRole && !person.calling && !visible(person)) { neighbours.remove(person); people.splice(i, 1); drop--; }
           }
         }
         filled = true;
@@ -2915,6 +2916,19 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         } else {
           if (stepTrafficDodge(person,dt,others)) {
             person.walkCheck=null;
+          } else if (person.streetRole && !person.streetRole.run) {
+            const {walk,face,seated}=person.streetRole;
+            person.age+=dt;
+            if(walk && dt>0){
+              const bearing=person.heading;
+              walk(dt);
+              person.heading=bearing;
+            }
+            const dx=person.x-startX,dz=person.z-startZ;
+            if(!seated && (face || dx || dz)){
+              const angle=!face || Math.hypot(dx,dz)>.4*dt?Math.atan2(dx,dz):Math.atan2(face.x-person.x,face.z-person.z);
+              turnTo(person,angle,dt,7);
+            }
           } else if (person.talkingTo && ['walk','rest','wait'].includes(person.state)) {
             const target=person.talkingTo;
             const angle=Math.atan2(target.x-person.x,target.z-person.z);
@@ -2944,7 +2958,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           limitPedestrianStep(person,fromX,fromZ,others);
         // The ground is read a few times a second; a sidewalk does not change underfoot.
         person.sample -= dt;
-        if (!person.reaction && !person.patioStop && (!person.visit || !person.escape && !person.visit.mode && person.visit.path[person.visit.at]?.b<0)) {
+        if (!person.reaction && !person.patioStop && !person.streetRole?.seated && (!person.visit || !person.escape && !person.visit.mode && person.visit.path[person.visit.at]?.b<0)) {
           if (person.sample<=0 || person.supportY==null) {
             person.supportY=heightAt(person.x,person.z,person.y); person.sample=.22;
           }
@@ -3113,6 +3127,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     releaseBusRider(person) {
       if(person.resident)ridingResidents.delete(person.resident.id);
     },
+    resumeWalk:resumePavement,
     joinSidewalk(person) {
       if(!person.look || people.includes(person) || !resumePavement(person))return false;
       // The customer already has a body, a walk cycle and a position on
@@ -3376,7 +3391,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     callIn(x, z, reach, {y, exclude = null} = {}) {
       let best = null, top = -Infinity;
       for (const person of people) {
-        if (person===exclude || person.calling || person.dead || person.out || person.gone || person.state==='down' || person.state==='fight' || person.reaction ||
+        if (person===exclude || person.streetRole || person.calling || person.dead || person.out || person.gone || person.state==='down' || person.state==='fight' || person.reaction ||
             person.visit || person.robbery || person.grappled || person.talkingTo || (person.look.height||1.7)<1.5) continue;
         const dx = x-person.x, dz = z-person.z, d = Math.hypot(dx,dz);
         if (d > reach || d < 2.5 || Number.isFinite(y) && !trafficAtHeight(person,y)) continue;

@@ -7,7 +7,7 @@ import {hasStandingRoom} from './pedestrian-motion.js';
 const partners=new WeakMap();
 export const walkingCompany=person=>partners.get(person);
 
-const travelling=p=>!!p.run && !p.gone && !p.visit && !p.driverCar && !p.talkingTo &&
+const travelling=p=>!!p.run && !p.streetRole && !p.gone && !p.visit && !p.driverCar && !p.talkingTo &&
   !p.fear && !p.escape && !p.reaction && !p.grappled && !p.robbery && !p.limp &&
   !p.busWait && !p.airborne && !p.sitting && !p.roadDetour && !p.avoid &&
   (p.state==='walk' || p.state==='wait' || p.state==='cross');

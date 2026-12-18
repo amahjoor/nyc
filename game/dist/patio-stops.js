@@ -15,7 +15,7 @@ const stable=prop=>prop && !prop.tipped && !prop.moving &&
   Math.hypot(prop.x-prop.baseX,prop.z-prop.baseZ)<.08;
 
 function available(p){
-  if(p.state!=='walk' || !p.run || p.age<1 || p.nextPatio>p.age || p.gone ||
+  if(p.state!=='walk' || p.streetRole || !p.run || p.age<1 || p.nextPatio>p.age || p.gone ||
      p.driverCar || p.busWait || p.sitting || p.visit || (p.carry && !takeawayDrink(p.carry)) || p.onPhone ||
      p.talkingTo || p.socialContact || p.resident || p.reaction || p.grappled ||
      p.trafficDodge || p.airborne || p.roadDetour || p.walkRecovery || p.pass ||
