@@ -266,7 +266,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
     const near=sim.shopping.atRegister(shop) || (!reg && !sim.shopping.basket?.charges?.some(line=>line.item));
     const short=due-purchaseLimit(sim);
     const note='$'+due.toFixed(2)+(!near?' · At the register':short>0?' · Short $'+short.toFixed(2):'');
-    return [{name:'Pay outstanding bill',note,disabled:!near||short>0,checkout:()=>{
+    return [{name:'Pay outstanding bill',note,disabled:!near,checkout:()=>{
       if(sim.shopping.payCharges(shop)){save();return;}
       back();
     }}];

@@ -411,8 +411,11 @@ test('the bill takes priority over nearby clothing, even when short of cash',()=
     checkout();
     sim.cash=20;open();
     assert.equal(rows[0].name,'Pay outstanding bill');
-    assert.ok(rows[0].disabled);assert.match(rows[0].note,/Short \$2\.00/);
-    sim.cash=100;open();
+    assert.equal(rows[0].disabled,false);assert.match(rows[0].note,/Short \$2\.00/);
+    pick(rows[0]);
+    assert.equal(sim.cash,20);assert.equal(bag.charges(room.place),22);
+    // Deposits and job pay can land with the list still open.
+    sim.cash=100;
     assert.equal(rows[0].name,'Pay outstanding bill');
     assert.equal(rows[0].disabled,false);pick(rows[0]);
     assert.equal(sim.cash,78);assert.equal(bag.basket,null);
