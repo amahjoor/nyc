@@ -79,7 +79,7 @@ export function atTable(work,person,ctx){
 
 // Give the first occupied neighbor a chance to acknowledge the player.
 // An arrival after the player sat down never accuses them of intruding.
-export function arrivingAtTable(sim){
+export function arrivingAtTable(sim,ready){
   const {seat,doorway:view}=sim,room=view?.plan;
   if(!seat || seat.leaving || !dining(room) || sim.room?.seats!==room.seats || view.closed || view.take || view.handoff)return;
   let arrival=arrivals.get(seat);
@@ -97,6 +97,7 @@ export function arrivingAtTable(sim){
   if(!arrival.first || arrival.by<sim.elapsed || (seat.weight??seat.progress??0)<.86)return;
   const p=arrival.first;
   if(!present(p) || !neighbors(room,arrival.spot,p.spot) || !roomHasSight(view,sim.player,p))return;
+  if(ready && !ready(p))return;
   if(p.talkingTo || p.conversationBeat || p.visit?.task?.sip || p.visit?.task?.seating)return;
   arrival.first=null;
   return p;

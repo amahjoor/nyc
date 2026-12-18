@@ -111,3 +111,14 @@ test('ambient coffee, counter guests and occupied staff never borrow a visitor o
   assert.ok(!ctx().table);
   assert.notEqual(w.focusAbout(guest).positive,'Ask to sit');
 });
+
+test('a café guest waits to be visible before greeting the player and speaks only once',()=>{
+  const {w,sit,sim,guest}=scene();
+  let ready=false;
+  w.guestReady=p=>p===guest && ready;
+  assert.ok(!sit());
+  sim.elapsed+=1;
+  ready=true;
+  assert.ok(w.welcomeAtTable()?.turn.text);
+  assert.ok(!w.welcomeAtTable());
+});

@@ -86,7 +86,7 @@ import { createHarborService } from './harbor-service.js';
 import { createHarborScene } from './harbor-scene.js';
 import { createCityLife, manhattanCore, characterAt } from './citylife.js';
 import { createStreetSigns } from './street-signs.js';
-import { createCrowd, dress, seeded, KIT } from './crowd.js';
+import { createCrowd, dress, seeded, KIT, figureOf } from './crowd.js';
 import { createHumanShop } from './human-shop.js';
 import { createHumanMesh, outfitMaps } from './human-mesh.js';
 import {createCafeQuestions} from './cafe-questions.js';
@@ -415,6 +415,9 @@ function seatedStreetGuest(person) {
   return person.sitting && person.seat && !subwayVisit && !onlineCity?.replica &&
     !(person.absentUntil>sim.elapsed || person.downUntil>sim.elapsed);
 }
+function guestReady(person){
+  return !person.look || !person.shopIdentity || !figures || figures.ready(person.member??figureOf(person.look));
+}
 function canTalkTo(person) {
   const p=sim.player;
   if(person.streetRole)return false;
@@ -422,7 +425,7 @@ function canTalkTo(person) {
   if(person.patioStop && (person.seat?.progress!==1 || person.seat.leaving || person.tableGlass?.toHand))return false;
   if(p.mode!=='walk' || p.armed || person.gone || person.dead || person.out || person.reaction || person.calling?.active ||
      Math.hypot(person.x-p.x,person.z-p.z,(person.y??0)-(p.y??0))>=5)return false;
-  if(sim.room)return !sim.doorway?.handoff && !person.escape && !person.serviceOwner && !person.piano &&
+  if(sim.room)return guestReady(person) && !sim.doorway?.handoff && !person.escape && !person.serviceOwner && !person.piano &&
     roomOccupants(sim.doorway).includes(person) && roomHasSight(sim.doorway,p,person);
   if(person===meetingActor && person.plan.walk)return phone?.outing===person.plan && phone.canJoinOuting();
   if(person.post?.unit)return !sim.heat && !subwayVisit && policeScene.isPosted(person) && sim._hasSight(p,person);
@@ -1067,7 +1070,7 @@ function meleeFocus(controls){
     lockedPerson=null;spokeTo=null;return;
   }
   const eligible=a=>a && !a.gone && !a.dead && !(a.hp<=0 || a.health<=0 || a.absentUntil>sim.elapsed || a.downUntil>sim.elapsed)
-    && (!a.escape || a.venueDuel?.phase==='inside') && Math.abs((a.y??p.y)-p.y)<1.4 && Math.hypot(a.x-p.x,a.z-p.z)<7 &&
+    && guestReady(a) && (!a.escape || a.venueDuel?.phase==='inside') && Math.abs((a.y??p.y)-p.y)<1.4 && Math.hypot(a.x-p.x,a.z-p.z)<7 &&
     (sim.room?roomHasSight(sim.doorway,p,a):sim._hasSight(p,a));
   const actors=sim.room?[...roomOccupants(sim.doorway),...sim.police.officers.filter(a=>a.room===sim.doorway)]:
     [...(crowd?.people||[]),...streetTargets(),...(sim.shopping.collection?[sim.shopping.collection.actor]:[]),...sim.police.officers,...sim.police.fieldOfficers,...(onlineLobby?.joined ? onlineLobby.targets.filter(rival=>!rival.seated) : [])];
@@ -6284,6 +6287,7 @@ async function boot() {
     counter:()=>registerAction(sim)?sim.room.place:null});
   work.outsideWeather=()=>({rain:gfx.wetness});
   work.exchangeEnded=(person,turn)=>hud.exchange(sim,person,{...turn,player:null},audio,PLAYER_LOOK);
+  work.guestReady=guestReady;
   work.socialReaction=respondToPlayer;
   gym=createGym({$,sim,interaction,save:saveProgress,atDesk:atShopCounter,notice:announce,
     sale:(place,amount,tender)=>work.sale(place,amount,tender),closed:closedAfterIncident,growth:dressPlayer,
@@ -6351,7 +6355,13 @@ async function boot() {
     clearApproach:(x,z)=>!footprints.at(x,z) && streetscape?.surfaceAt(x,z)!=='road',
     isClosed:closedAfterIncident,policeUsing:view=>sim.police.searchRoom===view || sim.police.officers.some(officer=>officer.room===view) ||
       sim.police.calls.some(call=>call.view===view) || sim.shopping.basket?.roomView===view,
-    populate:view=>populateShop(view,(x,z)=>demographics.tracts?demographics.tonesAt(x,z,.35):null)});
+    populate:view=>{
+      populateShop(view,(x,z)=>demographics.tracts?demographics.tonesAt(x,z,.35):null);
+      // Start fitting the nearby cast with the furnishings. Let the
+      // ordinary visible queue take priority and discard stale requests.
+      if(figures && Math.hypot(view.plan.x-sim.player.x,view.plan.z-sim.player.z)<23)
+        for(const a of view.actors)if(a.look)figures.prepare(a.member??figureOf(a.look));
+    }});
   if(!storefronts.fictionalSigns)loadLogos().then(logos=>{if(logos.size)storefronts.setLogos(logos);}).catch(()=>{});
   // The registers' places, and the shops they do not list (OpenStreetMap), read as one.
   const registerPlaces=createPlaceSource({load:url=>loadData(url.replace(/^\.\//,''))}),otherShops=createPlaceSource({load:url=>loadData(url.replace(/^\.\//,'')),prefix:'o'});

@@ -274,7 +274,7 @@ export function rememberExchange(work,person,ctx,turn){
 }
 
 export function welcomeAtTable(work){
-  const person=arrivingAtTable(work.sim);
+  const person=arrivingAtTable(work.sim,work.guestReady);
   if(!person)return;
   const ctx=contextFor(work,person);
   if(ctx.bump || ctx.special==='calling' || ctx.special==='hurt')return;
