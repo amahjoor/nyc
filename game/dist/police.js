@@ -5,7 +5,7 @@ import { roadsideStop, stopTarget, extractionGrip } from './roadside-stop.js';
 import { crewExits, finishExit, stepCrewExit } from './patrol-exit.js';
 import { receiveImpulse, stepImpulse, followFloor } from './character-physics.js';
 import { trafficAtHeight } from './road-level.js';
-import { canStepOver, hasStandingRoom, limitPedestrianStep, localWalkRoute, walkTowards } from './pedestrian-motion.js';
+import { canStepOver, hasStandingRoom, limitPedestrianStep, localWalkRoute, routeSpace, walkTowards } from './pedestrian-motion.js';
 import { resetVehicleDynamics } from './vehicle-dynamics.js';
 import { patrolAppearance } from './human-cast.js';
 import { roomHasSight, roomLocal, roomPoint, walkRoom } from './room.js';
@@ -1097,11 +1097,8 @@ export class Police {
     officer.footRoute=null;officer.blockedFor=0;
     const standing=this._nearbyPeople(officer,16).filter(person=>person!==sim.player &&
       (person.walkSpeed ?? person.speed ?? 0)<.15);
-    const probe={x:0,y:officer.y,z:0,look:officer.look};
-    const path=localWalkRoute(officer,target,(x,z)=>{
-      probe.x=x;probe.z=z;
-      return blocked(x,z) || !hasStandingRoom(probe,standing);
-    });
+    const clear=routeSpace(officer,standing);
+    const path=localWalkRoute(officer,target,(x,z)=>blocked(x,z) || !clear(x,z));
     if(path.length)officer.footRoute={goal:{x:target.x,z:target.z},path};
     else if(target===officer.goal)officer.goal=null;
     else officer.blockedFor=-.85;

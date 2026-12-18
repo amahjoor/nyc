@@ -32,7 +32,7 @@ import { seatClip, seatHeight } from './seating.js';
 import { crossingAspect } from './signal-plan.js';
 import { trafficAtHeight } from './road-level.js';
 import { releasePatio, stepPatio } from './patio-stops.js';
-import { PedestrianGrid, clearTravel, hasStandingRoom, limitPedestrianStep, localWalkRoute, pedestrianRadius, recoverStandingRoom, smoothWalkRoute, walkTowards } from './pedestrian-motion.js';
+import { PedestrianGrid, clearTravel, hasStandingRoom, limitPedestrianStep, localWalkRoute, pedestrianRadius, recoverStandingRoom, routeSpace, smoothWalkRoute, walkTowards } from './pedestrian-motion.js';
 import { allocateWalkers } from './walk-demand.js';
 import { createStreetPopulation } from './street-population.js';
 import {stepRoomInjury} from './room-injury.js';
@@ -795,19 +795,6 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         depth < -ROAD_DETOUR_WIDTH || bodyBlocked(person,x,z))return false;
     if(depth>=0)return true;
     return isRoad(x,z) && Math.abs(heightAt(x,z,person.y)-heightAt(at.x,at.z,person.y))<.65;
-  }
-
-  // A moving pair of shoulders can come within 2.5 cm. Requiring the
-  // usual 6 cm of standing room on the very first centimetre traps a
-  // walker against a seated customer, even when stepping away.
-  function routeSpace(person,others){
-    const probe={x:0,y:person.y,z:0,look:person.look};
-    return (x,z)=>{
-      probe.x=x;probe.z=z;
-      if(hasStandingRoom(probe,others))return true;
-      const dx=x-person.x,dz=z-person.z,d=Math.hypot(dx,dz);
-      return d>0 && d<=.1 && clearTravel(person,dx/d,dz/d,d,others)>=d;
-    };
   }
 
   function startRoadDetour(person) {

@@ -1321,3 +1321,29 @@ test('a patrol delayed at a light still uses the shop door and leaving ends the 
   advance(sim,1);
   assert.ok(Math.abs(police.evade-stopped+1)<.03);
 });
+
+test('partners shoulder to shoulder beside a recessed storefront can step away and round its corner',()=>{
+  // Spring St, with one officer up against the side wall and a partner at the outside shoulder.
+  const plan={x:0,z:0,nx:.95606783,nz:.29314552,tx:-.29314552,tz:.95606783,skew:-.19665,
+    width:7,depth:3.6,place:{id:'bakery'},things:[]};
+  const at=(a,b)=>roomPoint(plan,a,b);
+  const stand=(a,b)=>{const [x,z]=at(a,b);return {x,z,y:0};};
+  const sim=new Simulation(grid({roads:[],spawn:stand(0,-2),
+    buildings:[{polygon:[at(-30,0),at(3.5,0),at(3.5,30),at(-30,30)]}]}));
+  const view=sim.doorway={plan,floor:0,door:new ShopDoor(),actors:[]};
+  sim.cars=[];sim.room={place:plan.place,a:.4,b:2.78};
+  Object.assign(sim.player,stand(.4,2.78),{armed:true});
+  const police=sim.police;
+  sim.heat=3;police.searchRoom=view;police.state='chase';police.lastKnown={x:0,z:0};
+  police.officers=[.86,1.50].map((b,i)=>({id:'partner-'+i,...stand(3.91,b),health:100,
+    angle:0,speed:0,phase:0,stride:0,fire:1000,sees:true}));
+  for(let i=0;i<6*60;i++){
+    sim.elapsed+=1/60;police._officers(1/60);
+    if(police.officers.some(o=>o.room===view))return;
+    for(const officer of police.officers){
+      const {a,b}=roomLocal(plan,officer.x,officer.z);
+      assert.ok(b<=0 || a>=plan.width/2 || Math.abs(a)<.55,'enters through the actual door');
+    }
+  }
+  assert.fail('the patrol never reached the door');
+});

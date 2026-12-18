@@ -129,6 +129,19 @@ export function shoulderStep(actor,dx,dz,distance,others,hit,canStand){
   return slide>.00001 && canStand(sx,sz)?[sx,sz]:[x,z];
 }
 
+// A moving pair of shoulders can come within 2.5 cm. Requiring the
+// usual 6 cm of standing room on the very first centimetre traps a
+// walker against a seated customer, even when stepping away.
+export function routeSpace(person,others){
+  const probe={x:0,y:person.y,z:0,look:person.look};
+  return (x,z)=>{
+    probe.x=x;probe.z=z;
+    if(hasStandingRoom(probe,others))return true;
+    const dx=x-person.x,dz=z-person.z,d=Math.hypot(dx,dz);
+    return d>0 && d<=.1 && clearTravel(person,dx/d,dz/d,d,others)>=d;
+  };
+}
+
 // Reconcile a shove or a physics-driven step with the same occupied space as a walk.
 export function limitPedestrianStep(person, fromX, fromZ, others) {
   const dx = bodyX(person)-fromX, dz = bodyZ(person)-fromZ, step = Math.hypot(dx,dz);
