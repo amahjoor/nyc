@@ -9,8 +9,8 @@ export const surfaces={paint:0,paving:1,block:2,brick:3,wood:4,metal:5,lit:7,tub
 
 // Every sign, down to the small stencilled stall labels, is printed
 // into one sheet per site. Free the sheet when its shell streams out.
-function lettering(m){
-  const labels=new Map(),size=1024;
+function lettering(m,size){
+  const labels=new Map();
   const paper=typeof document==='undefined'?null:document.createElement('canvas');
   if(paper)paper.width=paper.height=size;
   const ctx=paper?.getContext('2d');
@@ -51,10 +51,10 @@ function lettering(m){
 
 // Reuse the city's packed material maps. The ceiling strips illuminate
 // local surfaces without adding a point light per parking space or desk.
-function siteFinish(sheet){
+function siteFinish(sheet,lighting){
   const mat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true,roughness:.81});
   if(sheet)mat.defines.SITE_PRINT=1;
-  mat.customProgramCacheKey=()=>sheet?'site-print-v1':'site-metal-v1';
+  mat.customProgramCacheKey=()=> (sheet?'site-print-v1':'site-metal-v1')+(lighting?'-'+lighting.key:'');
   mat.onBeforeCompile=(s,r)=>{
     if(sheet)s.uniforms.sitePrint={value:sheet};
     bindCitySurface(s,r,'concrete','siteGrain','hasSiteGrain');
@@ -62,7 +62,7 @@ function siteFinish(sheet){
     bindFloorContacts(s);
     const vars='varying float tileNo; varying vec3 sitePoint; varying vec2 lettering;\n';
     s.vertexShader=vars+'attribute float surfaceTile;\n'+s.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nsitePoint=position; tileNo=mod(surfaceTile,32.); lettering=uv;');
+      '#include <begin_vertex>\nsitePoint=position;\n#ifdef USE_INSTANCING\nsitePoint=(instanceMatrix*vec4(position,1.)).xyz;\n#endif\ntileNo=mod(surfaceTile,32.); lettering=uv;');
     s.fragmentShader=vars+`
       uniform bool hasSiteGrain,hasSiteMasonry;
       uniform sampler2D siteGrain,siteMasonry;
@@ -94,14 +94,17 @@ function siteFinish(sheet){
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       if(tileNo>4.5 && tileNo<5.5)roughnessFactor=.31;
+      else if(tileNo>8.5)roughnessFactor=.4;
       else if(tileNo>.5 && tileNo<1.5)roughnessFactor=.36+.28*grit;
     `).replace('#include <opaque_fragment>',`
+      ${lighting?.shade??`
       float lightBay=.5+.5*cos((p.z-2.72)*1.256637);
       float spill=.21+.14*lightBay;
       outgoingLight=mix(outgoingLight,outgoingLight*.60+diffuseColor.rgb*spill*vec3(.98,1.,.97),indoors);
       if(tileNo>6.5)outgoingLight+=diffuseColor.rgb*(tileNo>7.5?2.2:1.12);
+      `}
       if(lettering.x>=0.)outgoingLight+=.41*diffuseColor.rgb;
-      if(tileNo>.5 && tileNo<1.5 && uNycContactRect.z>0.){
+      if(((tileNo>.5 && tileNo<1.5) || tileNo>8.5) && uNycContactRect.z>0.){
         vec3 at=cameraPosition-vViewPosition*mat3(viewMatrix);
         vec2 uv=(at.xz-uNycContactRect.xy)*uNycContactRect.z;
         if(all(lessThan(abs(uv-.5),vec2(.5)))){
@@ -112,30 +115,55 @@ function siteFinish(sheet){
       }
       #include <opaque_fragment>
     `);
+    lighting?.bind(s);
   };
   return mat;
 }
 
-export function siteKit(f){
+export function siteKit(f,lighting=null){
   const m=parts(),group=new THREE.Group();
   group.name=f.place.name;group.position.set(f.x,f.floor,f.z);
   group.rotation.y=Math.atan2(-f.tz,f.tx);
-  const art=lettering(m);
+  const art=lettering(m,f.kind==='school'?2048:1024);
   const owned=new Set();
+  if(lighting)owned.add(lighting);
+  let plain;
   function add(model,parent=group,sheet=null){
     const g=model.buildGeometry();
     if(!g)return;
-    const mat=siteFinish(sheet);
+    const mat=sheet?siteFinish(sheet,lighting):plain??=siteFinish(null,lighting);
     const mesh=new THREE.Mesh(g,mat);
     mesh.receiveShadow=true;
     parent.add(mesh);
     owned.add(g);owned.add(mat);if(sheet)owned.add(sheet);
     return mesh;
   }
+  function instances(model,transforms,name){
+    if(!transforms.length)return;
+    const geometry=model.buildGeometry();
+    if(!geometry)return;
+    const mat=plain??=siteFinish(null,lighting);
+    const mesh=new THREE.InstancedMesh(geometry,mat,transforms.length);
+    mesh.name=name;mesh.receiveShadow=true;
+    const pivot=new THREE.Object3D();
+    for(const [index,{a,b,y,face}] of transforms.entries()){
+      pivot.position.set(a,y,b);pivot.rotation.y=face;
+      pivot.updateMatrix();mesh.setMatrixAt(index,pivot.matrix);
+    }
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+    owned.add(mesh);owned.add(mat);owned.add(geometry);
+    return mesh;
+  }
+  function dispose(){
+    group.removeFromParent();
+    for(const item of owned)item.dispose?.();
+    owned.clear();
+  }
   function finish(){
     const mesh=add(m,group,art.texture());
     mesh.name=f.kind+' · '+f.place.name;
-    return {group,dispose(){group.removeFromParent();for(const item of owned)item.dispose();owned.clear();}};
+    return {group,dispose};
   }
-  return {m,group,sign:art.face,add,finish};
+  return {m,group,sign:art.face,add,instances,finish,dispose,own:resource=>owned.add(resource)};
 }
