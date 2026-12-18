@@ -44,6 +44,7 @@ import { closingRoom,crossingLimit,followingSpeed,trafficSpeed } from './traffic
 import { TrafficNeighbours } from './traffic-neighbours.js';
 import { GRADE, isTunnelRoad, measure, roadLevelAt, trafficAtHeight } from './road-level.js';
 import { createFleet, drawVehicle, drawPaint, drawTaxi, WHEEL } from './fleet.js';
+import {allowsMelee,stepInRoom,clearLimb} from './room-combat.js';
 import { walkAisle, roomPoint, roomLocal, roomHasSight, roomOccupants, DOOR } from './room.js';
 import { guestBill } from './guest-cast.js';
 import { canStepOver, shoulderStep } from './pedestrian-motion.js';
@@ -1792,16 +1793,16 @@ export class Simulation {
     const player = this.player;
     if (player.mode !== 'walk' || player.reaction || this.seat || this.ending || player.move || (player.swing || 0) > 0.08) return false;
     if (player.armed) return this.fire();
-    if (this.room) return false;
-    if (player.standing && player.grounded && this.meleeVehicle({...player,roof:true})) return startKick(this);
+    if (!allowsMelee(this.room) || this.doorway?.take) return false;
+    if (!this.room && player.standing && player.grounded && this.meleeVehicle({...player,roof:true})) return startKick(this);
     if (target?.state==='down' || target?.reaction?.fall) return this.kick(target);
-    const prop=player.grounded && !target && this.meleeProp(player);
+    const prop=!this.room && player.grounded && !target && this.meleeProp(player);
     if(prop){
       if(!startKick(this,prop.body.height<.6 || prop.body.pose?.tilt>1))return false;
       player.move.propId=prop.body.id;
       return true;
     }
-    const car=this.meleeVehicle(player);
+    const car=!this.room && this.meleeVehicle(player);
     if (car && (!target || distance(player,target)>1.03)) {
       if (!startKick(this)) return false;
       player.move.vehicleId=car.id;
@@ -1855,7 +1856,7 @@ export class Simulation {
 
   dodge(strafe=0) {
     const p=this.player;
-    if (p.mode!=='walk' || !p.grounded || p.armed || p.swing>.08 || p.move || p.reaction || this.ending || this.room || this.seat || p.water) return false;
+    if (p.mode!=='walk' || !p.grounded || p.armed || p.swing>.08 || p.move || p.reaction || this.ending || !allowsMelee(this.room) || this.seat || p.water) return false;
     const side=Math.abs(strafe)>.25 ? Math.sign(strafe) : 0;
     const angle=p.angle+(side ? side*Math.PI/2 : Math.PI);
     p.move={kind:'dodge',clip:side<0?'dodgeLeft':side>0?'dodgeRight':'dodgeBack',angle,t:0,T:.43};
@@ -1915,7 +1916,11 @@ export class Simulation {
     const step=Math.min(travel-action.stepped,dt*4.8,Math.max(0,gap-profile.gap));
     if (step>0 && p.grounded && !p.water && !p.standing) {
       const x=p.x+nx*step, z=p.z+nz*step;
-      if (!this.isBlocked(x,z,PLAYER_RADIUS,{baseHeight:p.y}) && !this._nearCar(x,z,PLAYER_RADIUS,null,p.y)
+      if(this.room){
+        const moved=stepInRoom(this.room,p,x,z);
+        action.stepped+=Math.hypot(moved.x-p.x,moved.z-p.z);
+        Object.assign(p,moved);
+      }else if (!this.isBlocked(x,z,PLAYER_RADIUS,{baseHeight:p.y}) && !this._nearCar(x,z,PLAYER_RADIUS,null,p.y)
           && !this._unsupportedDeckExit(p,x,z,'walk') && Math.abs(this.groundHeight(x,z)-this.groundHeight(p.x,p.z))<.35) {
         p.x=x; p.z=z; action.stepped+=step;
       }
@@ -1930,6 +1935,7 @@ export class Simulation {
 
   clearStrikePath(profile,point) {
     const p=this.player, startY=p.y+(profile.limb==='foot' ? .65 : 1.32);
+    if(this.room)return clearLimb(this.room,p,startY,point);
     const samples=Math.max(1,Math.ceil(Math.hypot(point.x-p.x,point.z-p.z)/.14));
     for (let i=1;i<=samples;i++) {
       const t=i/samples,x=p.x+(point.x-p.x)*t,z=p.z+(point.z-p.z)*t;
@@ -3133,7 +3139,8 @@ export class Simulation {
           return swimStep(this,column,input,dt);
         }
       }
-      stepImpulse(player,dt,(actor,x,z)=>this._resolvePosition(x,z,PLAYER_RADIUS,null,actor,true),
+      stepImpulse(player,dt,(actor,x,z)=>this.room && allowsMelee(this.room)?
+        stepInRoom(this.room,actor,x,z):this._resolvePosition(x,z,PLAYER_RADIUS,null,actor,true),
         actor=>this.room ? (this.doorway?.floor ?? this.room.floor ?? 0) : Math.max(busUnder(this,actor.x,actor.z,actor.y)?.top ?? -Infinity, carUnder(this,actor.x,actor.z,actor.y)?.top ?? -Infinity, this._footSurface(actor.x,actor.z,{referenceHeight:actor.y,mode:'walk',transportId:actor.transportId})?.elevation ?? 0));
       player.velocityX=reaction.vx;player.velocityZ=reaction.vz;player.vy=reaction.vy;player.grounded=reaction.grounded;
       player.speed=Math.hypot(reaction.vx,reaction.vz);

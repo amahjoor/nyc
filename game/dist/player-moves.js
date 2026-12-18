@@ -1,3 +1,4 @@
+import {allowsMelee,stepInRoom} from './room-combat.js';
 import { nearestPassengerSeat } from './car-seats.js';
 import { entryPath } from './door-clearance.js';
 import { DOOR_TIME,localPoint,stepDoor } from './car-door.js';
@@ -134,7 +135,7 @@ export function fireGun(sim, sight) {
 /** A kick. Returns whether it comes out; whoever asked resolves who it lands on, about a third of the way through. */
 export function startKick(sim, low = false) {
   const player = sim.player;
-  if (player.mode !== 'walk' || player.reaction || sim.room || sim.seat || player.move || player.grounded === false || (player.swing || 0) > .08) return false;
+  if (player.mode !== 'walk' || player.reaction || !allowsMelee(sim.room) || sim.doorway?.take || sim.seat || player.move || player.grounded === false || (player.swing || 0) > .08) return false;
   const under=player.standing && carUnder(sim,player.x,player.z,player.y);
   const roof=under && under.car.id===player.standing.id && Math.abs(player.y-under.top)<.3;
   const clip=nextStrike(player,roof?'roof':low?'low':'kick');
@@ -449,8 +450,9 @@ export function stepMove(sim, dt) {
   }
   else if (move.kind==='dodge') {
     const stride=.67*(smooth(move.t/.30)-smooth(before/.30));
-    const next=sim._resolvePosition(player.x+Math.sin(move.angle)*stride,player.z+Math.cos(move.angle)*stride,.38,null,player);
-    if (!sim._nearCar(next.x,next.z,.38,player.standing?.id,player.y)) {player.x=next.x;player.z=next.z;}
+    const x=player.x+Math.sin(move.angle)*stride,z=player.z+Math.cos(move.angle)*stride;
+    const next=sim.room?stepInRoom(sim.room,player,x,z):sim._resolvePosition(x,z,.38,null,player);
+    if (sim.room || !sim._nearCar(next.x,next.z,.38,player.standing?.id,player.y)) {player.x=next.x;player.z=next.z;}
   }
   else if (move.kind === 'getOut') {
     const car=move.access && sim.cars.find(c=>c.id===move.car);
