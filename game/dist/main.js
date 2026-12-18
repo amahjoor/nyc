@@ -120,7 +120,7 @@ import { writeMovements } from './body-moves.js';
 import { streetSight } from './street-sight.js';
 import { createFigures } from './people-figures.js';
 import { createConversationCamera } from './conversation-camera.js';
-import { castWalkStyle, patrolAppearance, OFFICERS } from './human-cast.js';
+import { castWalkStyle, dressStaff, patrolAppearance, OFFICERS } from './human-cast.js';
 import { carriedItems,createFoodHand,createContainerTosses } from './carried-items.js';
 import {fitPlayerBite} from './dining-motion.js';
 import {fitSubwayTip} from './subway-tip.js';
@@ -5473,8 +5473,8 @@ function frame(now) {
           if(stand.kind==='halalcart'){
             look.height=clamp(look.height,1.57,1.69);
             look.kit|=KIT.cap|KIT.shortSleeves;
-            look.top=[0xefd13b,0x315232,0xece8dc,0x242634][stand.place.style];
-          }else if(stand.kind==='pugbooth')look.top=0x556184;
+            dressStaff(look,stand.place,'grill');
+          }else if(stand.kind==='pugbooth')dressStaff(look,stand.place,'host');
           const y=marketKind(stand.kind)?pavingHeight(stand.x,stand.z):pavingHeight(spot.x,spot.z);
           const seat=stand.kind==='pugbooth'?{...spot,y,seatKind:'chair',seatHeight:.446}:null;
           return {...spot,y:y+(stand.kind==='halalcart'?.247:0),phase:0,stride:0,look,

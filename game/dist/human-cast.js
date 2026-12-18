@@ -212,6 +212,8 @@ const employees=[OLDER,3,4,5,6,7,8,RUNNER];
 
 function staffStyle(look,room,role){
   if(role==='mechanic')return 5;
+  if(role==='grill' && room.kind==='halalcart')return [0,13,12,1][room.style]??0;
+  if(room.kind==='pugbooth')return 7;
   const f=room.finish,trade=room.place?.kind;
   const n=(Math.imul(look.member+43,0x69366a9d)^(f?.seed||0))>>>0;
   const choose=(...choices)=>choices[n%choices.length];

@@ -1462,3 +1462,17 @@ test('a café wall skips outdoor poses and keeps the threshold, guests and stree
   assert.equal(draw(view,null),3);
   assert.equal(draw(null,null),6,'turning to the door restores everyone in the same frame');
 });
+
+test('all four griddles use fitted aprons and the seated pug host keeps a charcoal tee',async()=>{
+  const {dressStaff,clothesFor}=await import('../dist/human-cast.js');
+  const look={member:4},colours=new Set();
+  for(let style=0;style<4;style++){
+    dressStaff(look,{kind:'halalcart',style},'grill');
+    const clothes=clothesFor(look.member,look.variant);
+    assert.ok(clothes.apron);
+    colours.add(clothes.topColour);
+  }
+  assert.equal(colours.size,4);
+  dressStaff(look,{kind:'pugbooth'},'host');
+  assert.equal(clothesFor(look.member,look.variant).top,'auditorium-tee');
+});
