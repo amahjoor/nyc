@@ -1,16 +1,21 @@
 // One identity per named business, shared by map search, signs and the
 // handset. Coordinates are deliberately absent. Branches often have
 // different register IDs, punctuation and incidental spacing.
+import {branchSigns} from './borough-signs.js';
+
 const key = text => text.toUpperCase().replace(/[’‘]/g,"'").replace(/\s*&\s*/g,' & ').trim().replace(/\s+/g,' ');
+
+export const signKey=text=>text.toUpperCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu,'');
 
 // Read the sign as a whole where the joke crosses word boundaries or
 // a distinctive name deserves its own spelling.
 const signs = new Map([
+  ...branchSigns,
   ['Public Records','Public Re-Chords'], ['Jupiter Disco','Juniper Disco'], ['Petite Disco','Petit Disc’Oh'],
   ['House of Yes','Haus of Yes'], ['Elsewhere','Elsewear'], ['Good Room','Groove Room'],
   ['Avant Gardner','Avant Gardener'], ['Marquee','Mar-Key'],
-  ['Le Bain / Boom / The Rooftop','Le Bass / Boom / The Roof Drop'], ['Maxwell Tribeca','Max Volume Tribeca'],
-  ['J.Crew','J.Sew'], ['J Crew','J.Sew'], ['DSW','D.S.Shoe'], ['COS','Cost'],
+  ['Le Bain / Boom / The Rooftop','Le Bass / Boom / The Roof Drop'],
+  ['J.Crew','J.Sew'], ['DSW','D.S.Shoe'], ['COS','Cost'],
   ['Skechers','Stretchers'], ['HERM S','Hemès'], ['TREK','Treadk'],
   ['Mount Sinai Doctors','Mount Sign-Eye Doctors'], ['TEND','Tend-er'],
   ['WE BUY','We Bye'], ['V.I.M','V.I.Hem'], ['Nordstrom Rack','Nordstorm Rack'],
@@ -100,7 +105,7 @@ const signs = new Map([
   ['Earthbar','Earth Jar'],
   ['Zesty NYC','Zestie NYC'],
   ['Seven Grams Caffe','Seventh Gram Caffè'],
-  ['QKO','Q-K.O.'],
+  ['QKO','Q-Knockout'],
   ['Poke Bowl','Poké Roll'],
   ['Poke Sushi','Poké Swooshie'],
   ['Cava','Crava'],
@@ -111,7 +116,6 @@ const signs = new Map([
   ['Dig Inn','Dug Inn'],
   ['Dig','Dug'],
   ['Live Axe','Live Axes'],
-  ['Greca','Greco'],
   ['Bogota Latin Bistro','Bogotá Latin Bristro'],
   ['Commissary','Commissa-Rye'],
   ['Chop’t','Chop Stop'],
@@ -230,17 +234,15 @@ const signs = new Map([
   ['Dragon King','Dragon Wing'],
   ['Pita Yeero','Pita Hero'],
   ['Panda Garden','Panda Guard Inn'],
-  ['E-Z Pawn','Easy Pawns'],
   ['Ashley Stewart','Ashley Stitchart'],
   ['Dominique Ansel Bakery','Dominique Answirl Bakery'],
-  ['Maman','Ma’amann'],
   ['Greca','Greeka'],
   ['Hirohisa','Hero Hisa'],
   ['Max Brenner','Max Blender'],
   ['One Medical','Won Medical'],
   ['Balthazar Bakery','Balthazar Bakelite'],
   ['Balthazar','Balthazart'],
-  ['Gamestop Store','Gamepause'],
+  ['GameStop Store','GamePause'],
   ['NY Beauty Spa','NY Beauty Spot'],
   ['Maxwell Tribeca','Maxwell TriBeaker'],
   ['Keetsa','Keet Zzz'],
@@ -251,7 +253,8 @@ const signs = new Map([
   ['Pizza','Piezza'],
   ['Smoke Shop','Smoke Stop'],
   ['Wine & Liquor','Wine & Liqueur'],
-].map(([source,sign])=>[key(source),sign]));
+].map(([source,sign])=>[signKey(source),sign]));
+export const wholeSign=name=>signs.get(signKey(name));
 
 // Keep the distinctive stem. These are replacements for a word on a
 // sign, never a replacement for the entire business around it.
@@ -397,7 +400,6 @@ const spelling = [
 const caps=new Set('NYC NY BK USA NJ BBQ JFK NYU UWS LES UES LIC II III IV VIP TV LGA ATM LAZ LLC RL MP RS 24H LED'.split(' '));
 const title=word=>word.length===1 || caps.has(word) || /\d/.test(word)?word:word[0]+word.slice(1).toLowerCase();
 const small=new Set(['OF','BY','AND','THE','AT','IN','FOR','ON','TO','DE','DI','DA','E','Y','VAN']);
-const letters=text=>key(text.normalize('NFD')).replace(/[^\p{L}\p{N}]/gu,'');
 const words=/[\p{L}\p{N}\p{M}]+/gu;
 function soundAlike(word,kind,group){
   const source=title(word);
@@ -411,7 +413,7 @@ function soundAlike(word,kind,group){
     if(kind==='salon' && /^ha/i.test(word))return 'Hair'+source.slice(2);
     for(const [match,sub] of spelling){
       const next=source.replace(match,sub.toLowerCase());
-      if(next.length>=3 && letters(next)!==letters(word))return next[0].toUpperCase()+next.slice(1);
+      if(next.length>=3 && signKey(next)!==signKey(word))return next[0].toUpperCase()+next.slice(1);
     }
   }
   if(/^\d+$/.test(word))return source+'½';
@@ -434,8 +436,6 @@ function soundAlike(word,kind,group){
 
 export function independentName(name,kind,group,seed){
   const source=key(name);
-  const sign=signs.get(source);
-  if(sign && letters(sign)!==letters(source))return sign;
   let best=null,weight=0,longest=null;
   const parts=Array.from(source.matchAll(words));
   if(!parts.length)return null;
@@ -450,7 +450,7 @@ export function independentName(name,kind,group,seed){
       const choices=variants.split('|');
       for(let i=0;i<choices.length;i++){
         const value=choices[(seed+i)%choices.length];
-        if(letters(value)===letters(word))continue;
+        if(signKey(value)===signKey(word))continue;
         if(parts.some(p=>p!==part && p[0]===key(value)))continue;
         weight=score;
         best={index:part.index,value};

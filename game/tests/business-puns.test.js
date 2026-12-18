@@ -96,3 +96,20 @@ test('chain spelling, shared counters and independent businesses remain distingu
   assert.equal(sign('Metro by T-Mobile','phones'),'Metro by '+sign('T-Mobile','phones'));
   assert.notEqual(sign('Best Buy','liquor'),sign('Best Buy','electronics'));
 });
+
+test('local chains share authored names across punctuation, accents and licensing categories',()=>{
+  for(const [names,sign] of [
+    [['Los Tacos No.1','Los Tacos No. 1'],'Los Tacos No. Juan'],
+    [['La Pecora Bianca','LA PECORA BIANCA'],'La Pecora Stanca'],
+    [['Pollo Campero','POLLO CAMPERO'],'Pollo Campeón'],
+    [['Crown Fried Chicken Pizza','CROWN FRIED CHICKEN & PIZZA'],'Crown Fried Chick-Inn & Pizza'],
+    [['Häagen-Dazs','HAAGEN DAZS'],'Häagen-Dazzle'],
+    [['Wing Stop','Wingstop'],'WingPitstop'],
+    [['Barnes & Noble','BARNES&NOBLE'],'Barnes & Novels'],
+    [['Chick Fil A','CHICK-FIL-A'],'Chick Delay'],
+    [['Qahwah House','QAHWAH HOUSE'],'Qahwah Haus'],
+  ]){
+    assert.equal(aliasForPlace(names[0],KIND.coffee,35,9),sign);
+    assert.equal(aliasForPlace(names[1],KIND.american,-1780,65),sign);
+  }
+});

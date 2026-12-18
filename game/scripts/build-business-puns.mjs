@@ -1,6 +1,8 @@
 // Export the same identities used by the map, signs and clothing shops.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { unpackPlace } from '../dist/places.js';
+import { authoredSign } from '../dist/business-puns.js';
+import { signKey } from '../dist/local-business-names.js';
+import { unpackPlace, brandKey } from '../dist/places.js';
 import { ARCHIVE } from '../dist/archive-collection.js';
 import { archiveName } from '../dist/archive-stock.js';
 
@@ -16,7 +18,38 @@ async function save(name, header, rows) {
   } else await writeFile(file, csv);
   console.log(name, rows.length);
 }
-const letters = text => text.normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+// A city permit and an OSM node can describe the same counter, and
+// concessions in a shared building can have the same coordinates.
+const trades=new Map();
+function addBranch({registeredName:raw,name,kind,x,z}){
+  const key=signKey(raw);
+  if(!key||raw==='N/A')return;
+  if(!trades.has(key))trades.set(key,{variants:new Map(),names:new Set(),locations:[],missing:new Set()});
+  const {variants,names,locations,missing}=trades.get(key);
+  variants.set(raw,(variants.get(raw)??0)+1);
+  names.add(name);
+  locations.push([x,z]);
+  if(!authoredSign(raw,kind,brandKey(raw)))missing.add(raw);
+}
+
+async function branchList(){
+  const rows=[];
+  for(const {variants,names,locations,missing} of trades.values()){
+    if(locations.length<4)continue;
+    const sites=[];
+    for(const [x,z] of locations.sort(([a,b],[c,d])=>a-c||b-d)){
+      if(!sites.some(([a,b])=>(x-a)**2+(z-b)**2<15**2))sites.push([x,z]);
+    }
+    if(sites.length<4)continue;
+    const [common,...others]=[...variants.keys()].sort((a,b)=>variants.get(b)-variants.get(a)||compare(a,b));
+    if(missing.size)throw Error('Write a sign for '+[...missing].join(' / ')+' ('+sites.length+' sites)');
+    if(names.size!==1)throw Error('Conflicting signs for '+common+': '+[...names].join(' / '));
+    rows.push([common,[...names][0],sites.length,locations.length,others.join(' | ')]);
+  }
+  rows.sort((a,b)=>b[2]-a[2]||compare(a[0],b[0]));
+  await save('branches',['registered_name','display_name','mapped_sites','records','other_spellings'],rows);
+}
+const compare=(a,b)=>a<b?-1:a>b?1:0;
 for (const [source, prefix] of [['places', ''], ['shops', 'o']]) {
   const index = await json(source + '-index.json'), rows = [];
   for (const cell of Object.keys(index.cells).sort()) {
@@ -24,12 +57,14 @@ for (const [source, prefix] of [['places', ''], ['shops', 'o']]) {
     for (const [i, row] of tile.places.entries()) {
       const p = unpackPlace(row, prefix + cell + ':' + i, true);
       if (p.group === 'public') continue;
-      if (!p.name || letters(p.name) === letters(p.registeredName)) {
+      if (!p.name || signKey(p.name) === signKey(p.registeredName)) {
         throw Error('Missing distinct alias for ' + p.id + ' (' + p.registeredName + ')');
       }
+      addBranch(p);
       rows.push([p.id, p.kind, p.registeredName, p.name, p.x, p.z]);
     }
   }
   await save(source, ['id', 'kind', 'registered_name', 'display_name', 'world_x', 'world_z'], rows);
 }
+await branchList();
 await save('wardrobe', ['id', 'archive_label', 'display_label'], ARCHIVE.map(p => [p.id, archiveName(p, false), archiveName(p, true)]));

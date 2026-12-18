@@ -1,6 +1,6 @@
 // The local development server serves a second copy of the module graph under this
 // prefix. Workers and previews therefore use the same mode as the page that made them.
-import { independentName } from './local-business-names.js';
+import { independentName, wholeSign, signKey } from './local-business-names.js';
 import { publicBuild } from './release-mode.js';
 export const punMode = publicBuild || new URL(import.meta.url).pathname.startsWith('/__puns/');
 
@@ -135,9 +135,10 @@ function branchName(name,kind,brand){
   return chains[brand];
 }
 const apparel=new Set(['clothes','shoes','department','bags','sports','jewelry']);
-export function businessPun(name, kind, group, x, z, brand) {
-  if(group==='public' || !group) return name;
+export function authoredSign(name,kind,brand){
   if(Object.hasOwn(chains,brand)) return branchName(name,kind,brand);
+  const fullName=wholeSign(name);
+  if(fullName)return fullName;
   // A bagel supreme is not a collaboration with a streetwear label.
   const house=houseNames.get(fold(name));
   if(house)return house;
@@ -145,8 +146,14 @@ export function businessPun(name, kind, group, x, z, brand) {
     const edited=parodyLabel(name);
     if(edited!==name)return edited;
   }
+  return null;
+}
+export function businessPun(name, kind, group, x, z, brand) {
+  if(group==='public' || !group) return name;
   if(name.trim()){
-    const label=independentName(name,kind,group,hash(fold(name).replace(/[^a-z0-9]/g,'')));
+    const sign=authoredSign(name,kind,brand);
+    if(sign)return sign;
+    const label=independentName(name,kind,group,hash(signKey(name).toLowerCase()));
     if(label)return label;
   }
   // No trade name survived the source register. Give an unnamed stall
