@@ -650,11 +650,18 @@ test('the street advances a real second in ten rendered frames and K toggles the
     const sim=app.simulation(), before=sim.elapsed;
     app.frames(10,100);
     assert.ok(Math.abs(sim.elapsed-before-1)<.017);
+    await finishArrival(app);
+    app.frames(8,50);
+    const foot=app.camera();
     app.key('KeyK');app.key('KeyK',false);app.frames();
     assert.equal(sim.player.mode,'skate');
+    const skating=app.camera();
+    assert.ok(foot.position.distanceTo(skating.position)<.19,'taking out the board preserves the street camera');
+    assert.ok(foot.quaternion.angleTo(skating.quaternion)<.037);
     assert.ok(app.renderState().scene.getObjectByName('Skateboard').visible);
     app.key('KeyK');app.key('KeyK',false);app.frames();
     assert.equal(sim.player.mode,'walk');
+    assert.ok(app.camera().position.distanceTo(skating.position)<.19,'no cut when stowing');
     assert.equal(app.renderState().scene.getObjectByName('Skateboard').visible,false);
     const time=app.state().time;
     app.key('KeyT');app.key('KeyT',false);assert.equal(app.state().time,time);

@@ -1549,7 +1549,10 @@ function action(name,event) {
     if(streetControls() && sim.skateSession(name==='skateRetry')){input.skating=true;headAnchor=undefined;snapChase=true;}
     return;
   }
-  if(name==='skate'){if(!mapOpen&&sim.toggleSkateboard()){input.skating=sim.player.mode==='skate';headAnchor=undefined;snapChase=true;}return;}
+  if(name==='skate'){
+    if(!mapOpen && sim.toggleSkateboard()){input.skating=sim.player.mode==='skate';headAnchor=undefined;}
+    return;
+  }
   if(name==='cash'){hud.showStatus(sim.cash,null,phoneBank.checking/100);return;}
   if(name==='interact' && sim.player.mode==='bike' && event?.code==='KeyE' && !tripAction(sim) && !sim.canDropPaper()){action('horn');return;}
   if(name==='interact' && !tripAction(sim) && sim.sites.interact()){
@@ -4543,7 +4546,10 @@ function updateCamera(dt,roomTilt) {
   }else if(fromSeat)chaseLookAhead.multiplyScalar(Math.exp(-dt*6));
   else chaseLookAhead.set(0,0,0);
   const doorwayDistance=doorwayFraming(p,sim.doorway?.plan,yaw);
-  const walking=p.mode==='walk' && !onPitch && !ride, cycling=p.mode==='bike';
+  // Taking out a board keeps the street camera and its obstruction probes.
+  // Speed opens up the view gently as the skater starts pushing.
+  const skating=p.mode==='skate';
+  const walking=(p.mode==='walk'||skating) && !onPitch && !ride, cycling=p.mode==='bike';
   const vehicleReach=farCamera?14:9.3;
   if(driving){
     const angle=yaw+(input.lookingBack ? Math.PI:0);
@@ -4560,7 +4566,8 @@ function updateCamera(dt,roomTilt) {
     blendShoulderCamera(p,dt);
     return;
   }
-  const walkReach=THREE.MathUtils.lerp(farCamera?10:4.4,vehicleReach,fromSeat);
+  const pace=skating?Math.min(1.45,speed*.095):0;
+  const walkReach=THREE.MathUtils.lerp(farCamera?10:4.4+pace,vehicleReach,fromSeat);
   const reach=walking ? walkReach : farCamera?10:cycling?4.05+.085*speed:6.5;
   const distance=ride?ride.spec.view*(farCamera?1.48:1):Math.min(reach,Math.max(.03,doorwayDistance-.15)*1.4);
   const aimHeight=ride?Math.max(.8,ride.spec.eye[0]*.75):cycling?1.1:walking?
