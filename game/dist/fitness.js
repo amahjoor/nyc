@@ -19,6 +19,7 @@ export class Fitness {
 
   restore(record){
     this.passes.clear();
+    this.lastSet=this.sim.elapsed??0;
     const now=record?this.minute:0;
     this.stats={};
     for(const key of Object.keys(TRAINING_STATS))this.stats[key]=count(record?.stats?.[key],100);
@@ -55,7 +56,10 @@ export class Fitness {
   status(stat,place=this.sim.room?.place){
     if(this.done && !this.remaining(place))return 'pass';
     if(this.done>=SETS_PER_DAY)return 'tomorrow';
-    if(this.done && this.today.stat===stat && this.minute-this.today.last<3)return 'rest';
+    // Till time is monotonic and can stay put if a save resumes at an
+    // earlier hour. Also count nine active seconds of recovery in that case.
+    if(this.done && this.today.stat===stat && this.minute-this.today.last<3 &&
+       (this.sim.elapsed??0)-this.lastSet<9)return 'rest';
     return 'ready';
   }
 
@@ -66,6 +70,7 @@ export class Fitness {
     const done=this.done;
     if(done>=SETS_PER_DAY)return;
     const previous=this.level;
+    this.lastSet=this.sim.elapsed??0;
     this.sets++;this.reps+=reps;
     this.today={day:this.day,sets:done+1,last:this.minute,stat};
     const quality=count(clean,reps)/reps;

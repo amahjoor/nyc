@@ -107,3 +107,19 @@ test('a trained player runs faster, has capped bonuses and gains no benefit from
   assert.ok(Math.abs(strong.fitness.resistance-1.45)<1e-6);
   assert.equal(strong.fitness.build({muscle:.88}).muscle,1);
 });
+
+test('recovery completes after active play if the business clock is still catching up',()=>{
+  const sim=club(),f=sim.fitness;
+  f.issue(sim.room.place);
+  sim.elapsed=100;
+  f.finish({stat:'cardio',reps:8},7,false);
+  sim.elapsed+=8;
+  assert.equal(f.status('cardio'),'rest');
+  sim.elapsed+=1;
+  assert.equal(f.status('cardio'),'ready');
+  const later=club();
+  later.fitness.restore(f.record());
+  assert.equal(later.fitness.status('cardio'),'rest');
+  later.elapsed+=10;
+  assert.equal(later.fitness.status('cardio'),'ready');
+});

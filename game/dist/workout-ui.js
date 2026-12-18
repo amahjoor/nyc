@@ -48,6 +48,7 @@ export function createGym({$,sim,interaction,save,sale,closed,growth,atDesk,noti
     interaction.openList('Training log',rows,()=>checkIn(sim.room.place),{available:ready,
       message:(floors?floors[0]+'  /  '+floors[1]+' upstairs. ':'')+status});
   }
+  let recovering=null;
   function select(t){
     const station=stationFor(t),available=()=>ready() && nearbyStation(sim)===t;
     if(stationBusy(sim.doorway,t)){notice('That one’s in use. Try another station.');return;}
@@ -63,9 +64,11 @@ export function createGym({$,sim,interaction,save,sale,closed,growth,atDesk,noti
     const state=f.status(),message=state==='pass'?'Check in at the front desk for a $25 day pass.':
       state==='tomorrow'?'Six sets done today. Come back tomorrow.':
       (f.free?'Free set. ':'')+'Tap '+button()+' in the gold band. The + sets need closer timing.';
-    interaction.openList(station.name,rows,({drill,hard})=>{
+    const rest=rows.find(r=>f.status(r.drill.stat)==='rest');
+    const list=interaction.openList(station.name,rows,({drill,hard})=>{
       if(!w.start(t,drill,hard) && stationBusy(sim.doorway,t))notice('Someone just took this station.');
-    },{message,available});
+    },{message,available,onClose:()=>{recovering=null;}});
+    if(list && rest)recovering={t,stat:rest.drill.stat,available};
   }
   function interact(shop,seat){
     if(!ready())return false;
@@ -90,6 +93,11 @@ export function createGym({$,sim,interaction,save,sale,closed,growth,atDesk,noti
     if(ready() && nearbyStation(sim))return 'TRAIN';
   }
   function draw(visible){
+    if(recovering && visible && f.status(recovering.stat)!=='rest'){
+      const {t,available}=recovering;
+      recovering=null;
+      if(available())select(t);
+    }
     const a=w.active;
     if(!a || !visible){
       if(!hud.hidden)hud.hidden=true;
