@@ -240,6 +240,9 @@ test('a driver shot at the wheel stays in the seat: dead over the horn, hurt and
     // Opening that door is pulling a body out of it.
     const body=sim.clearSlumped(car);
     assert.equal(body.dead,true);assert.equal(car.slumped,null);
+    assert.equal(body.wound.marks,1);
+    assert.equal(car.driverWound,null);
+    assert.equal(car.driverWounds,0);
   }
   {
     // A round in the belly that does not kill: slumped in the seat, alive, back and to one side.
@@ -261,16 +264,24 @@ test('a driver shot at the wheel stays in the seat: dead over the horn, hurt and
     assert.equal(sim.shootDriver(car,'torso','gut',.95,.5),'slumped');
     assert.equal(sim.shootDriver(car,'head'),'dead');
     assert.equal(car.slumped.dead,true);assert.equal(car.slumped.gets,null,'nobody gets out now');
+    assert.equal(car.driverWound,car.slumped.wound);
+    assert.equal(car.driverWound.marks,3+32*2);
+    assert.equal(car.driverWounds,2);
   }
   {
     // In the arm: they keep the wheel, get their head down and go.
     const {sim,car}=moving(), cruise=car.speed;
     assert.equal(sim.shootDriver(car,'arms','arm_l',.5,.5),'fled');
     assert.equal(car.slumped,undefined);assert.equal(hasDriver(car),true);
+    assert.equal(car.driverWound.part,'arm_l');assert.equal(car.driverWounds,1);
     let fastest=0,ducked=0;
     for(let i=0;i<60*5;i++){sim.step({},1/60);fastest=Math.max(fastest,car.speed);ducked=Math.max(ducked,car.duck||0);}
     assert.ok(fastest>cruise*1.25,'faster than before: '+fastest.toFixed(1)+' against '+cruise.toFixed(1));
     assert.ok(ducked>.95);
+    const exiting=sim.clearSlumped(car);
+    assert.equal(exiting.wound.part,'arm_l');
+    assert.equal(car.driverWound,null);
+    assert.equal(car.driverTrauma,0);
   }
   {
     // Nobody in the seat, or the player's own car: nothing to hit.

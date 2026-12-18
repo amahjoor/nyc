@@ -3513,7 +3513,7 @@ function drawOfficers(dt,p,extras){
     }
     if(!model){
       extras.push({contactActor:officer,x:officer.x,y:officer.y||0,z:officer.z,heading:officer.angle,phase:officer.phase,
-        stride:officer.stride,look,member,reaction:r,clip:r?.clip || (officer.exiting?.access.motion.slide>.5?'sit':officer.cuffing?'cuffing':officer.aiming?'aim':undefined),time:r?.time??elapsed});
+        stride:officer.stride,look,member,reaction:r,wound:officer.wound,wounds:officer.wounds,dead:officer.dead,room:officer.room,clip:r?.clip || (officer.exiting?.access.motion.slide>.5?'sit':officer.cuffing?'cuffing':officer.aiming?'aim':undefined),time:r?.time??elapsed});
       continue;
     }
     const {body,gun,animator,fitted}=model, {mesh,rig}=body;
@@ -3712,7 +3712,8 @@ function syncScene(dt,controls,fieldApproach) {
       // Shot where they sit: fallen forward over the wheel or back into the seat, within half a second of the round.
       const shot=car.slumped, slump=shot ? {amount:Math.min(1,(sim.elapsed-shot.at)/.55),forward:shot.forward,side:shot.side,dead:shot.dead,time:sim.elapsed} : null;
       const vehicleSeat=profile && {profile,x:seat.x,y:seat.y,z:seat.z,rotation:rotation.clone(),turn:shot?0:-3*(car._steering||0),duck:shot?0:car.duck||0,slump,handsUp:shot?0:car.handsUp||0};
-      const figure=replica ? {...replica} : {shotOwner:look,driverCar:car,look,clip:'drive',carry:car.onPhone?'phone':null,sitting:true};
+      const figure=replica ? {...replica} : {shotOwner:look,driverCar:car,look,clip:'drive',carry:car.onPhone?'phone':null,sitting:true,
+        wound:shot?.wound || car.driverWound,wounds:car.driverWounds,dead:shot?.dead};
       Object.assign(figure,{vehicleSeat,x:seat.x+Math.sin(car.angle)*ahead,y:seat.y-.54*scale,
         z:seat.z+Math.cos(car.angle)*ahead,heading:car.angle,time:elapsed,requiresFigure:true});
       (sharedDrivers || extras).push(figure);

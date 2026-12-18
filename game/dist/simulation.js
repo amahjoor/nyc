@@ -13,6 +13,7 @@ import { rollBoard, shedBoard, advanceLooseBoard } from './skate-physics.js';
 import { meleeMoves, nextStrike, handGroup, strikeContact, strikeSample, followThrough } from './melee-moves.js';
 import { TRICKS, startTrick, animateAir, landTrick } from './skate-tricks.js';
 import { motorist, phoneGlance } from './motorists.js';
+import { addMark } from './wound-mark.js';
 import { woundFrom, partForZone } from './street-wounds.js';
 import { Shopping,foodId,pantryItem } from './shopping.js';
 import { leaveMovingCar, stepCarExit } from './car-exit.js';
@@ -601,7 +602,7 @@ export class Simulation {
     car.rideDriver=null; car.driverAppearance=null; car.provokedAt=null; car.blockedForHorn=0; car.hornUntil=0; car.errand=null; car.finishedErrand=false;
     repairVehicle(car);
     car.mods = car.handling = undefined; car.driverEjected = car._driven = car._jacked = car.resprays = false;
-    car.slumped = null; car.panicUntil = 0; car.threat = null; car.handsUp = 0; car.bumped = null;
+    car.slumped = car.driverWound = null; car.driverTrauma = car.driverWounds = 0; car.panicUntil = 0; car.threat = null; car.handsUp = 0; car.bumped = null;
     // Another car altogether: its own wheels again, and the next number.
     car.rims = undefined; car.plates = (car.plates || 0) + 1;
     car.type = taxi ? 'taxi' : 'sedan';
@@ -2510,6 +2511,11 @@ export class Simulation {
     part ??= partForZone(zone,chance<.5 ? 1 : -1,luck);
     const wound = woundFrom(part,{chance,luck,trauma:was?.trauma || car.driverTrauma || 0});
     const trauma = (was?.trauma || car.driverTrauma || 0)+wound.weight;
+    // The cabin figure is rebuilt from its seat transform each frame.
+    // Keep the visible damage with the motorist while they hold the wheel.
+    wound.marks = addMark(wound,was?.wound || car.driverWound);
+    car.driverWound = wound;
+    car.driverWounds = (car.driverWounds || 0) + 1;
     // An arm or a hand does not stop anybody driving. They go, head down, and are not waiting at the next light.
     if (!was && !wound.fatal && wound.keeps === 'run') {
       car.driverTrauma = trauma;
@@ -2602,8 +2608,8 @@ export class Simulation {
 
   /** A body is pulled out of the driving seat, or gets itself out: the seat is empty from now on. */
   clearSlumped(car) {
-    const slumped = car.slumped;
-    car.slumped = null; car.driverTrauma = 0;
+    const slumped = car.slumped || (car.driverWound ? {wound:car.driverWound,trauma:car.driverTrauma,dead:false} : null);
+    car.slumped = car.driverWound = null; car.driverTrauma = car.driverWounds = 0;
     return slumped;
   }
 
@@ -2611,7 +2617,7 @@ export class Simulation {
   // door open and themselves out of it, if there is room beside the car to do it.
   _slumped(car) {
     const slumped = car.slumped;
-    if (car.destroyed || car.driverEjected || car.controlled) { car.slumped = null; return; }
+    if (car.destroyed || car.driverEjected || car.controlled) { this.clearSlumped(car); return; }
     if (slumped.horn != null && this.elapsed >= slumped.horn && distance(car,this.player) < 70) {
       slumped.horn = this.elapsed+4.75;
       this.moveEvents.push({kind:'driverHorn',car,gesture:'leaning',at:this.elapsed,x:car.x,z:car.z,y:car.y});
@@ -2620,7 +2626,7 @@ export class Simulation {
     const x = car.x+1.55*Math.cos(car.angle), z = car.z-1.55*Math.sin(car.angle);
     if (this.isBlocked(x,z,.35,{baseHeight:car.y}) || this._nearCar(x,z,.35,car.id,car.y)) { slumped.gets = this.elapsed+3; return; }
     Object.assign(car,{driverEjected:true,doorOpen:1,doorSide:1,doorHold:1});
-    car.slumped = null;
+    this.clearSlumped(car);
     this.moveEvents.push({kind:'driverCrawlsOut',car,x,z,y:car.y,heading:car.angle,wound:slumped.wound,part:slumped.part,trauma:slumped.trauma});
   }
 
