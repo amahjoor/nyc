@@ -2648,9 +2648,11 @@ export class Simulation {
 
   _canBoard(move){
     const car=this.cars.find(c=>c.id===move.car);
-    const {driver,seat,x,z}=move.ride;
+    const {driver,seat,x,z,booking}=move.ride;
     const inside=move.access.motion?.slide>=.5;
-    const gone=!car?.onlineDriver || car.onlineDriverId!==driver || car.flood || car.destroyed || car.burningSince!=null;
+    const lost=booking?!car?.ownRide || !car.hired || !car.parked || car.driverEjected || car.pickupKey!==booking:
+      !car?.onlineDriver || car.onlineDriverId!==driver;
+    const gone=lost || car.flood || car.destroyed || car.burningSince!=null;
     if(gone || !inside && Math.hypot(car.x-x,car.z-z)>.85){
       this._say(gone?'Your ride ended.':'The car pulled away.');
     }else if(occupiedSeat(seat,this.onlineSeats?.(car) || [])){
@@ -2660,14 +2662,15 @@ export class Simulation {
     return false;
   }
 
-  _takeSeat(car,seat){
+  _takeSeat(car,seat,booking=null){
     const player=this.player;
     car.passengerSeat=seat;
     this.seat=null;
-    Object.assign(player,{mode:'passenger',vehicleId:car.id,onlineRide:{car:car.id,seat},x:car.x,z:car.z,angle:car.angle,
+    Object.assign(player,{mode:'passenger',vehicleId:car.id,onlineRide:booking?null:{car:car.id,seat},x:car.x,z:car.z,angle:car.angle,
       speed:car.speed||0,velocityX:car.velocityX||0,velocityZ:car.velocityZ||0,vy:0,grounded:true,slide:0,swing:0,
       reaction:null,standing:null,move:null,armed:false});
     this.updateGrounding();
+    if(booking)return true;
     this._say(car.cabService?.phase==='waiting'?'Waiting for the rider who booked the cab.':
       car.cabService?.phase==='traveling'?'Joining the ride. The destination is set.':'Riding along · F get out');
     return true;

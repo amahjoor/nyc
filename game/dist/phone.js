@@ -635,8 +635,8 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
     $('phone-ride-request').hidden=!quote || Boolean(trip && !choosing);
     $('phone-ride-request').disabled=quoting || (quote && (now.purchaseLimit ?? now.cash)<quote.fare);
     if(quote && (!trip || choosing) && (now.purchaseLimit ?? now.cash)<quote.fare)$('phone-ride-summary').textContent+=' · Insufficient funds';
-    $('phone-ride-board').hidden=trip?.phase!=='waiting';
-    $('phone-ride-board').disabled=!rides?.canBoard();
+    $('phone-ride-board').hidden=trip?.phase!=='waiting' && !rides?.canBoard?.();
+    $('phone-ride-board').disabled=!rides?.canBoard?.();
     $('phone-ride-cancel').hidden=(!quote && (!trip || choosing) && !quoting) || trip?.phase==='traveling';
     $('phone-ride-cancel').textContent=trip && !choosing?'Cancel ride':'Change destination';
   }
@@ -937,7 +937,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
     if(!rideMessage && rides.trip){rides.trip.pickupName=state().street;quote=null;}render();});
   click('phone-ride-cancel',()=>{rides?.cancel();quote=null;rideMessage='';$('phone-ride-search').value='';findDestination();});
   click('phone-drive',onDrive);
-  click('phone-ride-board',()=>{if(rides?.canBoard()){rides.board();render();}});
+  click('phone-ride-board',()=>{if(rides?.canBoard()){rides.board();if(rides.trip?.boarding || rides.trip?.flagged)setOpen(false);else render();}});
   click('phone-job-sector',()=>{
     jobMenu=jobMenu==='sector'?null:'sector';render();
   });

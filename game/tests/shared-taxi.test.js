@@ -86,6 +86,87 @@ test('a friend chooses a street cab stop, the hailer accepts it, and one payment
     assert.equal(g.sim.player.mode,'walk');assert.ok(Math.abs(g.sim.player.x-destination.x)<12);
   }
 });
+test('a street hail opens a rear door before the driver asks where to go, then closes on exit',()=>{
+  const g=streetGame();g.sim.moves=true;
+  const car=hail(g);
+  assert.ok(g.rides.trip.boarding && car.parked);
+  assert.equal(g.sim.player.mode,'walk');
+  assert.ok(!g.rides.choosing && !g.interaction.open);
+  const step=()=>{g.sim.step({},1/60);g.rides.update();g.talk.tick();};
+  let opened=false;
+  for(let i=0;i<200 && !g.rides.choosing;i++){
+    assert.ok(!g.interaction.open && !g.rides.canBoard());
+    step();
+    if(car.doorRear && car.doorOpen>.65)opened=true;
+    assert.equal(car.x,2);
+  }
+  assert.ok(opened && g.rides.choosing && g.interaction.open);
+  assert.equal(car.doorOpen,0);
+  assert.equal(g.sim.player.mode,'passenger');
+  assert.ok(car.passengerSeat.along<0 && !g.sim.player.onlineRide);
+  g.rides.stopEarly();
+  assert.equal(g.sim.player.move.kind,'getOut');
+  assert.ok(g.sim.player.move.access.rear);
+  for(let i=0;i<90;i++)step();
+  assert.equal(g.sim.player.move,null);
+  assert.equal(g.sim.player.mode,'walk');
+  assert.equal(g.charged,0);
+});
+
+test('the booked driver brakes for an early pickup, waits for the door, and keeps the destination',async()=>{
+  for(const fps of [20,60,120]){
+    const g=streetGame(),{sim,rides}=g;
+    sim.moves=true;
+    assert.equal(rides.request(await rides.quote(destination)),'');
+    const t=rides.trip,car=t.car;
+    assert.equal(t.phase,'approaching');
+    const start=car.x;
+    const step=()=>{sim.step({},1/fps);rides.update();};
+    for(let i=0;i<fps*1.4;i++)step();
+    assert.ok(car.speed>1 && car.speed<5 && car.x>start);
+    Object.assign(sim.player,{x:car.x+1.35,y:car.y,z:car.z-1.66});
+    const before=car.x;
+    assert.ok(rides.canBoard() && rides.board());
+    assert.ok(!rides.canBoard() && car.speed>0 && !sim.player.move);
+    for(let i=0;i<fps*3 && !t.boarding;i++)step();
+    assert.ok(t.boarding && car.parked && car.x>before && car.x<t.pickup.x-40);
+    assert.equal(t.stop.point.x,car.x);
+    let open=0;
+    for(let i=0;i<fps*4 && t.boarding;i++){
+      assert.equal(sim.player.mode,'walk');
+      assert.equal(car.speed,0);
+      assert.ok(!sim.rideHoldCents);
+      step();
+      open=Math.max(open,car.doorOpen);
+    }
+    assert.ok(open>.6 && !t.boarding && t.phase==='traveling');
+    assert.equal(sim.player.mode,'passenger');
+    assert.equal(t.destination,destination);
+    assert.ok(sim.rideHoldCents>0 && !sim.player.onlineRide);
+    for(let i=0;i<fps*3;i++)step();
+    assert.ok(car.x>t.stop.point.x+3 && !car.doorOpen);
+  }
+});
+
+test('an online seat claim can interrupt boarding without a charge and the caller retries at another door',async()=>{
+  const {sim,rides}=streetGame();
+  sim.moves=true;rides.request(await rides.quote(destination));
+  const t=rides.trip,car=t.car;
+  Object.assign(sim.player,{x:car.x-.82,y:car.y,z:car.z-1.62});
+  assert.ok(rides.board());
+  const first=sim.player.move.ride.seat;
+  sim.onlineSeats=()=>[[first.side,first.along]];
+  const step=()=>{sim.step({},1/60);rides.update();};
+  step();
+  assert.ok(!sim.player.move && !t.boarding && !car.doorOpen && car.parked);
+  assert.equal(sim.player.mode,'walk');
+  assert.ok(!sim.rideHoldCents);
+  assert.ok(rides.board());
+  assert.notDeepEqual(sim.player.move.ride.seat,first);
+  for(let i=0;i<350 && t.boarding;i++)step();
+  assert.equal(t.phase,'traveling');
+});
+
 test('a D-Rite guest can board first without taking the pickup seat or changing the booking',async()=>{
   const host=streetGame(),guest=streetGame();
   assert.equal(host.rides.request(await host.rides.quote(destination)),'');

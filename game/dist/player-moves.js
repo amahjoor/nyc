@@ -1,3 +1,4 @@
+import { nearestPassengerSeat } from './car-seats.js';
 import { entryPath } from './door-clearance.js';
 import { DOOR_TIME,localPoint,stepDoor } from './car-door.js';
 import { busTop,tryBusClimb,sameBus,stepBusClimb } from './bus-roof.js';
@@ -232,7 +233,7 @@ export function tryVault(sim) {
  * left locked at the kerb, and for one with somebody at the wheel, the driver
  * hauled out. Returns whether the move began; the car is entered when it ends.
  */
-export function beginEntry(sim, car, passengerSeat=null) {
+export function beginEntry(sim, car, passengerSeat=null,booking=null) {
   const player = sim.player;
   if (player.move) return true;
   player.armed = false;
@@ -241,7 +242,19 @@ export function beginEntry(sim, car, passengerSeat=null) {
   // Use the driver’s door to remove an occupant. For an empty car either side works.
   const across=(player.x-car.x)*Math.cos(car.angle)-(player.z-car.z)*Math.sin(car.angle);
   const preferred=passengerSeat?.side??(!occupied && across<0?-1:1);
-  const path=entryPath(sim,car,player,preferred,passengerSeat?.side,!occupied && !passengerSeat && !car.onlineDriver,passengerSeat?.along);
+  let path=entryPath(sim,car,player,preferred,passengerSeat?.side,!occupied && !passengerSeat && !car.onlineDriver,passengerSeat?.along);
+  if(!path && booking){
+    // Walk round to the other side or try the next free door when a
+    // post, another vehicle or the kerb blocks the nearest opening.
+    const taken=[...(sim.onlineSeats?.(car)||[])];
+    while(passengerSeat && !path){
+      taken.push([passengerSeat.side,passengerSeat.along]);
+      const seat=nearestPassengerSeat(car,player,taken,passengerSeat.along<0);
+      if(!seat)break;
+      passengerSeat=seat;
+      path=entryPath(sim,car,player,seat.side,seat.side,false,seat.along);
+    }
+  }
   if(!path){
     sim._say?.(passengerSeat?'Move closer to the passenger door.':occupied?'Move closer to the driver’s door.':'No room to open the door here.');
     return false;
@@ -255,7 +268,7 @@ export function beginEntry(sim, car, passengerSeat=null) {
   access.angle=player.angle-car.angle;
   car.doorSide=left;car.doorRear=access.rear;car.doorOpen=access.startOpen;
   player.move={kind,t:0,T:MOVE[kind]+access.cross,car:car.id,access,to:door,left,approach};
-  if(passengerSeat)player.move.ride={seat:passengerSeat,driver:car.onlineDriverId,x:car.x,z:car.z};
+  if(passengerSeat)player.move.ride={seat:passengerSeat,booking,driver:car.onlineDriverId,x:car.x,z:car.z};
   player.velocityX = player.velocityZ = 0; player.speed = 0;
   if (occupied) { car.parked = true; car._route = []; car.speed = 0; car.velocityX = car.velocityZ = 0; car._jacked = true; }
   return true;
@@ -396,7 +409,7 @@ export function stepMove(sim, dt) {
     const car = sim.cars.find(item => item.id === move.car);
     if (car) {
       if(move.ride){
-        sim._takeSeat(car,move.ride.seat);
+        sim._takeSeat(car,move.ride.seat,move.ride.booking);
         return null;
       }
       car.doorHold = .5; car._jacked = false; sim._entering = car;
