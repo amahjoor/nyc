@@ -119,6 +119,8 @@ const labels={
 export function focusAbout(work,person){
   const ctx=contextFor(work,person),{special,entry,state}=ctx;
   const known=entry?.rows.length || person.socialContact;
+  const offer=work.disputes?.offerFor(person);
+  if(offer)return {title:ctx.identity.name,bond:state,change:ctx.change,romance:false,...offer};
   const options=tableOptions(work,ctx);
   const [positive,negative]=labels[special]||[ctx.recent?'Chat':'Greet','Insult'];
   return {title:known?ctx.identity.name:ctx.title,positive:options?.first?.label??positive,negative:options?.negative.label??(special==='story' && ctx.recent.beat>=2?'Take a shot':negative),threaten:!['calling','hurt'].includes(special),
@@ -253,6 +255,7 @@ function answer(ctx,kind,result,said){
 export function rememberExchange(work,person,ctx,turn){
   const {identity,now,state}=ctx;
   const entry=encounter(work.record.conversations,identity.key);
+  work.disputes?.notice(person,ctx,turn);
   const rows=turn.player?[...entry.rows,{who:'me',text:turn.player}]:entry.rows;
   if(turn.player)recordStreetTurn(work,identity,entry,turn,rows);
   entry.rows=[...rows,{who:'them',text:turn.text}].slice(-10);
@@ -288,7 +291,7 @@ export function quickTurn(work,person,kind,said){
     if(!work.sim.shopping.payOutside())return;
     return rememberExchange(work,person,ctx,spoken(ctx,'Sorry. Here, that covers it.','All settled. Thanks for stopping.','repair'));
   }
-  const table=tableReply(work,person,ctx,kind,said);
+  const table=work.disputes?.reply(person,ctx,kind,said) || tableReply(work,person,ctx,kind,said);
   if(table)return rememberExchange(work,person,ctx,table);
   if(kind==='greet' && ['tension','bump'].includes(ctx.special))kind='apology';
   const result=work.socialReaction?.(person,kind,ctx);
@@ -302,6 +305,8 @@ export function quickTurn(work,person,kind,said){
 
 // Keep the extended conversation attached to the same beat as street focus.
 export function chatOptions(work,person){
+  const offer=work.disputes?.offerFor(person);
+  if(offer)return offer.lines;
   const ctx=contextFor(work,person);
   const options=tableOptions(work,ctx);
   if(options?.first)return options.all.map(o=>o.line);
@@ -317,7 +322,7 @@ export function chatOptions(work,person){
 
 export function spokenTurn(work,person,text){
   const ctx=contextFor(work,person);
-  const table=tableReply(work,person,ctx,null,text);
+  const table=work.disputes?.reply(person,ctx,null,text) || tableReply(work,person,ctx,null,text);
   if(table)return rememberExchange(work,person,ctx,table);
   if(ctx.special==='story'){
     const {story,beat}=ctx.recent,words=stories[story];

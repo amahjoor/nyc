@@ -222,6 +222,11 @@ export function talkToPerson(work,person) {
     const action=actions()[suggested];
     const directions=place && suggested!=='map' ? 'Any places nearby?' : null;
     const local=work.chatOptions?.(person)??[];
+    if(work.disputes?.offerFor(person)){
+      view.render(draftTurn?[...entry.rows,draftTurn]:entry.rows,pending?[]:
+        local.map(text=>({name:text,choose:()=>send(text)})),pending,send);
+      return;
+    }
     const prompts=entry.followUp ? [entry.followUp,...local,personalQuestion,directions] :
       [...local,personalQuestion,...starters,directions];
     const choices=[...new Set(prompts.filter(Boolean))]

@@ -1,6 +1,7 @@
 import {memberSet} from './training-stations.js';
 import {leavePhoneOut,workCorner} from './cafe-desk.js';
 import {glassPlace,guestGlass} from './tableware.js';
+import {crossThreshold} from './venue-sidewalk.js';
 import {tableForSeat} from './dining-place.js';
 import {KEY_TOP,TOUCH} from './piano-layout.js';
 import {performanceClock} from './recital.js';
@@ -452,8 +453,12 @@ function advanceEscape(view, actor, dt, player) {
     if (t < 1) return false;
     escape.dismount = null; actor.clip = 'jog'; actor.stride = 1;
   }
+  if (actor.venueDuel?.phase==='inside' && !actor.sitting) {
+    actor.venueDuel.advance(dt);
+    return false;
+  }
   if (!escape.path) {
-    if (!actor.sitting) actor.clip = 'cower';
+    if (!actor.sitting) actor.clip = escape.composed?'idle':'cower';
     actor.stride = 0;
     return false;
   }
@@ -516,8 +521,8 @@ function advanceEscape(view, actor, dt, player) {
   escape.speed=Math.min(escape.speed,speed);
   if (!actor.visit) {
     // Keep a planted foot through a brief pause in the line.
-    const stride=actor.limp?'walk':'jog';
-    actor.clip = speed>.15 || actor.clip===stride && escape.stalled<.18 ? stride : 'cower';
+    const stride=actor.limp || escape.composed?'walk':'jog';
+    actor.clip = speed>.15 || actor.clip===stride && escape.stalled<.18 ? stride : escape.composed?'idle':'cower';
     actor.stride = Math.min(1,speed/pace);
     if (actor.clip === 'jog') actor.time += dt*(speed/3.5-1);
     if (actor.clip === 'walk'){
@@ -642,6 +647,7 @@ function interruptService(person,dt,time,player) {
   visit.wait=0;
   if(advanceEscape(view,person,dt,player)){
     visit.detach();person.visit=null;person.escape=null;person.state='flee';person.run=null;
+    crossThreshold(person,person);
   }
 }
 

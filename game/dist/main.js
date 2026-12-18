@@ -136,6 +136,7 @@ import { seatApproach, seatEyeOffset, seatHeight } from './seating.js';
 import { beginRegisterTake, updateClerk, registerAction } from './register.js';
 import { fleeShop, inviteCustomer, populateShop, roomOccupantHit } from './shop-life.js';
 import { createStorefronts } from './storefronts.js';
+import {allowsMelee,indoorTarget} from './room-combat.js';
 import { seatedListener } from './table-company.js';
 import { createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from './shop-view.js';
 import { talkDestination } from './street-intent.js';
@@ -926,6 +927,7 @@ function rivalInReach(){
 }
 /** Whoever a blow thrown now would be meant for: the nearest of the people on the street, the police and the other players. */
 function strikeTarget(){
+  if(sim.room)return indoorTarget(sim);
   const p=sim.player,local=meleeTarget(),rival=rivalInReach();
   if(!rival || local && Math.hypot(local.x-p.x,local.z-p.z)<=Math.hypot(rival.x-p.x,rival.z-p.z))return local;
   return rival;
@@ -958,6 +960,14 @@ function resolveMelee(event) {
       alarmStreet(event,8,.75,{kind:'fight'});
       return target;
     }
+    if(sim.room){
+      if(work.disputes.impact(target,action)){
+        work.rememberHarm(target,'attack');
+        audio.effect(heavy?'heavyHit':'bodyHit',target,.62,17);
+        return target;
+      }
+      return;
+    }
     const hit=crowd.strike(x,z,angle,{target,power:heavy?2:1,impact:sim.fitness.impact,low,clip:event.clip,y,
       momentum:action.momentum,bystanders:streetTargets(),time:sim.elapsed});
     if (hit) {
@@ -966,7 +976,7 @@ function resolveMelee(event) {
       return target;
     }
   }
-  if (!low && sim.strikeVehicle(event,kick?5:3)) audio.effect('panelHit',event,kick ? .7:.55,19);
+  if (!sim.room && !low && sim.strikeVehicle(event,kick?5:3)) audio.effect('panelHit',event,kick ? .7:.55,19);
 }
 let grabbedPerson=null, menuGrapple=false, shoulderSide=1;
 let lockedPerson=null, queuedStrike=null, wheelSelection=null, wheelOpened=0, wheelChanged=false;
@@ -991,7 +1001,7 @@ function selectLoadout(slot){
 let lastStrikeAt=-Infinity, socialRows=[], socialReadyAt=0, spokeTo=null;
 const isOfficer=person=>sim.police.officers.includes(person) || sim.police.fieldOfficers.includes(person);
 function fightingFocus(person){
-  return Boolean(person.onlinePeer || sim.player.swing || sim.elapsed-lastStrikeAt<4 || crowd?.hostile(person) || isOfficer(person) && sim.police.stars>=2);
+  return Boolean(person.venueDuel?.phase==='inside' || person.onlinePeer || sim.player.swing || sim.elapsed-lastStrikeAt<4 || crowd?.hostile(person) || isOfficer(person) && sim.police.stars>=2);
 }
 /** The prompts for whoever is focused, drawn in the corner of the screen (hud.js). */
 function updateSocial(){
@@ -1000,7 +1010,7 @@ function updateSocial(){
   input.socialActive=false;
   if(!person || person.onlinePeer || grabbedPerson || p.armed || p.mode!=='walk'){socialRows=hud.social(null);return;}
   const officer=isOfficer(person);
-  socialRows=hud.social({officer,hostile:Boolean(crowd?.hostile(person)),stars:sim.police.stars,pad:input.padAim,
+  socialRows=hud.social({officer,hostile:Boolean(person.venueDuel?.phase==='inside' || crowd?.hostile(person)),stars:sim.police.stars,pad:input.padAim,
     more:!officer && canTalkTo(person),...(officer?{title:'Officer'}:work.focusAbout(person))});
   input.socialActive=socialRows.length>0;
 }
@@ -1057,7 +1067,7 @@ function meleeFocus(controls){
     lockedPerson=null;spokeTo=null;return;
   }
   const eligible=a=>a && !a.gone && !a.dead && !(a.hp<=0 || a.health<=0 || a.absentUntil>sim.elapsed || a.downUntil>sim.elapsed)
-    && !a.escape && Math.abs((a.y??p.y)-p.y)<1.4 && Math.hypot(a.x-p.x,a.z-p.z)<7 &&
+    && (!a.escape || a.venueDuel?.phase==='inside') && Math.abs((a.y??p.y)-p.y)<1.4 && Math.hypot(a.x-p.x,a.z-p.z)<7 &&
     (sim.room?roomHasSight(sim.doorway,p,a):sim._hasSight(p,a));
   const actors=sim.room?[...roomOccupants(sim.doorway),...sim.police.officers.filter(a=>a.room===sim.doorway)]:
     [...(crowd?.people||[]),...streetTargets(),...(sim.shopping.collection?[sim.shopping.collection.actor]:[]),...sim.police.officers,...sim.police.fieldOfficers,...(onlineLobby?.joined ? onlineLobby.targets.filter(rival=>!rival.seated) : [])];
@@ -1078,8 +1088,9 @@ function meleeFocus(controls){
       const dx=a.x-p.x,dz=a.z-p.z,d=Math.hypot(dx,dz);
       // Near enough to turn to and speak to (social-focus.js). A blow still needs arm's length.
       if(d>6 || !d)continue;
-      const cosine=(dx*Math.sin(heading)+dz*Math.cos(heading))/d,score=d+2*(1-cosine);
-      if(cosine>.25 && score<best && eligible(a)){lockedPerson=a;best=score;}
+      const aggressor=a.venueDuel?.phase==='inside' && d<3.4;
+      const cosine=(dx*Math.sin(heading)+dz*Math.cos(heading))/d,score=d+2*(1-cosine)-(aggressor?6:0);
+      if((cosine>.25 || aggressor) && score<best && eligible(a)){lockedPerson=a;best=score;}
     }
   }
   if(lockedPerson){
@@ -1506,7 +1517,7 @@ function action(name,event) {
   if(name==='fight' || name==='light' || name==='heavy' || name==='heavyMelee') lastStrikeAt=sim.elapsed;
   if(name==='fight' || name==='light' || name==='heavy' || name==='heavyMelee' || name==='cover') {
     if(sim.doorway?.take)return;
-    if(!streetControls() || sim.seat || sim.room)return;
+    if(!streetControls() || sim.seat || !allowsMelee(sim.room))return;
     const target=grabbedPerson || lockedPerson || strikeTarget();
     if(name==='cover' || name==='heavy' && (!target && !input.focusing || sim.player.armed || sim.player.cover)){
       if(sim.toggleCover() || name==='cover' || sim.player.armed)return;
@@ -4887,7 +4898,7 @@ function frame(now) {
     updateSocial();
     if(queuedStrike){
       const p=sim.player;
-      if(!streetControls() || p.armed || p.mode!=='walk' || p.reaction || sim.room || sim.seat || wheelSelection!==null || sim.elapsed>queuedStrike.expires)queuedStrike=null;
+      if(!streetControls() || p.armed || p.mode!=='walk' || p.reaction || !allowsMelee(sim.room) || sim.seat || wheelSelection!==null || sim.elapsed>queuedStrike.expires)queuedStrike=null;
       else if(!p.move && !(p.swing>.08)){
         sim.fight(lockedPerson || strikeTarget(),queuedStrike.style);
         queuedStrike=null;
@@ -4922,6 +4933,7 @@ function frame(now) {
       if(sim.fishing?.active?.held && !input.keys.has('KeyE') && !input.padButtons?.[input.ps5?3:15])sim.fishing.release();
       if(sim.looseBoard)sim.looseBoard.busy=Boolean(phone?.open || phoneHand?.amount || pickup?.active || interaction?.open || pizzaShift?.carry || switchShot.active || cityView);
       sim.step(pickup?.active?{}:controls,dt);
+      work?.disputes.step();
       sim.police.encounters?.step(dt,yaw,!subwayVisit && !sim.busPassenger && !pickup?.active && !cityView &&
         !sim.room && !switchShot.active && !sim.fishing?.active && !sim.ferry?.ride);
       if(sim.room?.cameraTurn){yaw+=sim.room.cameraTurn;sim.room.cameraTurn=0;}
@@ -5115,6 +5127,10 @@ function frame(now) {
     const rideControls=paused || traveling || mapOpen || interaction?.open ? null : cityRides;
     hud.city=sim.city;
     hud.update(sim,focusedAim(),rideControls,pizzaShift?.hud(),matchMedia('(pointer:coarse)').matches?'touch':input.lastDevice);
+    if(started && !paused && sim.room && !sim.player.armed && !interaction?.open && !hud.dialogue && !sim.ending && !mapOpen && !traveling && !phone?.open){
+      const staff=work.disputes.hear();
+      if(staff)hud.exchange(sim,staff.person,staff.turn,audio,PLAYER_LOOK);
+    }
     if(fishingView && sim.room && sim.seat && !sim.player.armed && !hud.dialogue && !sim.heat){
       const hello=work.welcomeAtTable();
       if(hello)hud.exchange(sim,hello.person,hello.turn,audio,PLAYER_LOOK);

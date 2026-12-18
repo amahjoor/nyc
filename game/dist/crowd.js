@@ -36,6 +36,7 @@ import { releasePatio, stepPatio } from './patio-stops.js';
 import { PedestrianGrid, clearTravel, hasStandingRoom, limitPedestrianStep, localWalkRoute, pedestrianRadius, recoverStandingRoom, routeSpace, smoothWalkRoute, walkTowards } from './pedestrian-motion.js';
 import { allocateWalkers } from './walk-demand.js';
 import { createStreetPopulation } from './street-population.js';
+import {crossThreshold,waitOutside} from './venue-sidewalk.js';
 import {stepRoomInjury} from './room-injury.js';
 import { behindPartition,roomLocal } from './room.js';
 import { countedSidewalkDensity, plazaVisitorsPerMetre } from './times-square-crowd.js';
@@ -1874,6 +1875,11 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       // first recoil at the contact location before carrying momentum forward.
       if (r.justStruck) { dt=0; r.justStruck=false; }
       if (r.fall && r.rest===Infinity && r.grounded && r.angle>=Math.PI/2 && person.wound?.keeps==='drag' && !person.dead && !person.out) dragAlong(person,r,dt);
+      if(person.roomImpact && person.visit && !person.wound){
+        stepRoomInjury(person.visit.view,person,dt);
+        if(!person.reaction){delete person.roomImpact;person.state='shopping';}
+        return;
+      }
       if(person.backToSeat && person.visit && !person.escape && !person.wound && !person.fear){
         stepRoomInjury(person.visit.view,person,dt);
         person.vx=person.reaction?r.vx:0;person.vz=person.reaction?r.vz:0;
@@ -2000,6 +2006,11 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   const striding=clip=>clip==='walk'||clip==='jog'||clip==='sprint';
   function animate(person, dt) {
     if(person.reaction || person.visit?.script && !person.escape && !person.visit.interrupted) return;
+    if(person.visit && person.venueDuel?.phase==='inside' && !person.sitting){
+      person.fade=Math.max(0,(person.fade||0)-dt*5.5);
+      if(!person.venueDuel.swing)person.time=(person.time||0)+dt;
+      return;
+    }
     person.fade = Math.max(0, (person.fade || 0) - dt * 5.5);
     const fear=person.fear, sheltering=person.visit?.shelter>walkingTime && !person.sitting && !person.escape;
     if (person.once) { person.time += dt; if (person.time < lengthOf(person.clip) - .02) return; person.once = false; }
@@ -2010,7 +2021,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if(person.grappled){clip='guard';rate=1;}
     else if (person.airborne) {clip='fall';rate=1;}
     else if (person.state === 'down') { clip = 'lying'; rate = 1; }
-    else if (person.robbery?.blocked || (person.escape && !person.escape.path) || sheltering) { clip = 'cower'; rate = 1; }
+    else if (person.robbery?.blocked || (person.escape && !person.escape.composed && !person.escape.path) || sheltering) { clip = 'cower'; rate = 1; }
     else if (person.state === 'fight' && !person.boarding) { clip = 'guard'; rate = 1; }
     else if (person.state === 'cower') { clip = fear?.pose || (person.held ? 'handsUp' : 'cower'); rate = 1; }
     else if (person.state === 'flee' && fear?.plan === 'backoff') { clip = 'backAway'; rate = 1; }
@@ -2021,7 +2032,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     else if (speed < (person.clip==='idle' ? .14 : .07) || person.visit?.wait > 0) { clip = 'idle'; rate = 1; }
     else if(person.limp || person.wound?.keeps==='stagger'){rate/=shortStride(person.limp||.6);}
     else if(speed>(person.clip==='sprint'?5.6:6.05)) {clip='sprint';rate=speed/(SPRINT_PACE*scale*(gait?.run??1));}
-    else if(speed>(person.clip==='jog'?2:2.2)+(fear?.eased?.3:0) || (speed>.85 && !fear?.eased && !(fear?.casualty && fear.plan==='watch') && (person.state==='flee'||person.visit?.interrupted||person.escape))) {
+    else if(speed>(person.clip==='jog'?2:2.2)+(fear?.eased?.3:0) || (speed>.85 && !person.escape?.composed && !fear?.eased && !(fear?.casualty && fear.plan==='watch') && (person.state==='flee'||person.visit?.interrupted||person.escape))) {
       clip='jog';rate=speed/(JOG_PACE*scale*(gait?.run??1));
     }
     if(person.clip!==clip) {
@@ -2544,6 +2555,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       if(actor.limp){person.limp=actor.limp;person.clip='walk';}
       person.shotOwner=actor.shotOwner || actor.contactActor || actor;
     }
+    crossThreshold(actor,person);
     people.push(person);return person;
   }
 
@@ -2898,7 +2910,13 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         if(person.haste && (person.state!=='flee' || person.reaction || person.trafficDodge))person.haste=null;
         const fighting = person.reaction || person.state === 'fight' || person.state === 'down' || person.state === 'flee' || person.state === 'cower';
         if(person.patioStop && (fighting || person.grappled || person.state!=='rest'))releasePatio(person);
-        if(person.grappled && !person.reaction && person.state!=='down'){
+        if(person.returnFromTable && !person.reaction && person.state==='wait'){
+          delete person.returnFromTable;
+          rejoin(person);
+        }
+        if(person.venueDuel?.phase==='waiting' && person.state==='wait' && !person.reaction){
+          waitOutside(person,dt,player,others,(x,z)=>!bodyBlocked(person,x,z) && !isRoad(x,z));
+        }else if(person.grappled && !person.reaction && person.state!=='down'){
           person.strikeDue=null;
         }else if(person.patioStop){
           stepPatio(person,dt,others);

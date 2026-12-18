@@ -1,3 +1,4 @@
+import {VenueDisputes} from './venue-dispute.js';
 import {chatOptions,contextFor,focusAbout,quickTurn,rememberExchange,spokenTurn,welcomeAtTable} from './quick-talk.js';
 import { streetLines } from './street-reactions.js';
 import { greetPerson, encounter, recordStreetTurn, savedConversations, streetIdentity, streetReply, talkToPerson } from './street-talk.js';
@@ -60,6 +61,7 @@ export class Work {
     Object.assign(this, { sim, phone, meet, fronts, hours, guide, pedestrian, counter, save, speak, openTalk, tableTopic, talkReply, talkPlace, streetName, canTalk, passengerTrip, random, now });
     this.offerSerial=Math.floor(random()*900);this.offers={};
     this.harmed=new WeakMap();
+    this.disputes=new VenueDisputes(sim);
     this.streetActions = { give:new WeakSet(), ask: new WeakSet(), sell: new WeakSet(), steal: new WeakSet() };
     this.restore();
   }
