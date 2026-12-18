@@ -2,6 +2,7 @@
 const streamCell=(x,z)=>x*65536+z;
 import { createTimesSquare } from './times-square.js';
 import { collectFacadeWalls, createFacadeDepth } from './facade-depth.js';
+import { registerRoofs } from './roof-walk.js';
 import { indexRoofTanks, matchRoofTanks, createRoofTankModels } from './roof-tanks.js';
 import { createRoomCutaways } from './room-cutaways.js';
 import * as THREE from './vendor/three.module.min.js';
@@ -844,6 +845,7 @@ class CityStream {
       const first = new THREE.Mesh(geometry, this.depthFirst); first.name = 'Depth first'; first.renderOrder = -1; first.matrixAutoUpdate = false; first.raycast = () => {};
       mesh.add(first);
       this.group.add(mesh);
+      registerRoofs(data);
       const tanks = this.tankModels.batch(mesh, data.anchors);
       const signs = !node.children.length ? this.timesSquare.attach(mesh,data.anchors) : null;
       const record = { node, mesh, tanks, signs, buildings: data.buildings, anchors: data.anchors, bytes: data.positions.byteLength + data.normals.byteLength + data.facade.byteLength + data.style.byteLength + data.anchors.reduce((sum,anchor) => sum + 64 + (anchor.fronts?.byteLength || 0),0) + (tanks?.bytes || 0), used: ++this.serial, triangles: data.triangles };

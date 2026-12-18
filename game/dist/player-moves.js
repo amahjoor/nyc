@@ -5,6 +5,7 @@ import { busTop,tryBusClimb,sameBus,beginHighClimb,stepHighClimb } from './bus-r
 import { meleeMoves, nextStrike } from './melee-moves.js';
 import { importedSupport,exteriorSupport } from './vehicle-assets.js';
 import { vehicleTop } from './vehicle-generator.js';
+import { roofSurface } from './roof-walk.js';
 import { GRAVITY } from './character-physics.js';
 import { doorPanel, vehiclePaneBroken } from './vehicle-damage.js';
 // What the player can do on foot besides walk, run, jump and punch: kick, get
@@ -179,6 +180,43 @@ function vaultFixture(sim,from,dx,dz,point,surface){
   return true;
 }
 
+// Climb a low surveyed roof or step between roof sections. Check the
+// whole approach below the grip so a second wall cannot be crossed.
+export function roofGrip(sim,airborne=false){
+  const p=sim.player,dx=Math.sin(p.angle),dz=Math.cos(p.angle);
+  if(!sim.footprints?.count || !Number.isFinite(p.y))return;
+  const reach=p.y+Math.min(2.86,(p.height||1.76)*1.06+(airborne ? .12 : .88));
+  const point=d=>({x:p.x+dx*d,z:p.z+dz*d});
+  const roof=d=>{
+    const {x,z}=point(d);
+    const y=roofSurface(sim.footprints,x,z,reach)?.elevation;
+    return y>p.y+.38 && y<=reach?{x,y,z}:null;
+  };
+  const range=airborne ? .72 : 1.23;
+  for(let distance=.06;distance<=range;distance+=.085){
+    const grip=roof(distance);
+    if(!grip)continue;
+    if(Math.abs(p.standing?.speed||0)>2.5)return;
+    for(let along=.08;along<distance-.24;along+=.16){
+      const q=point(along);
+      if(sim.isBlocked(q.x,q.z,.09,{baseHeight:p.y+.19,onRoof:true}) ||
+          sim._nearCar(q.x,q.z,.12,p.standing?.id,p.y))return;
+    }
+    for(const depth of [.58,.45]){
+      const to=roof(distance+depth);
+      if(!to || Math.abs(to.y-grip.y)>.22 || sim.isBlocked(to.x,to.z,.4,{baseHeight:to.y,onRoof:true}) ||
+        sim.isBlocked(grip.x,grip.z,.19,{baseHeight:grip.y,onRoof:true}))continue;
+      return {grip,to,cost:distance,angle:p.angle};
+    }
+    return;
+  }
+}
+
+export function catchRoof(sim){
+  const hold=roofGrip(sim,true);
+  return hold && beginHighClimb(sim.player,hold);
+}
+
 export function platformGrip(sim){
   const player=sim.player,platforms=sim.streetObjects?.platforms;
   if(!platforms || Math.abs(player.standing?.speed||0)>2.5 || player.mode!=='walk' || !player.grounded ||
@@ -205,7 +243,7 @@ export function tryVault(sim) {
   if (player.mode !== 'walk' || player.reaction || sim.room || player.move || player.grounded === false) return false;
   const dx = Math.sin(player.angle), dz = Math.cos(player.angle), y = Number.isFinite(player.y) ? player.y : 0;
   if(tryBusClimb(sim))return true;
-  const hold=platformGrip(sim);
+  const hold=platformGrip(sim)??roofGrip(sim);
   if(hold)return beginHighClimb(player,hold);
   const car = sim._nearCar(player.x + dx * .85, player.z + dz * .85, RADIUS, null, y);
   const vehicle=car?.car || sim.cars.find(other=>Math.hypot(other.x-player.x,other.z-player.z)<5 &&

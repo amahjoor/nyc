@@ -4515,7 +4515,7 @@ function updateCamera(dt,roomTilt) {
   // should block feet without being treated as walls by the camera.
   const onFoot=(1-fromSeat)*(1-.58*low);
   const streetPitch=pitch-(walking?.235*onFoot:cycling?.18:0);
-  const cameraContact=(x,z,d)=>sim.isBlocked(x,z,.2,{ignoreWater:true,
+  const cameraContact=(x,z,d)=>sim.isBlocked(x,z,.2,{ignoreWater:true,onRoof:walking && !sim.room,
     baseHeight:onPitch?chaseHeight.height+aimHeight+Math.sin(pitch)*d-.12:ride?p.y+aimHeight+Math.sin(pitch)*d:
       walking||cycling?chaseHeight.height+aimHeight+.44+Math.sin(streetPitch)*d:undefined,
     height:onPitch||walking||cycling?.24:undefined});

@@ -18,12 +18,13 @@ import { Shopping,foodId,pantryItem } from './shopping.js';
 import { leaveMovingCar, stepCarExit } from './car-exit.js';
 import {coreLevel,coreStreetLevel,walkCore} from './core-walk.js';
 import {homeFlight} from './home-stairs.js';
+import {roofContact,roofSurface} from './roof-walk.js';
 import {escapePrompt,followEscape,toggleEscape} from './escape-walk.js';
 import {stairSpeed} from './stair-flight.js';
 import { GRAVITY, WALK_SPEED, JOG_SPEED, RUN_SPEED, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse, beginDrop, startTumble } from './character-physics.js';
 import { carCondition, collisionLoad, impactVehicle, repairVehicle, stepVehicleFire, hasDriver, doorPanel, tearDoor } from './vehicle-damage.js';
 import { commitVelocity, resetVehicleDynamics, stepVehicleDynamics, stopVehicleRotation, vehicleTravelSpeed } from './vehicle-dynamics.js';
-import { startKick, tryVault, platformGrip, beginEntry, stepMove, fireGun, reloadGun, toggleGun, carTop, carUnder } from './player-moves.js';
+import { startKick, tryVault, platformGrip, catchRoof, beginEntry, stepMove, fireGun, reloadGun, toggleGun, carTop, carUnder } from './player-moves.js';
 import { planJunction, junctionArms, vehicleAspect } from './signal-plan.js';
 import { laneLayout } from './lanes.js';
 import { fitTrafficLanes, fittedOffset } from './traffic-lanes.js';
@@ -1105,9 +1106,13 @@ export class Simulation {
           const building=entry.building;
           if (checked?.has(building) || apertureBuildings?.includes(building)) continue;
           if(overlap)(checked??=new Set()).add(building);
-          const wall=probe?discMeetsBuilding(x,z,radius,building.polygon,building.holes)
+          let wall=probe?discMeetsBuilding(x,z,radius,building.polygon,building.holes)
             :circlePolygonContact(x,z,radius,building.polygon,building.holes);
-          if (!wall) continue;
+          if(!wall)continue;
+          if(Number.isFinite(baseHeight) && (probe?.onRoof || actor===this.player && actor.mode==='walk')){
+            wall=roofContact(building,x,z,radius,baseHeight,wall,actor);
+            if(!wall)continue;
+          }
           if (Number.isFinite(baseHeight) && Number.isFinite(building.height)
               && baseHeight > (ground ??= this.groundHeight(x,z)) + building.height + (height === 0 ? 0 : .6)) continue;
           if(probe)return true;
@@ -1153,8 +1158,12 @@ export class Simulation {
   _footSurface(x,z,options){
     const street=this._sampleSurface?.(x,z,options);
     if(!Number.isFinite(options?.referenceHeight))return street;
-    const roof=this.streetObjects.platforms.floor(x,z,options.referenceHeight);
-    return roof && roof.elevation>(street?.elevation??-Infinity)?roof:street;
+    const feet=options.referenceHeight;
+    const platform=this.streetObjects.platforms.floor(x,z,feet);
+    const base=platform && platform.elevation>(street?.elevation??-Infinity)?platform:street;
+    if(feet<(street?.elevation??-Infinity)+1.12)return base;
+    const roof=roofSurface(this.footprints,x,z,feet);
+    return roof && roof.elevation>(base?.elevation??-Infinity)?roof:base;
   }
 
   groundHeight(x, z) {
@@ -3102,7 +3111,12 @@ export class Simulation {
       this.dodge(input.moveX*Math.cos(player.angle)-input.moveZ*Math.sin(player.angle));
       return;
     }
-    if (jumping && !player.water && !this.subway && !this.busPassenger && this.moves && tryVault(this)) return;
+    if(this.moves && !player.water && !this.subway && !this.busPassenger){
+      if(jumping && tryVault(this))return;
+      if(input.handbrake && !player.grounded && player.vy>-5.5 && !this.room && !this.ending &&
+          !player.reaction && !player.move && !Number.isFinite(input.aimYaw) &&
+          input.moveX*Math.sin(player.angle)+input.moveZ*Math.cos(player.angle)>.3 && catchRoof(this))return;
+    }
     if (this.meleeAction?.target && player.swing>0 && this.elapsed-this.meleeAction.started<meleeMoves[player.swingClip].contact+.035 && player.grounded) {
       input=STILL;
       player.velocityX=player.velocityZ=0;

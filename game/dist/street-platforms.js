@@ -44,6 +44,7 @@ export class StreetPlatforms {
   }
   near(x,z){return this.cells.get(key(x,z));}
   floor(x,z,y){
+    if(!Number.isFinite(y))return null;
     const decks=this.near(x,z);
     if(!decks)return null;
     let best=null;
@@ -61,6 +62,7 @@ export class StreetPlatforms {
   }
 
   ceiling(x,z,y){
+    if(!Number.isFinite(y))return Infinity;
     const decks=this.near(x,z);
     let base=Infinity;
     if(decks)for(const d of decks){
