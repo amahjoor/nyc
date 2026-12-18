@@ -44,3 +44,13 @@ test('a Canal Street row stays on the same sidewalk and leaves room between disp
   assert.ok(stalls.length>=4);
   for(const [i,a] of stalls.entries())for(const b of stalls.slice(i+1))assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>=4.45);
 });
+
+test('a blocked median in Brooklyn sends the cart to the next clear curb within search range',()=>{
+  const p=mainCarts.find(v=>v.name==='Borough Grill');
+  const kerbs=indexKerbs([1,9,37].map(z=>({
+    points:[[p.x-36,p.z+z],[p.x+36,p.z+z]],normals:[[0,-1]],length:72,depth:5
+  })));
+  const [s]=planMarkets(p,[p],kerbs,[],{clear:(x,z)=>z-p.z>6});
+  assert.ok(s && s.z>p.z+9 && s.z<p.z+10);
+  assert.equal(planMarkets(p,[p],kerbs,[],{clear:(x,z)=>z-p.z>30}).length,0);
+});

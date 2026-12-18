@@ -1,4 +1,4 @@
-import {snapToKerb} from './kerb-index.js';
+import {nearbyKerbs,snapToKerb} from './kerb-index.js';
 import {blocksApproach} from './door-access.js';
 
 // These are seed points along the mapped street centre lines. A vending
@@ -16,7 +16,7 @@ const corners=[
   ['Third Avenue Halal','E 14 St & Third Ave',1216,-1104,0],
   ['Steinway Flame','Astoria · Steinway St & 34 Ave',6782,-3684,3],
   ['Sammy’s Cousin','Jackson Heights · 74 St & Broadway',9287,-2571,0],
-  ['Borough Grill','Downtown Brooklyn · Jay St & Fulton St',1196,3550,1],
+  ['Borough Grill','Downtown Brooklyn · Jay St & Fulton St',1202,3575,1],
   ['Fordham Gyro','The Bronx · Third Ave & Fordham Rd',9360,-15305,2],
   ['Ferry Grill','St. George · Richmond Terrace',-6249,8954,3],
 ];
@@ -118,18 +118,24 @@ export function planMarkets(focus,pitches,kerbs,existing,checks={},hours=12,prev
     const spec=layouts[kind],old=last.get(p.id);
     if(old && freeSite(old,occupied,checks)){result.push(old);occupied.push(old);continue;}
     const row=kind==='canal',reach=row?6.8:26;
-    const edge=snapToKerb(kerbs,p.x,p.z,reach,s=>!p.along ||
-      Math.abs((s.bx-s.ax)*p.along.tx+(s.bz-s.az)*p.along.tz)>.93*Math.hypot(s.bx-s.ax,s.bz-s.az));
-    if(!edge)continue;
-    const {nx,nz}=edge;
-    for(let n=0;n<=(row?8:42);n++){
-      const shift=(n%2?1:-1)*Math.ceil(n/2)*(row?.76:1.15);
-      if(edge.before+shift<spec.half+.8 || edge.after-shift<spec.half+.8)continue;
-      const x=edge.x+edge.tx*shift-nx*spec.setback,z=edge.z+edge.tz*shift-nz*spec.setback;
-      const stand={kind,place:p,x,z,nx,nz,tx:-nz,tz:nx};
-      if(!freeSite(stand,occupied,checks))continue;
-      result.push(stand);occupied.push(stand);
-      break;
+    // Blanket rows belong on one specific side of the street. A cart or
+    // the pug booth may move around the corner when its first pitch is full.
+    const edges=row?[snapToKerb(kerbs,p.x,p.z,reach,s=>!p.along ||
+      Math.abs((s.bx-s.ax)*p.along.tx+(s.bz-s.az)*p.along.tz)>.93*Math.hypot(s.bx-s.ax,s.bz-s.az))]
+      :nearbyKerbs(kerbs,p.x,p.z,reach);
+    search:for(const edge of edges){
+      if(!edge)continue;
+      const {nx,nz}=edge;
+      for(let n=0;n<=(row?8:42);n++){
+        const shift=(n%2?1:-1)*Math.ceil(n/2)*(row?.76:1.15);
+        if(edge.before+shift<spec.half+.8 || edge.after-shift<spec.half+.8)continue;
+        const x=edge.x+edge.tx*shift-nx*spec.setback,z=edge.z+edge.tz*shift-nz*spec.setback;
+        if(!row && Math.hypot(x-p.x,z-p.z)>reach)continue;
+        const stand={kind,place:p,x,z,nx,nz,tx:-nz,tz:nx};
+        if(!freeSite(stand,occupied,checks))continue;
+        result.push(stand);occupied.push(stand);
+        break search;
+      }
     }
   }
   return result;

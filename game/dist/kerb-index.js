@@ -27,13 +27,29 @@ export function indexKerbs(walks = []) {
  * way the roadway lies (`nx`, `nz`) and which way the kerb runs. Null if none.
  */
 export function snapToKerb(kerbs, x, z, reach = 9, matches = null) {
+  return findKerb(kerbs,x,z,reach,matches);
+}
+
+// A corner can have a short return, a median, and several long kerbs
+// all within reach. Try each distinct segment in order of walking distance.
+export function nearbyKerbs(kerbs,x,z,reach,matches=null){
+  const results=new Map();
+  findKerb(kerbs,x,z,reach,matches,results);
+  return [...results.values()].sort((a,b)=>a.distance-b.distance);
+}
+
+function findKerb(kerbs,x,z,reach,matches,results){
   let best = null;
   for (let gx = Math.floor((x - reach) / CELL); gx <= Math.floor((x + reach) / CELL); gx++) for (let gz = Math.floor((z - reach) / CELL); gz <= Math.floor((z + reach) / CELL); gz++) {
     for (const s of kerbs.get(`${gx},${gz}`) || []) {
-      if(matches && !matches(s))continue;
+      if((results && results.has(s)) || (matches && !matches(s)))continue;
       const dx = s.bx - s.ax, dz = s.bz - s.az, length2 = dx * dx + dz * dz || 1;
       const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / length2)), px = s.ax + dx * t, pz = s.az + dz * t, d = Math.hypot(px - x, pz - z);
-      if (d <= reach && (!best || d < best.distance)) { const length = Math.sqrt(length2); best = { x: px, z: pz, nx: s.nx, nz: s.nz, tx: dx / length, tz: dz / length, depth:s.depth, distance: d, before:s.before+t*length, after:s.after+(1-t)*length, room: Math.min(s.before + t * length, s.after + (1 - t) * length) }; }
+      if (d > reach || (!results && best && d >= best.distance)) continue;
+      const length=Math.sqrt(length2),before=s.before+t*length,after=s.after+(1-t)*length;
+      best={x:px,z:pz,nx:s.nx,nz:s.nz,tx:dx/length,tz:dz/length,depth:s.depth,
+        distance:d,before,after,room:Math.min(before,after)};
+      if(results)results.set(s,best);
     }
   }
   return best;
