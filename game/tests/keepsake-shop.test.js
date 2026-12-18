@@ -135,3 +135,25 @@ test('every handled object covers exactly its shelf copy even on a skewed wall',
     }finally{group.userData.dispose();}
   }
 });
+
+test('an inspection borrows the mounted edition exactly once and releasing it restores the same triangles',async()=>{
+  const {displayHeld,liftDisplay}=await import('../dist/stock-hand.js');
+  const room=plan(['art','Gallery'],7.4,12,.173,1,[]),group=buildRoom(room,0);
+  try{
+    const view={plan:room,group,claims:new Map()};
+    const {geometry}=group.getObjectByName('Joinery, furniture and merchandise');
+    const indices=geometry.index.array;
+    const t=room.things.find(t=>t.shape==='easel')||room.things.find(t=>t.featured && giftMount(room,t));
+    assert.ok(t);
+    const original=indices.slice();
+    view.claims.set(t,{});
+    assert.ok(!liftDisplay(view,t,t.featured));
+    view.claims.clear();
+    const giveBack=liftDisplay(view,t,t.featured);
+    assert.ok(displayHeld(t) && !liftDisplay(view,t,t.featured));
+    assert.ok(indices.some((n,i)=>original[i]!==n));
+    giveBack();giveBack();
+    assert.ok(!displayHeld(t));
+    assert.deepEqual(original,indices);
+  }finally{group.userData.dispose();}
+});

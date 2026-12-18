@@ -117,7 +117,7 @@ The booking mix draws on [MTA Music’s performing arts program](https://www.mta
 
 The retail designs draw on [Wonderwall’s New York project](https://wonder-wall.com/project/25/) and the [denim shop at 495 Broadway](https://locations.levi.com/en-us/ny/newyork/denim_new-york_ny_185.html). The pastry menus take inspiration from [Baked by Melissa’s SoHo origins](https://www.bakedbymelissa.com/pages/our-story), [Tai Pan’s bread counter](https://www.taipanbakery.com/menu-bread.html) and [Don Paco López](https://donpacolopez.com/).
 
-- [ ] Lift and inspect a framed print, return it, then take one to the cashier. Check the hand model, inventory and when the bag appears.
+- [x] At Ink & Think on Greene Street, face the framed print and press **G**. Turn it with the arrow keys, cancel, or choose **Take to register**. Check the unpaid print under **I**, put it back or pay at the counter. Verify that the artwork returns to the display, that the bag appears only after payment and that the print stays in Keepsakes.
 - [ ] Flip through a book before buying it, put it back, buy it at the register and open it again from inventory.
 - [ ] Compare the phone in the player's hand with the open app, wallpaper, map, camera and scrolled content in third person. Check that private text stays on the device.
 

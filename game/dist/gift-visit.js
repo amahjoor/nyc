@@ -1,3 +1,4 @@
+import {displayHeld} from './stock-hand.js';
 import {giftMount} from './gift-mount.js';
 import {roomLocal,roomPoint} from './room.js';
 import {shopAisle} from './room-walk.js';
@@ -13,7 +14,7 @@ export function viewingDistance(mount,height=1.76){
 // of them. Reserve the bay as well as the item until the hands leave it.
 export function chooseSample(visit){
   const {room,view,person}=visit,aisle=shopAisle(view);
-  const available=room.things.filter(t=>t.featured && !view.claims.has(t));
+  const available=room.things.filter(t=>t.featured && !view.claims.has(t) && !displayHeld(t));
   const first=available.findIndex(t=>t.sku===visit.item.sku);
   const start=first<0?Math.floor(view.random()*available.length):first;
   for(let j=0;j<available.length;j++){

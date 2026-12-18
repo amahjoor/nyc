@@ -406,7 +406,9 @@ function easel(f,t){
   f.box(0,.195,w-.086,.205,.041,.694,p.wood,1);
   f.box(0,.283,w-.083,.023,.028,.735,walnut,1);
   const item=t.featured;
+  const start=f.m.indexMark();
   const scale=displayGift(f.m,f,item,0,.227,.735,{width:w-.124,height:.879,enlarge:1.7,lean:.199});
+  f.editions.set(t,{start,end:f.m.indexMark()});
   const top=.735+(item.form==='frame'?.508:.304)*scale*Math.cos(.199);
   f.box(0,.201-.199*(top-.735),.209,.131,.043,top,p.wood,1);
   f.rod([0,.142,top+.02],[0,.192,top+.02],.016,brass);

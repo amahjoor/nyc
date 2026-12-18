@@ -1,3 +1,5 @@
+import {roomRayDistance} from './room.js';
+import {stockProp,liftDisplay} from './stock-hand.js';
 import { purchaseLimit } from './money.js';
 import * as THREE from './vendor/three.module.min.js';
 import { createHumanMesh } from './human-mesh.js';
@@ -217,12 +219,12 @@ export function displayInReach(room,player,yaw){
     const along=fx*dx+fz*dz,range=Math.hypot(dx,dz);
     if(along<-.06 || range>(changing?1.9:1.35))continue;
     const cost=.38*range+Math.abs(fz*dx-fx*dz)+.26*(range-along);
-    if(cost<score){score=cost;best=changing?{changing:true}:{sku};}
+    if(cost<score){score=cost;best=changing?{changing:true}:{sku,fixture:thing};}
   }
   return best;
 }
 
-export function browseShop({$,sim,interaction,title,menu,available,order,getLook,applyLook,tryOn=()=>{},fitting=()=>{},grow,moves,sale,save,start=null}) {
+export function browseShop({$,sim,interaction,title,menu,available,order,getLook,applyLook,tryOn=()=>{},fitting=()=>{},grow,moves,sale,save,start=null,fixture=null}) {
   const shop=sim.room.place;
   const worn=menu.filter(item=>item.sku && item.design), samples=menu.filter(item=>item.sku && !item.design);
   const others=menu.filter(item=>!(item.sku && item.design));
@@ -336,9 +338,20 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
   const inspect=item=>{
     const matching=fittedLook(getLook(),item), owned=ownsWearable(sim,item);
     const carry=portableStock(item);
+    const canHandle=carry && !sim.player?.armed && !sim.shopping.order && !sim.shopping.payment && !sim.shopping.eating;
+    const sample=canHandle?{prop:stockProp(item),item,start:sim.elapsed,yaw:0}:null;
+    if(sample && sim.player && sim.room.things && Number.isFinite(sim.room.floor)){
+      const p=sim.player;
+      sample.clearance=roomRayDistance(sim.room,{x:p.x,y:p.y+1.28,z:p.z},
+        {x:Math.sin(p.angle),y:0,z:Math.cos(p.angle)},.94);
+    }
+    const rotate=delta=>{
+      mirror?.rotate(delta);
+      if(sample)sample.yaw=Math.min(.52,Math.max(-.52,sample.yaw+delta));
+    };
     const affordable=owned || purchaseLimit(sim)>=item.price;
     const options=[
-      carry?{name:'Pick up',note:price(item)+' at register',action:'unpaid'}:
+      carry?{name:'Take to register',note:price(item)+' due',disabled:!canHandle,action:'unpaid'}:
       {name:owned?'Wear again':matching?(item.slot==='hair'?'Get this cut':'Buy and wear'):'Buy item',note:owned?'Owned':'$'+item.price.toFixed(2),disabled:true,action:'buy'},
       {name:'Next '+(item.slot==='hair'?'style':'item'),action:'next'},
       {name:'Back to selection',action:'back'},
@@ -356,6 +369,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
     const message=carry?(count?'You own '+count+'. ':'')+'Take it to the cashier to pay.':!affordable?'You need $'+(item.price-purchaseLimit(sim)).toFixed(2)+' more.':count && !matching?'In your collection · '+count:item.author?'By '+item.author:'';
     let open=true;
     const panel=$('shop-preview'), status=$('mirror-status');
+    const restore=sample && liftDisplay(sim.doorway,fixture,item);
     const controls=interaction.openList(item.name,options,row=>{
       if(row.action==='back')return catalog(others.indexOf(item));
       if(row.action==='next')return inspect(samples[(samples.indexOf(item)+1)%samples.length]);
@@ -372,21 +386,23 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       const result=purchaseStock(sim,shop,item,{unpaid:row.action==='unpaid',sale});
       if(!result)return;
       if(matching)applyLook(item);
+      const reserved=sample && sim.shopping.pendingStock(item);
+      if(reserved)reserved.restoreDisplay=liftDisplay(sim.doorway,fixture,item);
       save();
       if(sim.shopping.stockInHand?.item===item){
         if(row.action==='unpaid')sim._say(item.name+' · $'+item.price.toFixed(2)+' due at the register.',5);
         return;
       }
       catalog(others.indexOf(item));
-    },{cash:sim.cash,message,available,browse:{room:sim.room},onRotate:delta=>mirror?.rotate(delta),onClose:()=>{
-      open=false;mirror?.close();panel.hidden=true;
+    },{cash:sim.cash,message,available,browse:{room:sim.room,sample},onRotate:rotate,onClose:()=>{
+      restore?.();open=false;mirror?.close();panel.hidden=true;
     }});
-    if(!controls)return;
+    if(!controls){restore?.();return;}
     panel.hidden=false; status.textContent='Loading preview…';
     try {
       mirror ??= createShopPreview($('shop-mirror'));
-      $('mirror-left').onclick=()=>mirror.rotate(-.32);
-      $('mirror-right').onclick=()=>mirror.rotate(.32);
+      $('mirror-left').onclick=()=>rotate(-.32);
+      $('mirror-right').onclick=()=>rotate(.32);
       const closer=$('mirror-closer'),farther=$('mirror-farther');
       if(closer)closer.onclick=()=>mirror.zoom(1.18);
       if(farther)farther.onclick=()=>mirror.zoom(1/1.18);

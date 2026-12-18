@@ -184,6 +184,7 @@ export function fitPurchase(rig,pose,key,time,seated=false,positions=null,inspec
   // Prints and miniatures use the bottom of the stand as their origin.
   // The closed jacket and record sleeve use their geometric centres.
   if(!item)held.position.copy(grip);
+  held.focus=grip;
   return held;
 }
 

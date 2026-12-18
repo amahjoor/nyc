@@ -661,6 +661,8 @@ let shoulderActive=false, shoulderPitch=0, shoulderFocus=0, fireRequested=false;
 let shoulderCamera=false, shoulderBlend=null, eyeFocus=0;
 const eyeGoal=new THREE.Vector3();
 const eyeRotation=new THREE.Quaternion();
+const sampleLook=new THREE.Quaternion();
+let sampleWeight=0, sampleFov=70;
 let gameMap, mapOpen=false, routePlanner=null, plannerReady=null, activeRoute=null, routeDestination=null, routeGuidance=null, routeEpoch=0, rerouteAt=0;
 let sampledSeconds=0, sampledFrames=0, recentFrameMs=0;
 let yaw=0, pitch=.38, lookIdle=0, elapsed=0, lastFrame=0, hudTime=0, qualityTimer=0, slowSeconds=0;
@@ -1442,7 +1444,7 @@ function action(name,event) {
         // At the changing room it is their own clothes; at a piece on a rail, that piece's section; anywhere else, the whole shop.
         const spot=shopSpot();
         if(spot?.changing)changeClothes({sim,interaction,available,getLook,wear:item=>{putOn(item);saveProgress(placeName(shop));},tryOn,fitting:fit,base:firstClothes});
-        else browseShop({$,sim,interaction,title:sim.room.name,menu,available,order,getLook,grow:bodyShop,moves,start:spot?.sku||null,
+        else browseShop({$,sim,interaction,title:sim.room.name,menu,available,order,getLook,grow:bodyShop,moves,start:spot?.sku||null,fixture:spot?.fixture,
           tryOn,fitting:fit,applyLook:putOn,sale:(place,price,tender)=>work.sale(place,price,tender),save:()=>saveProgress(placeName(shop))});
       } else {
         const rows=menu.map(item=>({item,name:item.name.toUpperCase(),note:'$'+item.price.toFixed(2)}));
@@ -2648,8 +2650,14 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const driving=p.mode==='drive'||p.mode==='passenger', skating=p.mode==='skate';
   const striking=p.swing>0 || ['kick','lowKick','stomp'].includes(p.move?.kind);
   const arrest=sim.police?.arrest||0, ending=sim.ending?.kind;
+  const sample=!p.reaction && !p.move && !ending && !p.armed && !p.swing && interaction?.browse?.sample;
+  const inspect=sample || (playerBody.inspect?.prop===p.carry && !p.reaction && !p.armed && !p.move && !sim.shopping.payment?playerBody.inspect:null);
+  if(inspect){
+    inspect.weight=THREE.MathUtils.damp(playerBody.inspect?.weight||0,sample?1:0,9,dt);
+    playerBody.inspect=sample || inspect.weight>.008?inspect:null;
+  }else playerBody.inspect=null;
   const visibleOnFoot=!p.water && !sim.seat && !sim.shopping.payment && !phoneHand?.amount &&
-    (striking || p.armed || p.carry && sim.shopping.stockInHand?.prop===p.carry || !(pizzaShift?.carry || pizzaShift?.gesture || courierBag(sim.mission) || p.carry));
+    (striking || p.armed || sample || p.carry && sim.shopping.stockInHand?.prop===p.carry || !(pizzaShift?.carry || pizzaShift?.gesture || courierBag(sim.mission) || p.carry));
   const dining=sim.seat && (sim.room?.kind==='eat'||sim.room?.kind==='bar') && !phoneHand?.amount;
   ownBody=eyeView && p.mode==='walk' && Boolean(ending || arrest>.2 || visibleOnFoot || sim.seat?.bed || dining || interaction?.reading);
   // Keep the seated arms, legs and the wheel grip in the driver's
@@ -2707,7 +2715,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(!mesh.visible && !lensActive && !onlineLobby?.joined && !(eyeView && (p.reaction || traversing)))return;
   mesh.position.set(p.x,floor+(p.lift||0)+(riding?.25:0),p.z);mesh.rotation.set(0,p.angle,0);
   const payment=sim.shopping.payment;
-  const carry=!p.reaction && p.mode==='walk' && !held && !take && !armed && !p.move && !p.swing ? (payment?payment.tender || 'cash':pizzaShift?.carry || courierBag(sim.mission) || p.carry) : null;
+  const carry=!p.reaction && p.mode==='walk' && !held && !take && !armed && !p.move && !p.swing ? (payment?payment.tender || 'cash':sample?.prop || pizzaShift?.carry || courierBag(sim.mission) || p.carry) : null;
   if(grabbedPerson && !p.reaction)moves.sample('clinch',sim.elapsed,pose);
   else if((p.cover || p.stealth && p.speed<.12) && !p.move && !p.reaction && !(p.swing>0) && !gunRaised())moves.sample('crouch',sim.elapsed,pose);
   else if(exiting)moves.sample(p.move.passenger?'sit':'drive',sim.elapsed,pose);
@@ -2799,7 +2807,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(p.stealth && striding && p.speed>=.12){
     pose.pelvis[1]-=.085;
   }
-  const stock=carry && carry===sim.shopping.stockInHand?.prop;
+  const stock=carry && (carry===sample?.prop || carry===sim.shopping.stockInHand?.prop);
   const release=!p.reaction && !held && !armed && !p.move && !carry && pizzaShift?.release;
   const boxed=carry==='pizzaBox'||release;
   const eating=mealMotion(carry),lift=eating?.lift||0;
@@ -2860,12 +2868,13 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     const box=carryPizzaBox(playerBody.rig,playerFitted,1,release,p);
     if(!release || release.show)playerItems.add('pizzaBox',box.position,0,box.rotation);
   }
-  if(stock && sim.shopping.handover){
+  if(stock && sim.shopping.handover && !sample){
     mesh.updateMatrix();
     const pass=fitExchange(playerBody.rig,playerFitted,sim.shopping.handover.task,mesh.matrix,p.angle,false);
     if(pass.visible)playerItems.add(carry,pass.position,0,pass.rotation);
   }else if(stock){
-    const item=fitPurchase(playerBody.rig,playerFitted,carry,sim.elapsed,Boolean(seat),playerBody.meshes,null,sim.shopping.stockInHand?.side);
+    const item=fitPurchase(playerBody.rig,playerFitted,carry,sim.elapsed,Boolean(seat),playerBody.meshes,playerBody.inspect,sim.shopping.stockInHand?.side);
+    if(sample)sample.focus=item.focus||item.position;
     playerItems.add(carry,item.position,0,item.rotation);
   }
   if(walking && subwayVisit && !phoneHand?.amount && !carry){
@@ -4150,7 +4159,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
       const mesh=playerBody.mesh;
       playerBody.eyePosition(eyeGoal);
       // Lean over the collar as the gaze lowers toward the hands and feet.
-      const lean=interaction?.reading?.held?0:(sim.seat?.018:.08)*height*Math.sin(Math.max(0,headPitch));
+      const lean=interaction?.reading?.held?0:(sim.seat?.018:.08)*height*Math.sin(Math.max(0,headPitch))*(1-(playerBody.inspect?.weight||0));
       eyeGoal.x+=lean*Math.sin(yaw);eyeGoal.z+=lean*Math.cos(yaw);
       const dx=eyeGoal.x-p.x, dz=eyeGoal.z-p.z, reach=Math.hypot(dx,dz);
       if(reach>.24 && !sim.seat?.bed && (sim.room || subwayVisit || sim.isBlocked(eyeGoal.x,eyeGoal.z,.2))){
@@ -4231,6 +4240,25 @@ function updateFirstPerson(look,vertical,dt,onPitch){
     // Keep the normal orbit intact when the reader puts the book away.
     camera.lookAt(p.x+.566*Math.sin(p.angle),sim.seat.y+sim.seat.reading.h+.047,p.z+.566*Math.cos(p.angle));
     camera.fov=clamp(38/Math.min(1,camera.aspect),38,75);
+  }
+  // A look at the sample leaves room for the controls on the right.
+  // Preserve the player's yaw and ease back to it after putting it down.
+  const sample=interaction?.browse?.sample;
+  if(reading || ending || !sim.room || !playerBody || p.armed || p.reaction)sampleWeight=0;
+  else if(sample?.focus || sampleWeight){
+    eyeRotation.copy(camera.quaternion);
+    if(sample?.focus){
+      eyeGoal.copy(sample.focus).applyMatrix4(playerBody.mesh.matrixWorld);
+      camera.lookAt(eyeGoal);
+      sampleFov=sample.item.form==='frame'?79:70;
+      const width=Math.tan(THREE.MathUtils.degToRad(sampleFov*.5))*camera.aspect;
+      camera.rotateY(-Math.atan(Math.min(.3,247/innerWidth)*width));
+      sampleLook.copy(camera.quaternion);
+    }
+    sampleWeight=THREE.MathUtils.damp(sampleWeight,sample?.focus?1:0,10,dt);
+    if(sampleWeight<.002)sampleWeight=0;
+    camera.quaternion.copy(eyeRotation).slerp(sampleLook,sampleWeight);
+    camera.fov=THREE.MathUtils.lerp(camera.fov,sampleFov,sampleWeight);
   }
   camera.updateProjectionMatrix();
   chaseHeight=null;chaseEyeOffset=null;snapChase=true;
@@ -4321,7 +4349,7 @@ function updateCamera(dt,roomTilt) {
     // Carry the previous view with the player while the camera moves to its new position.
     shoulderBlend={time:0,offset:camera.position.clone().sub(blendOrigin.set(p.x,p.y,p.z)),rotation:camera.quaternion.clone(),fov:camera.fov};
   }
-  if(!firstPersonActive()){eyeFocus=0;lookBackProgress=0;}
+  if(!firstPersonActive()){eyeFocus=0;lookBackProgress=0;sampleWeight=0;}
   // Indoors the room is drawn, and the street with it: it is there to be seen through the doorway and the windows.
   camera.layers.set(0);
   if(indoorView)camera.layers.enable(ROOM_LAYER);
