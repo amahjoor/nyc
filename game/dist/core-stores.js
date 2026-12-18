@@ -83,3 +83,37 @@ export function installCoreStores(fronts,places,footprints){
   }
   return fronts;
 }
+
+// The building survey predates both the Flatbush pavilion and the Queens
+// entrance. Close their perimeter (and the cube) to vehicles and passers-by.
+// On foot the existing door controller takes over before this inner stop.
+export function showroomWalls(fronts,heightAt){
+  const bodies=[];
+  for(const f of fronts){
+    const site=f.place.core;
+    if(!site || site.host || site.id==='wtc')continue;
+    const cube=site.design==='cube';
+    const w=cube?10.8:f.width,d=cube?w:f.depth;
+    const y=heightAt(f.x,f.z);
+    const segment=(a,b,tx,tz,len)=>{
+      const x=f.x+f.tx*a-f.nx*b,z=f.z+f.tz*a-f.nz*b;
+      bodies.push({id:f.place.id+'/'+bodies.length,x,y,z,tx,tz,radius:.112,half:len/2,height:cube?w:site.height,fixed:true});
+    };
+    for(const s of [-1,1])segment(s*w/2,d*.5,f.nx,f.nz,d);
+    segment(0,d,f.tx,f.tz,w);
+    segment(0,.073,f.tx,f.tz,w);
+  }
+  return bodies;
+}
+
+// Use the active model as the cut in both the survey and the paving. The
+// next nearest Core branch is well outside the street streaming radius.
+export function openShowroom(view,shared,openings){
+  openings?.landmark?.(view);
+  const centre=shared.uNycLandmark.value;
+  if(!view){centre.w=0;return;}
+  const room=view.plan,site=room.place.core;
+  const height=({post:8.99,warehouse:13.03,bank:10.49,foundry:10.44})[site.design]??site.height;
+  centre.set(room.x,view.floor+room.core.entryY,room.z,room.core.span/2);
+  shared.uNycLandmarkSize.value.set(room.nx,room.nz,height,site.design==='cube'?room.core.span:room.depth-.07);
+}

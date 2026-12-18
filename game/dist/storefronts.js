@@ -248,7 +248,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     if (!entry) return null;
     entry.shutter?.userData.dispose();entry.shutter=null;
     plan=entry.plan;
-    const group = buildRoom(plan, 0, { streetView: true, furnishings:workshop.take(plan) }), floor = entry.floor;
+    const group = buildRoom(plan, 0, { streetView: true, furnishings:workshop.take(plan) }), floor = entry.floor-(plan.core?.entryY||0);
     group.position.y = floor; scene.add(group);
     view = { plan, front, group, floor, entry, groundAt, clearApproach, streetObjects:physics, door: group.userData.door, actors: [], occupied: new Set() };
     const broken = brokenGlass.get(plan.place.id);
@@ -284,7 +284,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
         width = -length * Math.hypot(1,view.plan.skew) / 2;
         tableData.set(roomPoint(view.plan,face.side * view.plan.width / 2,length / 2),offset + 12);
       }
-      tableData.set([face.nx, face.nz, view.floor, width], offset + 16);
+      tableData.set([face.nx, face.nz, view.floor+(view.plan.core?.entryY||0), width], offset + 16);
       if(!face.side && (face.place.fictional && face.place.storeSign || districtSign(face.place)))tableData[offset+7]=-1;
     }
     table.needsUpdate = true;
@@ -312,15 +312,15 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       const occupied = existing?.collection || existing?.actors.some(a=>a.calling?.shop) || active?.plan.place.id === id || closingDoor?.plan.place.id === id || (existing && policeUsing(existing));
       const distance=Math.sqrt(windowDistanceSq(front,focus));
       if(!visiting && !occupied){
-        if(!visible || distance>WINDOW_RANGE)continue;
-        if(!isOpen(front.place.kind,hours,front.place) || isClosed(front.place)){
+        if(!visible || distance>(front.place.core?152:WINDOW_RANGE))continue;
+        if(!front.place.core && (!isOpen(front.place.kind,hours,front.place) || isClosed(front.place))){
           // The shutters can close while the stoop still belongs to the street.
           if(groundAt && outside.size<MAX_ROOMS && entranceFor(front))outside.add(id);
           continue;
         }
-        if(wanted.size>=MAX_ROOMS)continue;
+        if(wanted.size>=MAX_ROOMS && !front.place.core)continue;
       }
-      if (visiting && (!visible || distance>WINDOW_RANGE+12) && !occupied) continue;
+      if (visiting && (!visible || distance>(front.place.core?164:WINDOW_RANGE+12)) && !occupied) continue;
       let view = rooms.get(id);
       if (view && !visiting && view !== active && view.front !== front &&
           !sameFront(view.front,front)) {
@@ -330,7 +330,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
         // Finish the visit against the doorway its occupants are walking through.
         if (!visiting) view.front = front;
         view.entry=entranceFor(view.front,view.plan);
-        view.floor=view.entry.floor; view.group.position.y = view.floor;
+        view.floor=view.entry.floor-(view.plan.core?.entryY||0); view.group.position.y = view.floor;
         if(view.upper)view.upper.group.position.y=view.upper.floor=view.floor+view.plan.venue.rise;
         panes(view); wanted.add(id);
       } else {
@@ -369,6 +369,10 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     /** The fronts in the table, row 1 first. */
     get fronts() { return shown; },
     get rooms() { return rooms.values(); },
+    get landmark(){
+      for(const view of rooms.values())if(view.plan.core && view.group.visible)return view;
+      return null;
+    },
     get occupiedFloors() { return active?.upper?[...rooms.values(),active.upper]:rooms.values(); },
     get brokenPanes() { return brokenGlass; },
     breakGlass(view,id) {
@@ -495,6 +499,12 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       // Load the same shelf, salon chair or counter visible from the aisle
       // before the customer gets to the door. Keep it through departure.
       for(const view of rooms.values()){
+        if(view.plan.core){
+          const shut=active!==view && (!isOpen(view.plan.place.kind,hours,view.plan.place) || isClosed(view.plan.place));
+          if(shut!==view.closed){
+            view.closed=shut;view.group.userData.closed(shut);
+          }
+        }
         const range=view.detail?14:10;
         const near=view===active || showWindows && windowDistanceSq(view.plan,focus)<range*range;
         if(near!==Boolean(view.detail)){

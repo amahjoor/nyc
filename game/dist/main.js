@@ -8,6 +8,7 @@ import { RENDEZVOUS } from './lobby-protocol.js';
 import { meetupSpot } from './sidewalk-arrival.js';
 import { createATM } from './atm.js';
 import { createSkateParks } from './skate-parks.js';
+import {addCorePlaces,coreNearby,installCoreStores,showroomWalls,openShowroom} from './core-stores.js';
 import { addSkatePlaces, skateArrival } from './skate-sites.js';
 import { createSportsCourts, addCourtPlaces } from './sports-courts.js';
 import { createPickupPlay } from './pickup-play.js';
@@ -789,7 +790,7 @@ function nearbyATM(){
 /** What the player is standing at in a shop: the changing room, a piece on a rail or a table (its number), or neither. */
 function shopSpot(){
   const room=sim.room;
-  if(!room?.things)return null;
+  if(!room?.things || (room.core && Math.abs(sim.player.y-room.floor)>.5))return null;
   const at=roomLocal(room,sim.player.x,sim.player.z);
   let best=null,near=1.35;
   for(const thing of room.things){
@@ -3675,7 +3676,7 @@ function syncScene(dt,controls,fieldApproach) {
   // own height follows the ground outside, which on a sloping block is lower at one end of the shop: left to that, their
   // feet (and any shoes being tried on) sink into the floorboards. A jump or a fall still shows as one.
   const roomFloor=sim.room?roomGroup?.userData.floorY:undefined;
-  const playerFloor=Number.isFinite(roomFloor)&&!sim.room?.stairs&&p.grounded!==false&&!p.reaction&&Math.abs((p.y??roomFloor)-roomFloor)<.75?roomFloor:p.y??roomGroup?.userData.floorY??0;
+  const playerFloor=Number.isFinite(roomFloor)&&!sim.room?.stairs&&!sim.room?.core&&p.grounded!==false&&!p.reaction&&Math.abs((p.y??roomFloor)-roomFloor)<.75?roomFloor:p.y??roomGroup?.userData.floorY??0;
   if(storefronts)for(const view of storefronts.occupiedFloors){
     if(view.plan.grocerySlots)view.shopping=sim.shopping;
     view.group.userData.slideCooler?.(view,sim.room,dt);
@@ -3691,6 +3692,7 @@ function syncScene(dt,controls,fieldApproach) {
     }
     view.door.pushed=false;
     view.door.step(dt);view.group.userData.updateDoor();
+    if(view.plan.core && view.closed)continue;
     if(view.group.visible)view.group.userData.swingKitchen?.(view,dt,sim.doorway===view?p:null);
     if(!mapOpen&&!paused&&!aerialView&&!cityView&&!viewOverride&&!traveling&&started){
       const gunfire=roomUnderFire(view,sim.elapsed);
@@ -4708,6 +4710,7 @@ function frame(now) {
       const wasPassenger=Boolean(sim.busPassenger);
       if(sim.fishing?.active?.held && !input.keys.has('KeyE') && !input.padButtons?.[input.ps5?3:15])sim.fishing.release();
       sim.step(pickup?.active?{}:controls,dt);
+      if(sim.room?.cameraTurn){yaw+=sim.room.cameraTurn;sim.room.cameraTurn=0;}
       if(!pickup?.active && !switchShot.active && !sim.room && !sim.seat && !sim.busPassenger && !sim.ending)fieldApproach=previous;
       pizzaShift?.tick(dt);
       if(pickup?.active){if(sim.ending)pickup.leave();else tickPickup=true;}
@@ -5113,6 +5116,8 @@ function frame(now) {
       fronts.push(...mercerShops(fronts,footprints,isStreet,lit).filter(f=>!homes?.has(f.building)));
       fronts.push(...neighborhoodShops(fronts,footprints,isStreet,lit,homes));
       fitCornerWindows(fronts,footprints,isStreet,lit);
+      installCoreStores(fronts,coreNearby.near(lit.x,lit.z,250),footprints);
+      sim.streetObjects.replace('showrooms',showroomWalls(fronts,groundHeight));
       signs?.decorations?.update(footprints,lit);
       streetscape?.fitEntrances?.(fronts,lit,footprints);
       world?.facadeDepth?.setShopFronts(houses.length?fronts.concat(houses):fronts);
@@ -5328,6 +5333,7 @@ function frame(now) {
   props.group.visible=crowd.mesh.visible&&!streetHidden;
   if(props.group.visible&&!aloft)props.update(streetscape?.walks()||noStreetFurniture,lit,signs.poles,bikeRows,cycleRoutes);
   setVehicleLamps(gfx.state.lightsOn);
+  openShowroom(storefronts?.landmark,shared,subwayStairs?.openings);
   const furnishedRooms=storefronts?.rooms;
   const privateView=hotelStays?.active||propertyLife?.active;
   if(privateView&&!privateView.liftCab)world.roomCutaways.update([...(furnishedRooms||[]),privateView]);
@@ -5437,6 +5443,7 @@ function roomFor(front){
 function floorFor(room){
   // Keep the furnishings above the sidewalk and the ground under the room.
   let floor=groundHeight(room.x+room.nx*1.5,room.z+room.nz*1.5);
+  if(room.core)return Math.max(floor,groundHeight(room.x,room.z))+.056;
   for(const along of [-.5,0,.5])for(const deep of [0,.5,1]){const h=groundHeight(...roomPoint(room,room.width*along,room.depth*deep));if(Number.isFinite(h)&&h>floor&&h<floor+1.2)floor=h;}
   return floor+.06;
 }
@@ -5535,6 +5542,7 @@ function loadPlaceNames(){
     // The city's individual landmarks are searched and mapped by name with everything else.
     if(named){const kind=data.kinds.length;data.kinds.push('Landmark');for(const [name,x,z] of named.landmarks)data.places.push([name,x,z,kind,0]);}
     addCourtPlaces(data, courts);
+    addCorePlaces(data);
     addSkatePlaces(data);
     placeIndex=createPlaceIndex(data);gameMap?.setPlaces(createPlaceLayer(data));
   }).catch(()=>{placeIndexReady=null;});
@@ -6012,7 +6020,7 @@ async function boot() {
   if(!storefronts.fictionalSigns)loadLogos().then(logos=>{if(logos.size)storefronts.setLogos(logos);}).catch(()=>{});
   // The registers' places, and the shops they do not list (OpenStreetMap), read as one.
   const registerPlaces=createPlaceSource({load:url=>loadData(url.replace(/^\.\//,''))}),otherShops=createPlaceSource({load:url=>loadData(url.replace(/^\.\//,'')),prefix:'o'});
-  placeSource=joinPlaceSources(registerPlaces,otherShops);
+  placeSource=joinPlaceSources(registerPlaces,otherShops,coreNearby);
   marketFile('dealerships.json').then(directory=>registerPlaces.setDealerships(directory)).catch(()=>{});
   loadData('places-index.json').then(index=>registerPlaces.setIndex(index)).catch(()=>{});
   loadData('shops-index.json').then(index=>otherShops.setIndex(index)).catch(()=>{});
