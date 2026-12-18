@@ -1,3 +1,4 @@
+import {seatGrip,CabinAim} from '../dist/cabin-aim.js';
 import {doorMotion,DOOR_TIME} from '../dist/car-door.js';
 import {doorFrame,doorGrip} from '../dist/door-hardware.js';
 import {fitDoorPose} from '../dist/car-door-pose.js';
@@ -10,7 +11,7 @@ import {readFileSync} from 'node:fs';
 import {createMotion,fitPose} from '../dist/body-motion.js';
 import {writeMovements} from '../dist/body-moves.js';
 import {createHuman} from '../dist/human.js';
-import {Vector3,DataUtils} from '../dist/vendor/three.module.min.js';
+import {Vector3,DataUtils,Quaternion,Euler} from '../dist/vendor/three.module.min.js';
 import {limbFit} from '../dist/limb-fit.js';
 import {writeSkinRow} from '../dist/human-crowd.js';
 const read=path=>readFileSync(new URL('../dist/'+path,import.meta.url));
@@ -173,5 +174,48 @@ test('a driver reaches both pulls, clears the rocker and ducks through the open 
       }
       assert.equal(crossed.size,3,model[1]+' both feet and head pass through the opening');
     }
+  }
+});
+
+test('the driver keeps one grip through the turn while the other follows the view from either row',()=>{
+  const rigs=[1.55,1.76,2.02].map(height=>human.build({height},{detail:'near'}).rig);
+  const mount=new Quaternion().setFromEuler(new Euler(-1.385,0,Math.PI));
+  for(const model of [roster[0],roster[2],roster[4],roster[9],roster[11]]){
+    const car=generateVehicle(designFor(...model));
+    const profile=measureCabin(car.body,car.layout);
+    for(const rig of rigs)for(const turn of [-1.54,0,1.54])for(const heading of [-1.8,-.8,0,.8,1.8])for(const seat of [0,1,2]){
+      const passenger=seat!==0,rear=seat===2;
+      const pose=fitPose(motion,rig,motion.sample(passenger?'sit':'drive',.3));
+      fitCabinPose(rig,pose,profile,{turn,passenger,rear});
+      const arm=limbFit(rig,pose),left=rig.index.get('hand_l'),right=rig.index.get('hand_r');
+      const grip=arm.frame(left),pitch=.16;
+      seatGrip(rig,pose,mount,heading,pitch,1,!passenger);
+      const where=[model[1],rig.height,turn,seat,heading].join(' ');
+      const gap=grip.p.distanceTo(arm.frame(left).p);
+      if(!passenger)assert.ok(gap<.02,where+' contact '+gap);
+      const gun=new Quaternion().fromArray(arm.frame(right).q).multiply(mount);
+      const axis=new Vector3(0,0,1).applyQuaternion(gun);
+      const aim=new Vector3(0,0,1).applyEuler(new Euler(pitch,heading,0,'YXZ'));
+      assert.ok(aim.distanceTo(axis)<.0001,where+' barrel');
+      assert.ok(arm.frame(right).p.distanceTo(arm.frame(rig.index.get('Head')).p)>.19,where+' clear face');
+    }
+  }
+});
+
+test('the driving view blends into its sightline and releases it without moving the driver',()=>{
+  for(const hz of [20,60,120]){
+    const aim=new CabinAim(),p={mode:'drive',vehicleId:123,angle:-.66};
+    const eye=new Vector3(1,2.45,-7);
+    for(let i=0;i<hz;i++)aim.step(p,true,true,1/hz);
+    const look=new Vector3(1,1.1,0);
+    aim.pitch=-.1;
+    aim.target(look,eye,Math.PI/2);
+    assert.ok(look.distanceTo(new Vector3(8,2.45+7*Math.tan(.1),-7))<.001);
+    assert.equal(p.angle,-.66);
+    for(let i=0;i<hz;i++)aim.step(p,true,false,1/hz);
+    assert.equal(aim.amount,0);
+    assert.equal(aim.raised,false);
+    aim.step({...p,duckAmount:.6},true,true,.1);
+    assert.equal(aim.active,false);
   }
 });
