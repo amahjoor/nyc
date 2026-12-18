@@ -1,3 +1,4 @@
+import {trainingFloor} from './training-gear.js';
 import {markCode,MARK_SCALE} from './wound-mark.js';
 import {packScreenLight} from './handset-light.js';
 import {figureDetail} from './figure-detail.js';
@@ -381,6 +382,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     return pose;
   }
   const group = new THREE.Group(), types = new Map(), props = carriedItems(capacity,false,true,servingReady);
+  const athletes=trainingFloor(group,layers);
   let dailyTime=0,currentRoom=-1;
   group.matrixAutoUpdate=false;
   group.name='People'; group.add(props.group); props.group.traverse(part=>layers.forEach(l=>part.layers.enable(l))); scene?.add(group);
@@ -808,7 +810,16 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         cover<0 && !check && !actor?.onPhone && (clip==='idle' || rest && support?.rest) &&
         idleHabit(actor,look,dailyTime,distance,Boolean(rest));
       let deviceGaze=null,replySmile=0,hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
-      if((response || ride || reaction?.fall || reaction?.brace || cleanup || clearing || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || paying || delivery || notes || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
+      const training=actor && !reaction && !actor.escape && !actor.gone && !job?.turning && distance<NEAR &&
+        (actor.training || job?.training);
+      if(training && entry.rig && fallCount<capacity){
+        const running=training.machine.shape==='treadmill';
+        const pose=stridePose(entry,running?training.drill.id:'idle',time,fallSample,fitted,null,true);
+        athletes.pose(training,entry.rig,pose,matrix,tick,dailyTime,job?.time);
+        writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
+        const row=-(++fallCount);
+        to.anim.setXYZ(at,row,row,0);
+      }else if((response || ride || reaction?.fall || reaction?.brace || cleanup || clearing || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || paying || delivery || notes || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
         const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || browsing || shelf || examine || exchanging || cutting || delivery && !job.delivery.seated || (wine || receipt) && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
         if(cleanup)motion.blend(base,motion.sample('kneel',time,transition),crouchAmount(cleanup),base);
         if(working && prep.stage==='carry' && from && fade>0){
@@ -1191,7 +1202,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       return true;
     },
     end(){
-      umbrellas?.end();bags.end();
+      umbrellas?.end();bags.end();athletes.finish(tick);
       // Sent whole: three's way of sending rows first asks the card for three of its settings, and each answer waits
       // for the card to finish everything it has been handed.
       if(fallCount>falls.image.height){
@@ -1223,6 +1234,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         uploadInstances(to.mesh.instanceMatrix,to.mesh.count);
       }},
     dispose(){
+      athletes.finish();
       disposed=true;poses.dispose();falls.dispose();queue.clear();props.dispose();umbrellas?.dispose();bags.dispose();
       for(const entry of types.values())if(entry?.near)disposeEntry(entry);
       types.clear();group.removeFromParent();

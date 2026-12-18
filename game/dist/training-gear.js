@@ -1,4 +1,5 @@
 import {Group,Vector3} from './vendor/three.module.min.js';
+import {memberClock} from './training-stations.js';
 import {roomPoint} from './room.js';
 import {Parts} from './transport-models.js';
 import {fitWorkout} from './workout-motion.js';
@@ -60,7 +61,8 @@ function kitFor(body,a,m,layer){
       p.box([s*.297*h,m.footRest/2,.44*h],[.205,m.footRest,.325],grip);
     root.add(p.finish());
   }
-  root.traverse(obj=>obj.layers.enable(layer));
+  const layers=Array.isArray(layer)?layer:[layer];
+  root.traverse(obj=>layers.forEach(l=>obj.layers.enable(l)));
   body.mesh.add(root);
   const dispose=()=>{
     root.removeFromParent();
@@ -75,9 +77,9 @@ function kitFor(body,a,m,layer){
 
 // Held objects follow actual fitted finger contacts even while getting on
 // or off. The other end of each cable stays on its pulley in room space.
-export function showWorkout(body,pose,a,layer){
+export function showWorkout(body,pose,a,layer,owner=null){
   const m=fitWorkout(body.rig,pose,a);
-  a.view.group?.userData.train?.(a,m);
+  a.view.group?.userData.train?.(a,m,owner);
   if(!m || !(m.footRest || m.handles[0]?.item))return;
   const kit=body.trainingKit??=kitFor(body,a,m,layer);
   const weight=Math.min(1,a.blend*2);
@@ -94,4 +96,37 @@ export function showWorkout(body,pose,a,layer){
       cord.quaternion.setFromUnitVectors(up,diff.normalize());
     }
   }
+}
+
+// The crowd is GPU instanced. Keep just the attachment transform for
+// each set being drawn. Dropping out of view or getting interrupted
+// returns that set's machine without moving a neighbour's equipment.
+export function trainingFloor(group,layers){
+  const members=new Map();
+  function release(a,body){
+    a.view.group?.userData.train?.(null,null,a);
+    a.cleanup?.();
+    body.mesh.removeFromParent();
+    members.delete(a);
+  }
+  function pose(a,rig,local,matrix,tick,time,remaining){
+    let body=members.get(a);
+    if(body && body.rig!==rig){release(a,body);body=null;}
+    if(!body){
+      const mesh=new Group();
+      mesh.matrixAutoUpdate=false;
+      group.add(mesh);
+      body={mesh,rig};
+      members.set(a,body);
+    }
+    body.tick=tick;
+    body.mesh.matrix.copy(matrix);
+    body.mesh.matrixWorldNeedsUpdate=true;
+    memberClock(a,time,remaining);
+    showWorkout(body,local,a,layers,a);
+  }
+  function finish(tick){
+    for(const [a,body] of members)if(body.tick!==tick)release(a,body);
+  }
+  return {pose,finish};
 }

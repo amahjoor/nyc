@@ -112,3 +112,29 @@ export function stationPath(view,t,from,actor){
   }
   return best;
 }
+
+// Regulars and visitors share the same anchors and drill clock as a player.
+// A visitor gets a short set and steps back down. A regular works at a
+// station in a row of identical machines, leaving a spare of that kind.
+export function memberSet(view,machine,random){
+  const drills=stationFor(machine).drills;
+  const unused=drills.filter(d=>!view.actors.some(p=>p.training?.drill===d));
+  const choices=unused.length?unused:drills;
+  const drill=choices[Math.floor(random()*choices.length)];
+  const period=drill.period*(.93+.16*random());
+  const mount=['weightBench','reformer','exerciseMat'].includes(machine.shape)?1.14:.72;
+  const reps=Math.max(3,Math.round(6.6/period));
+  return {view,machine,drill,period,load:drill.load,spot:trainingSpot(view.plan,machine),
+    mount,duration:2*mount+period*reps,offset:random()*period*reps,phase:0,blend:0};
+}
+
+export function memberClock(a,time,remaining){
+  const visiting=remaining!=null;
+  const t=visiting?a.duration-remaining:time+a.offset;
+  const u=visiting?Math.min(1,Math.max(0,Math.min(t,remaining)/a.mount)):1;
+  const turns=Math.max(0,t-(visiting?a.mount:0))/a.period;
+  a.blend=u*u*(3-2*u);
+  a.round=Math.floor(turns);
+  a.stage=u===1?'set':t<a.mount?'mount':'dismount';
+  a.phase=u===1?turns-a.round:0;
+}

@@ -160,7 +160,13 @@ test('fitness chains and studios keep their equipment and a route from the door 
     populateShop(view);
     assert.ok(view.clerk && !view.clerk.spot.treadmill);
     const runners = view.actors.filter(actor => actor.spot.treadmill);
-    assert.equal(Boolean(runners.length), Boolean(holds(room, 'treadmill').length));
+    assert.equal(Boolean(runners.length), holds(room,'treadmill').length>1);
+    const taken=new Set(view.actors.map(actor=>actor.spot.equipment).filter(Boolean));
+    for(const machine of taken)assert.ok(holds(room,machine.shape).some(t=>!taken.has(t)),label);
+    for(const actor of view.actors.filter(a=>a.training)){
+      assert.equal(actor.training.machine,actor.spot.equipment);
+      assert.ok(Math.abs(actor.heading-actor.training.spot.angle)<.001);
+    }
     for (const { spot } of runners) assert.ok(holds(room, 'treadmill').some(t => spot.a === t.a && Math.abs(spot.b - t.b) < .2 && spot.db === -t.face[1]));
     if (deep >= 10) {
       if (name === 'Planet Fitness' && width >= 7) assert.ok(holds(room, 'treadmill').some((t,i,all) => all.some(other => t.b === other.b && t.a !== other.a)));

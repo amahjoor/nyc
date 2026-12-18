@@ -1,3 +1,4 @@
+import {memberSet} from './training-stations.js';
 import {leavePhoneOut,workCorner} from './cafe-desk.js';
 import {glassPlace,guestGlass} from './tableware.js';
 import {tableForSeat} from './dining-place.js';
@@ -102,9 +103,9 @@ export function populateShop(view, tones) {
     const [x, z] = roomPoint(room, spot.a, spot.b);
     const [fx,fz] = roomPoint(room,spot.a+spot.da,spot.b+spot.db);
     const staff = (room.staff.includes(spot) && spot.role!=='dj') || spot.fixture?.manicure==='artist';
-    const look = dress(spot.treadmill ? 'athletic' : staff ? 'staff' : spot.recital || room.finish?.night?'evening':'casual',
+    const look = dress(spot.equipment ? 'athletic' : staff ? 'staff' : spot.recital || room.finish?.night?'evening':'casual',
       random, tones?.(x, z),room.finish?.night ? .84 : .3);
-    look.kit &= KIT.longHair | KIT.shortSleeves | KIT.woman | (spot.treadmill ? KIT.shorts : 0);
+    look.kit &= KIT.longHair | KIT.shortSleeves | KIT.woman | (spot.equipment ? KIT.shorts : 0);
     if(staff)dressStaff(look,room,spot.role);
     const carry=sitting && servings.length?servings[view.actors.length%servings.length]:null;
     // This cast and their looks are seeded by the room. Preserve the same
@@ -214,12 +215,21 @@ export function populateShop(view, tones) {
     }
   }
   if (room.style === 'gym') {
-    const belts = room.things.filter(t => t.shape === 'treadmill');
-    const runners = Math.min(2, Math.ceil(belts.length / 4));
-    for (let i = 0; i < runners; i++) {
-      const belt = belts.splice(Math.floor(random() * belts.length), 1)[0], [fa, fb] = belt.face;
-      person({ a: belt.a + .13 * fa, b: belt.b + .13 * fb, da: -fa, db: -fb,
-        lift: .265, equipment: belt, treadmill: true, cadence: .86 + random() * .23, offset: random() * 3 }, false);
+    let slots=2;
+    for(const shape of ['treadmill','spinBike','reformer','exerciseMat','weightBench']){
+      const row=room.things.filter(t=>t.shape===shape);
+      const count=Math.min(slots,row.length-1,Math.ceil(row.length/4));
+      for(let i=0;i<count;i++){
+        const machine=row.splice(Math.floor(random()*row.length),1)[0];
+        const set=memberSet(view,machine,random),{spot}=set;
+        const [fa,fb]=machine.face||[0,-1];
+        const reverse=shape==='weightBench' || shape==='reformer';
+        const actor=person({a:spot.a,b:spot.b,da:reverse?fa:-fa,db:reverse?fb:-fb,
+          lift:spot.up,equipment:machine,treadmill:shape==='treadmill',cadence:.86+random()*.23,offset:random()*3},false);
+        actor.training=set;
+        slots--;
+      }
+      if(!slots)break;
     }
   }
   if(mode==='cafe' && !bakery)workCorner(view);
@@ -349,7 +359,7 @@ function planEscape(view, actor, blocker) {
   } else {
     escape.retry = .8;
     view.exits = view.fineExits = null;
-    if (!actor.sitting && !(actor.spot?.treadmill && actor.lift)) return;
+    if (!actor.sitting && !(actor.spot?.equipment && actor.lift)) return;
     // A blocked doorway need not keep someone on their chair or machine.
     const floor = [];
     for (let da=-1.5; da<=1.5; da+=.25) for (let db=-1.5; db<=1.5; db+=.25) {
@@ -363,7 +373,7 @@ function planEscape(view, actor, blocker) {
   if (actor.sitting) {
     actor.seat = {...actor.spot,x:actor.x,z:actor.z,y:view.floor,fromX,fromZ,fromY:view.floor,
       path:{length:0,points:[]},fromAngle:actor.heading,turn:0,duration:.68,progress:1,weight:1,leaving:true};
-  } else if (actor.spot?.treadmill && actor.lift > 0) {
+  } else if (actor.spot?.equipment && actor.lift > 0) {
     escape.dismount = {x:actor.x,z:actor.z,toX:fromX,toZ:fromZ,lift:actor.lift,age:0,duration:.55};
     actor.heading = Math.atan2(fromX-actor.x,fromZ-actor.z);
     actor.clip = 'walk'; actor.stride = .6;

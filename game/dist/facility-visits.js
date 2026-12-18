@@ -1,3 +1,4 @@
+import {memberSet,stationBusy,stationFor,stationPath} from './training-stations.js';
 import {deliverCourse,interruptedDelivery,spillOnFall,stepSpills} from './service-spill.js';
 import {clearingLoad,busTable,clearSurface} from './clearing.js';
 import {lidProfile,lidContact} from './drink-profile.js';
@@ -750,30 +751,36 @@ function* jeweler(v) {
   }
 }
 
-const trainingShapes=['spinBike','treadmill','exerciseMat','reformer','barbellRack','cableStation','dumbbells'];
 function* workout(v) {
-  const {view,person}=v, machines=v.room.things.filter(t=>trainingShapes.includes(t.shape));
-  if(!machines.length)return;
-  const fixed=new Set(view.actors.filter(a=>!a.gone).map(a=>a.spot.equipment));
-  let machine;
-  while(!(machine=machines.find(t=>!view.claims.has(t) && !fixed.has(t)))) {
-    if(machines.every(t=>fixed.has(t)))return;
-    yield pause(person,'waiting for equipment',.5,null,'idle');
+  const {view,person}=v,room=v.room;
+  const choices=room.things.filter(stationFor);
+  const first=Math.floor(view.random()*choices.length);
+  let machine,route;
+  for(let attempt=0;attempt<4 && !machine;attempt++){
+    const start=floorAt(view,person);
+    for(let i=0;i<choices.length;i++){
+      const next=choices[(i+first)%choices.length];
+      if(stationBusy(view,next))continue;
+      route=stationPath(view,next,start,person);
+      if(route){machine=next;break;}
+    }
+    if(!machine)yield pause(person,'waiting for equipment',.61,null,'idle');
   }
+  if(!machine)return;
   view.claims.set(machine,v);v.display=machine;
-  const [da,db]=machine.face||[0,-1], type=machine.shape;
-  const mounted=['spinBike','treadmill','exerciseMat','reformer'].includes(type);
-  // Mount from the aisle beside the machine, away from the window and console.
-  const side=shopAisle(view).nearest(mounted ?
-    {a:machine.a-Math.sign(machine.a||1)*(machine.w/2+.42),b:machine.b+.12} : caseApproach(machine));
-  yield walking(person,side,'approaching equipment');
-  const position={a:machine.a+da*.16,b:machine.b+db*.16};
-  const height={treadmill:.265,exerciseMat:.054,spinBike:.12,reformer:.49}[type]||0;
-  if(mounted)yield {actor:person,point:position,path:[position],at:0,phase:'mounting equipment',rise:height};
-  const forward=mounted?{a:position.a-da,b:position.b-db}:machine;
-  const clip={spinBike:'cycle',treadmill:'jog',exerciseMat:'stretch',reformer:'kneel',cableStation:'rowCable',barbellRack:'rowCable',dumbbells:'curlWeight'}[type]||'reach';
-  yield pause(person,'training',7,forward,clip);
-  if(mounted)yield {actor:person,point:side,path:[side],at:0,phase:'stepping off equipment',rise:0};
+  const {end,spot,path}=route;
+  const set=memberSet(view,machine,view.random);
+  yield walking(person,end,'approaching equipment',path);
+  const step=dist(end,spot)>.015 || spot.up>0;
+  if(step)yield {actor:person,point:spot,path:[spot],at:0,phase:'mounting equipment',rise:spot.up};
+  if(dist(floorAt(view,person),spot)<.07){
+    const [fa,fb]=machine.face||[0,-1];
+    const reverse=machine.shape==='reformer' || machine.shape==='weightBench';
+    const forward={a:spot.a+(reverse?fa:-fa),b:spot.b+(reverse?fb:-fb)};
+    const clip=machine.shape==='treadmill'?set.drill.id:'idle';
+    yield {...pause(person,'training',set.duration,forward,clip),training:set};
+  }
+  if(step)yield {actor:person,point:end,path:[end],at:0,phase:'stepping off equipment',rise:0};
   view.claims.delete(machine);v.display=null;
 }
 
@@ -1265,7 +1272,7 @@ function bail(v) {
 function lineUp(view,task,dt){
   const actor=task.actor;
   const facing=facePoint(view,actor,task.face,dt);
-  if(actor.preparation?.task!==task && !task.fitting && !task.exhibit && !task.parcel)return true;
+  if(actor.preparation?.task!==task && !task.training && !task.fitting && !task.exhibit && !task.parcel)return true;
   task.turning=!facing;
   if(!facing)roomPose(actor,'idle',dt);
   return facing;
