@@ -373,9 +373,13 @@ test('purchase, delivery, street driving, parking, recovery and stored cars surv
   const reload=new Ownership(sim);reload.restore(JSON.parse(JSON.stringify(keys.record())));
   assert.equal(reload.collect(offer.id,home.id,home),'');car=sim.cars[0];assert.equal(car.mods.brakes,2);assert.equal(car.plates,2);
   Object.assign(car,{x:6,z:11,angle:.24,destroyed:true,damage:1});
+  car.parkingTicket={site:'street-lot',name:'Lafayette',bay:'B05',entered:320,paidUntil:368};
   const saved=JSON.parse(JSON.stringify(reload.record()));sim.cars=[];
   reload.restore(saved);reload.restoreNearby();reload.restoreNearby();assert.equal(sim.cars.length,1);assert.equal(sim.cars[0].angle,.24);
+  assert.deepEqual(sim.cars[0].parkingTicket,car.parkingTicket);
+  assert.notEqual(sim.cars[0].parkingTicket,car.parkingTicket);
   assert.equal(reload.recover(offer.id),'');assert.equal(sim.cars.length,0);
+  assert.equal(reload.cars.get(offer.id).parkingTicket,undefined);
   assert.equal(reload.parked('dealer')[0].destroyed,false);assert.equal(bank.checking,start-(home.price+offer.price+650)*100);
 });
 

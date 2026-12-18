@@ -134,6 +134,8 @@ export function createPhoneMarketplace({$,service,show,activate,close}) {
     node('page').textContent=(page+1)+' / '+pages;
   }
   function carLocation(car,catalog){
+    const t=car.parkingTicket;
+    if(car.location==='street' && t)return (t.name||'Public parking')+(t.bay?' · Bay '+t.bay:'');
     if(car.location==='street')return 'Parked or driving in the city';
     if(car.location==='dealer')return 'Pickup · '+(catalog.auto.byId.get(car.dealer)?.name||'Dealership');
     return 'Garage · '+(catalog.housing.byId.get(car.location)?.name||'Residence');

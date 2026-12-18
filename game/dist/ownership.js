@@ -1,3 +1,4 @@
+import {savedTicket} from './parking-gate.js';
 import { payFor, formatMoney } from './money.js';
 import { homePlan } from './home-plans.js';
 import { PIECES, furnitureSku, furnitureModel } from './home-catalog.js';
@@ -75,7 +76,7 @@ export class Ownership {
       this.cars.set(c.id,{id:c.id,dealer:c.dealer,make:c.make,model:c.model,name:c.year+' '+c.make+' '+c.model,
         titleId:typeof c.titleId==='string' && /^[a-z0-9-]{8,45}$/i.test(c.titleId)?c.titleId:undefined,
         year:c.year,shape:c.shape,price:c.price,miles:c.miles,factoryNew:Boolean(c.factoryNew),...carFinish(c),location:street?'street':home?c.location:'dealer',
-        ...(street?{x:c.x,z:c.z,angle:c.angle}:{})});
+        ...(street?{x:c.x,z:c.z,angle:c.angle,parkingTicket:savedTicket(c.parkingTicket)}:{})});
     }
     this.revision++;
   }
@@ -250,12 +251,14 @@ export class Ownership {
     for(const car of this.sim.cars) {
       if(!car.personalId)continue;
       const record=this.cars.get(car.personalId);
-      if(record?.location==='street')Object.assign(record,carFinish(car),{x:car.x,z:car.z,angle:car.angle});
+      if(record?.location==='street')Object.assign(record,carFinish(car),{
+        x:car.x,z:car.z,angle:car.angle,parkingTicket:savedTicket(car.parkingTicket)});
     }
   }
   park(home) {
     const live=this.sim.vehicle,record=this.cars.get(live?.personalId);
     if(!record)return 'Bring a car you own to the garage.';
+    if(live.parkingTicket)return 'Leave the public garage before storing your car at home.';
     if(live.flood)return 'Recover the flooded car from Autos first.';
     if(Math.abs(live.speed)>1 || Math.hypot(live.velocityX||0,live.velocityZ||0)>1)return 'Stop the car to park.';
     if(Math.hypot(live.x-home.x,live.z-home.z)>32)return 'Drive to the garage entrance.';
@@ -293,6 +296,7 @@ export class Ownership {
     if(!dollars(this.sim,fee,'Vehicle recovery · '+record.model))return unavailable;
     if(live)this.sim.cars=this.sim.cars.filter(car=>car!==live);
     if(record.destroyed)Object.assign(record,{damage:0,destroyed:false,brokenGlass:0,missingDoors:0});
+    delete record.parkingTicket;
     record.location='dealer';this.changed();return '';
   }
   restoreNearby() {
