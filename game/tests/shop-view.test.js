@@ -302,3 +302,24 @@ test('the room camera clears the mounted machine and respects a second machine b
   for(let i=0;i<60;i++)follow(camera,room,p,Math.PI,.94,0,1/60,null,false,set);
   assert.ok(camera.position.z-z>2.63);
 });
+
+test('mounted camera uses the open aisle and keeps that choice when a person walks through',()=>{
+  const machine={a:-3.4,b:4,w:.56,d:1.14,h:1.17,shape:'spinBike',solid:true};
+  const room={x:0,z:0,width:9,depth:9,floor:0,tx:1,tz:0,nx:0,nz:1,a:-3.4,b:4,things:[machine]};
+  const p={x:-3.4,z:-4,y:0,angle:Math.PI};
+  const view={actors:[]};
+  const set={view,machine,spot:{a:-3.4,b:4,up:0,angle:Math.PI},blend:1,drill:{id:'ride'}};
+  const camera=new THREE.PerspectiveCamera(),follow=createRoomCamera();
+  const update=()=>follow(camera,room,p,Math.PI/2,.94,0,1/60,null,false,set);
+  update();
+  const first=camera.position.clone();
+  assert.ok(first.x>=-4.37 && first.distanceTo(new THREE.Vector3(p.x,1,p.z))>2);
+  view.actors.push({x:first.x,z:first.z});
+  for(let i=0;i<30;i++)update();
+  assert.ok(camera.position.distanceTo(first)<.001);
+  const next=createRoomCamera();
+  next(camera,room,p,Math.PI/2,.94,0,1/60,null,false,{...set});
+  assert.ok(camera.position.distanceTo(first)>.5);
+  for(let i=0;i<90;i++)next(camera,room,p,Math.PI/2,.94,0,1/60,null,false,null);
+  assert.ok(Math.abs(camera.position.z-p.z)<.21);
+});

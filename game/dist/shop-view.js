@@ -18,12 +18,58 @@ export function doorwayFraming(player,room,yaw) {
   return distance+(1-aim)*THREE.MathUtils.smoothstep(outside,.08,.36)*4.4;
 }
 
+// When taking a station, keep the requested orbit if the whole motion
+// will fit. Otherwise find the closest open view of it. Sample at the
+// mounting point only, so a passerby cannot drag the camera along.
+function trainingOrbit(room,set,yaw,focus,slope,ray,bounds,hit){
+  const {spot,view}=set;
+  const margin=.155;
+  const people=[...view.actors||[],...view.visitors||[]]
+    .filter(p=>!p.gone && !p.escape && !p.reaction)
+    .map(p=>roomLocal(room,p.x,p.z));
+  ray.origin.set(spot.a,focus,spot.b);
+  let best=-Infinity,offset=0;
+  for(let i=0;i<=24;i++){
+    const delta=Math.ceil(i/2)*.221*(i%2?-1:1),angle=yaw+delta;
+    const x=-Math.sin(angle),z=-Math.cos(angle);
+    const db=-x*room.nx-z*room.nz,da=x*room.tx+z*room.tz-(room.skew||0)*db;
+    ray.direction.set(da,slope,db);
+    const scale=ray.direction.length();
+    ray.direction.divideScalar(scale);
+    bounds.min.set(-room.width/2+margin,.13,margin);
+    bounds.max.set(room.width/2-margin,(room.ceiling||3.1)-margin,room.depth-margin);
+    let back=ray.intersectBox(bounds,hit)?Math.min(2.72,ray.origin.distanceTo(hit)/scale):0;
+    for(const t of room.things){
+      if(!t.solid || t===set.machine)continue;
+      const low=t.y||0;
+      if(low+t.h+margin<focus+Math.min(0,slope*back))continue;
+      bounds.min.set(t.a-t.w/2-margin,low-margin,t.b-t.d/2-margin);
+      bounds.max.set(t.a+t.w/2+margin,low+t.h+margin,t.b+t.d/2+margin);
+      if(ray.intersectBox(bounds,hit))back=Math.min(back,ray.origin.distanceTo(hit)/scale);
+    }
+    for(const {a,b} of people){
+      const d=(a-spot.a)*da+(b-spot.b)*db;
+      if(d>.23 && d<back+.23 && focus+d*slope<1.96 &&
+          Math.abs((a-spot.a)*db-(b-spot.b)*da)<.48)back=Math.min(back,d-.31);
+    }
+    // Avoid looking from inside the rack or through the heavy bag.
+    const front=Math.cos(angle-spot.angle);
+    if(front<-.64 && ['heavyBag','cableStation','barbellRack','dumbbells'].includes(set.machine.shape))
+      back*=.54;
+    const score=Math.min(back,2.45)-Math.abs(delta)*.325;
+    if(score>best){best=score;offset=delta;}
+    if(best>=2.45-Math.abs(delta)*.325)break;
+  }
+  return offset;
+}
+
 // A continuous orbit for walking, waiting and reaching across the counter.
 // Only geometry limits the boom. A passerby can cross in front of the
 // player without changing the camera, and controls never switch lenses.
 export function createRoomCamera(){
   const ray=new THREE.Ray(),bounds=new THREE.Box3(),hit=new THREE.Vector3();
   let lastRoom=null,reach=0,tilt=0,work=0;
+  let training=null,requested=0,assist=0,correction=0;
   return function update(camera,room,p,yaw,centre,vertical,dt,seat,working=false,workout=null){
     const stairs=room.stairs;
     const sameStairs=stairs && (room.venue?lastRoom?.place===room.place:lastRoom?.property===room.property);
@@ -43,9 +89,21 @@ export function createRoomCamera(){
     centre=THREE.MathUtils.lerp(centre,mat ? .265 : .532,floorWork);
     const floor=room.floor??p.y,focus=p.y-floor+THREE.MathUtils.lerp(1.45,centre+.14+.51*work,inside);
     const pad=.134,b=Math.max(pad,room.b),skew=room.skew||0;
-    const sin=Math.sin(yaw),cos=Math.cos(yaw);
+    const mounted=workout?.spot && workout.view?workout.blend:0;
     let slope=.18+tilt+.39*work+.322*floorWork+(seat?.bed?.lean||0)*.405;
-    const side=(.146+.143*work)*inside;
+    if(mounted){
+      if(training!==workout || Math.abs(yaw-requested)>.137){
+        const centre=mat ? .405:bench ? .672:1.08+workout.spot.up;
+        requested=yaw;
+        assist=trainingOrbit(room,workout,yaw,centre,.18+tilt+(mat || bench ? .322 : 0),ray,bounds,hit);
+        if(training!==workout)correction=assist;
+        training=workout;
+      }
+      correction=THREE.MathUtils.damp(correction,assist,9,dt);
+      yaw+=correction*mounted;
+    }else training=null;
+    const sin=Math.sin(yaw),cos=Math.cos(yaw);
+    const side=(.146+.143*work)*inside*(1-mounted);
     const dx=-sin-side*cos,dz=-cos+side*sin;
     const db=-dx*room.nx-dz*room.nz,da=dx*room.tx+dz*room.tz-skew*db;
     const onStair=stairs && b>room.depth;
@@ -97,13 +155,14 @@ export function createRoomCamera(){
     reach=changed||back<reach?back:THREE.MathUtils.damp(reach,back,10,dt);
     const x=p.x-room.nx*(b-room.b),z=p.z-room.nz*(b-room.b);
     // When the wall shortens the boom, stay above the cook's head.
-    const rise=work*(1-THREE.MathUtils.smoothstep(reach,.14,1.21))*inside;
+    const close=mounted*(1-THREE.MathUtils.smoothstep(reach,.41,2.19));
+    const rise=Math.max(work*(1-THREE.MathUtils.smoothstep(reach,.14,1.21))*inside,close);
     const eye=focus+slope*reach+Math.max(0,2.59-focus-slope*reach)*rise;
     camera.position.set(x+dx*reach,floor+eye,z+dz*reach);
-    const lead=1.44*(1-THREE.MathUtils.smoothstep(reach,.23,1.67));
+    const lead=1.44*(1-THREE.MathUtils.smoothstep(reach,.23,1.67))*(1-mounted);
     const offset=side*reach*.82;
     camera.lookAt(x+sin*lead-cos*offset,floor+focus-(.083+tilt+.31*work)*lead,z+cos*lead+sin*offset);
-    camera.near=.025;camera.fov=57;camera.updateProjectionMatrix();
+    camera.near=.025;camera.fov=57+15*close;camera.updateProjectionMatrix();
   };
 }
 
