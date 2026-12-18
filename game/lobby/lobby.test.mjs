@@ -787,3 +787,18 @@ test('only a seated street cab guest can offer a stop and only the passengers se
   ask(outside,'Change an active trip');
   await guest.rows(()=>true);assert.deepEqual(requests,[result]);
 });
+
+test('vendor clothes and accessories survive an account round trip without a character rebuild',async t=>{
+  const {vendorWear}=await import('../dist/street-goods.js');
+  const inbox=mailbox(),store=openAccounts(':memory:',inbox);
+  t.after(()=>store.close());
+  const {token}=await register(store,inbox,'street_visitor');
+  const rpc=(method,data={})=>store.request(method,data,token);
+  let player=await rpc('save',{revision:0,design:{v:2}});
+  for(const item of vendorWear){
+    await rpc('save',{revision:player.revision,design:{...player.design,...item.design},acceptPrice:0});
+    player=await rpc('profile');
+    for(const [key,value] of Object.entries(item.design))assert.equal(player.design[key],value,item.name);
+    assert.equal(player.balance,0);
+  }
+});
