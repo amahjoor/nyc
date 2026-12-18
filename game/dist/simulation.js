@@ -3715,7 +3715,8 @@ export class Simulation {
 
   _traffic(car, dt,drivers,index) {
     if (!car._edge) return;
-    car.siren = car.type === 'police' && this.police.responding(car);
+    car.siren = car.type==='police' ? this.police.responding(car) :
+      Boolean(car.unit==='medical' && car._response && !car._response.brake);
     if(car._bypass && driveDetour(this,car,dt))return;
     car._wait = Math.max(0, car._wait - dt);
     let edge = car._edge, lane = car._lane || 0;
@@ -3813,7 +3814,7 @@ export class Simulation {
     if(!guided)car.angle+=clamp(delta,-1.9*dt,1.9*dt);
     const pace=car._pace??.5,wet=clamp(this.roadWetness,0,1);
     let desiredSpeed=guided?Math.min(car._cruise,Math.sqrt((2.63+.64*pace)/Math.max(.001,Math.abs(curvature)))):
-      (car.siren?this.police.cruise():car._cruise)/(1+Math.abs(delta)*1.8);
+      (car.siren && car.type==='police'?this.police.cruise():car._cruise)/(1+Math.abs(delta)*1.8);
     if(arc && station<arc.length-1){
       const entry=(2.01+.77*pace)*arc.r;
       desiredSpeed=Math.min(desiredSpeed,Math.sqrt(entry+3.85*Math.max(0,-station-2.45)));
@@ -3826,7 +3827,7 @@ export class Simulation {
     desiredSpeed=Math.min(desiredSpeed,parkingSpeed,rideLimit,treeLimit);
     if (car._wait > 0 || car.siren && car._sceneBrake) desiredSpeed = 0;
     // Signals and stop signs. A patrol answering a call goes through.
-    const glance = car.type === 'police' || car.hired || car.errand ? -1 : phoneGlance(car,this.elapsed);
+    const glance = car.type === 'police' || car.hired || car._response || car.errand ? -1 : phoneGlance(car,this.elapsed);
     car.onPhone = glance >= 0;
     const halfLength = (car.identity?.asset?.design?.L ?? 4.6) / 2;
     // Stop the nose just short of the actual end of the booked route
@@ -3912,7 +3913,7 @@ export class Simulation {
           }
         }
         // From two stars a patrol does not brake for the car it is chasing.
-        if (car.siren && other.controlled && this.police.rams) continue;
+        if (car.type==='police' && car.siren && other.controlled && this.police.rams) continue;
         // Nor, once it has pulled out to pass, for the queue it is squeezing by.
         if (car._passing > 0 && !other.controlled && other.type !== 'police') continue;
         const bumperGap = along - halfLength - (other.identity?.asset?.design?.L ?? 4.6) / 2;
