@@ -137,6 +137,25 @@ test('an angled queue on Chrystie breaks a nose-to-door deadlock and files back 
   assert.ok(reversed && taxi.z>40 && next.z>28);
 });
 
+test('the outside queue clears its rear quarter at the Canal Street bend before steering back in',()=>{
+  const sim=new Simulation({bounds:{minX:-1550,maxX:550,minZ:-550,maxZ:550},
+    roads:[{id:1,name:'Canal',width:12.8,kind:'residential',roadwayType:1,fromLevel:13,toLevel:13,oneway:'yes',
+      points:[[-720.91,-194.89],[-784.87,-255.53],[-794.18,-256.01],[-944.18,-255.44]]}],
+    buildings:[],spawn:{x:-726,z:-169,angle:0},missionPoints:[]});
+  const [a,b,c]=sim._graph.edges;
+  const turning=sim._makeCar('outside','sedan',{x:-785.09,z:-252.28},-2.106,a);
+  const next=sim._makeCar('inside','sedan',{x:-782.56,z:-253.41},-1.725,b);
+  const kerb=sim._makeCar('parked','sedan',{x:-785.5,z:-248.1},-2.33);
+  turning._lane=1;
+  sim.cars=[turning,next,kerb];sim.fitRoads(()=>'road',1);
+  for(let i=0;i<60*12;i++){
+    sim.step({},1/60);
+    assert.equal(sim._vehicleHit(turning),null);
+    assert.equal(sim._vehicleHit(next),null);
+  }
+  assert.ok(turning._edge===c && next._edge===c && next.x< -820);
+});
+
 test('no reversing into a pedestrian, and no driving through an oncoming car',()=>{
   const {sim,lead,opposing,step}=street({at:4.4,width:6.6,hired:true});
   Object.assign(sim.player,{x:lead.x,z:-3.12});

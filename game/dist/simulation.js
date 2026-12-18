@@ -2310,7 +2310,20 @@ export class Simulation {
       else if (!(car.type === 'police' && this.police.drive(car, dt))) this._traffic(car, dt,drivers,i);
       if (car.x === x && car.z === z && car.angle === angle) continue;
       drivers?.moved(i,car);
-      const hit = this._vehicleHit(car,drivers?.around(i,2*(CAR_HALF_AXLE+CAR_RADIUS)));
+      const nearby=drivers?.around(i,2*(CAR_HALF_AXLE+CAR_RADIUS));
+      let hit = this._vehicleHit(car,nearby);
+      // On the inside of a bend two queues can come door to door.
+      // The tail swings into the other car as the front wheels turn.
+      // Try creeping straight ahead until the rear axle clears it.
+      if(hit && car._edge && !car._bypass && !car._loose && car.speed>0 && car.speed<2.4 &&
+         car.angle!==angle && !hit.bus && (hit.car.x-x)*Math.sin(angle)+(hit.car.z-z)*Math.cos(angle)<-.45){
+        const yaw=car.angle;
+        car.angle=angle;
+        if(!this._vehicleHit(car) && !this._carContact(car.x,car.z,angle,car)){
+          car._steering=car.yawRate=car.lateralAcceleration=0;
+          hit=null;
+        }else car.angle=yaw;
+      }
       if (hit) {
         // Reject the approaching pose. A car already touching can pull away.
         if ((car.x - x) * hit.nx + (car.z - z) * hit.nz <= 0) {
