@@ -361,3 +361,20 @@ test('the dining room orbit keeps both fighters in view without cutting when one
     assert.ok(camera.position.distanceTo(before)<.54);
   }
 });
+
+test('a lamp behind the player allows a shoulder view and a corner cannot push it through a wall',async()=>{
+  const {streetShoulder}=await import('../dist/shop-view.js');
+  const eye={x:0,z:-.15},person={x:0,z:0},state={};
+  const obstacle=(x,z)=>Math.hypot(x,z+.566)<.315 || x>.04;
+  assert.ok(streetShoulder(eye,person,0,1,obstacle,state)>0);
+  assert.ok(eye.x<0 && Math.hypot(eye.x,eye.z)>1);
+  for(let a=0;a<=1;a+=.04)assert.equal(obstacle(eye.x*a,eye.z*a),false);
+  const steady={...eye};
+  eye.x*=.81;
+  streetShoulder(eye,person,0,1,obstacle,state);
+  assert.deepEqual(eye,steady);
+  assert.equal(streetShoulder(eye,person,0,1,()=>false,state),0);
+  eye.x=0;eye.z=-.3;
+  assert.ok(streetShoulder(eye,person,0,1,()=>true,state)>1);
+  assert.deepEqual(eye,{x:0,z:-.3});
+});

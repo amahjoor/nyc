@@ -340,3 +340,34 @@ export function renderEnclosedShop(gfx,view,rooms,exterior) {
     if(map){map.autoUpdate=auto;map.needsUpdate=dirty;}
   }
 }
+
+// A narrow pole directly behind a pedestrian can force the damped camera
+// closer than the avatar's shoulders. Look round that pole on the same side
+// until it clears. This only moves the lens, never the movement yaw.
+export function streetShoulder(eye,p,fx,fz,blocked,state){
+  const span=Math.hypot(eye.x-p.x,eye.z-p.z);
+  if(span>=.78 && !(state.shoulderHeld && span<1.52 && blocked(p.x-.60*fx,p.z-.60*fz,.60))){
+    state.shoulderHeld=false;
+    return 0;
+  }
+  state.shoulderHeld=true;
+  const first=state.shoulderSide||1;
+  for(const angle of [.42,.77,1.13,1.39]){
+    for(const side of [first,-first]){
+      const c=Math.cos(angle),s=Math.sin(angle)*side;
+      const x=fz*s-fx*c,z=-fx*s-fz*c;
+      let clear=true;
+      for(let i=1;i<=4;i++){
+        const d=.328*i;
+        if(blocked(p.x+d*x,p.z+d*z,d)){clear=false;break;}
+      }
+      if(!clear)continue;
+      state.shoulderSide=side;
+      eye.x=p.x+1.312*x;eye.z=p.z+1.312*z;
+      return .87;
+    }
+  }
+  // In a genuinely tight corner, keep the lens inside the free space
+  // and aim past the head. The caller clips the back of the jacket.
+  return 1.66;
+}

@@ -138,7 +138,7 @@ import { fleeShop, inviteCustomer, populateShop, roomOccupantHit } from './shop-
 import { createStorefronts } from './storefronts.js';
 import {allowsMelee,indoorTarget} from './room-combat.js';
 import { seatedListener } from './table-company.js';
-import { createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from './shop-view.js';
+import { createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, streetShoulder, createRoomCamera } from './shop-view.js';
 import { talkDestination } from './street-intent.js';
 import { warmStreetModel } from './street-talk.js';
 import { streetKey } from './npc-character.js';
@@ -4751,6 +4751,15 @@ function updateCamera(dt,roomTilt) {
     const lead=1.45*(1-THREE.MathUtils.smoothstep(safeDistance,.22,1.35));
     cameraTarget.x+=backX*lead;cameraTarget.z+=backZ*lead;
     camera.near=THREE.MathUtils.lerp(.025,.15,THREE.MathUtils.smoothstep(safeDistance,.42,1.35));
+  }
+  if(walking && !sim.seat && !onPitch && !p.move && !p.water && doorwayDistance>=1.9 && fromSeat<.03){
+    const lead=streetShoulder(camera.position,p,backX,backZ,cameraContact,chaseHeight);
+    if(lead){
+      cameraTarget.x+=backX*lead;cameraTarget.z+=backZ*lead;
+      cameraTarget.y+=.31;
+      camera.position.y=Math.max(camera.position.y,chaseHeight.height+1.51);
+      if(lead>1)camera.near=Math.hypot(camera.position.x-p.x,camera.position.z-p.z)+.28;
+    }
   }
   if(streetFrame>0 || rideFrame>0){
     const height=camera.position.y;
