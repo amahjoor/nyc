@@ -77,6 +77,7 @@ import { createTransportScene } from './transport-models.js';
 import { advanceHours } from './city-clock.js';
 import { createTaxiTalk } from './taxi-talk.js';
 import { FISHING_SPOTS, PierFishing } from './fishing.js';
+import { showWorkout } from './training-gear.js';
 import { createGym } from './workout-ui.js';
 import { createFishingGear } from './fishing-gear.js';
 import { fishingCamera, rodButton, showFishing } from './fishing-view.js';
@@ -2642,6 +2643,7 @@ function dressPlayer() {
     if(key!==playerDesign)return;
     built.look.hair=playerHairColour;built.look.brows=design.browColour || playerHairColour;
     if(playerBody){
+      playerBody.trainingKit?.dispose();
       scene.remove(playerBody.mesh);disposeRestraints(playerBody);playerBody.dispose();
       playerGun?.traverse(part=>{part.geometry?.dispose();part.material?.dispose();});
     }
@@ -2653,7 +2655,7 @@ function dressPlayer() {
   }).catch(error=>{if(key===playerDesign)playerDesign='';console.warn('The player could not be drawn:',error);});
 }
 /** Put the player's body where the player is, in the pose for what they are doing. */
-let traversalPose,pickupBlendPose,strokePose,ladderPose;
+let traversalPose,pickupBlendPose,strokePose,ladderPose,treadmillPose;
 function showPlayer(dt,p,floor,eyeView,riding) {
   const mesh=playerBody.mesh;
   const lensActive=phoneCameraActive();
@@ -2721,8 +2723,9 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     clearance:p.grounded?0:p.airGap,landingAge:contact?.age,
     guard: (p.guard || 0) > 0, aim: armed && (!eyeView || !striking) && gunRaised(), held, heldTime, seat,
   });
+  const exercise=sim.workout.active;
   // The phone can look back at this body even when the gameplay camera hides it.
-  if(!mesh.visible && !lensActive && !onlineLobby?.joined && !(eyeView && (p.reaction || traversing)))return;
+  if(!mesh.visible && !exercise && !lensActive && !onlineLobby?.joined && !(eyeView && (p.reaction || traversing)))return;
   mesh.position.set(p.x,floor+(p.lift||0)+(riding?.25:0),p.z);mesh.rotation.set(0,p.angle,0);
   const payment=sim.shopping.payment;
   const carry=!interaction?.reading && !p.reaction && p.mode==='walk' && !held && !take && !armed && !p.move && !p.swing ? (payment?payment.tender || 'cash':sample?.prop || pizzaShift?.carry || courierBag(sim.mission) || p.carry) : null;
@@ -2824,10 +2827,16 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const bite=eating && !phoneHand?.amount && !ending && playerBody.rig.lips &&
     (carry.startsWith('plate-hand-') || carry==='fork' && seat && sim.shopping.eating.table && sim.shopping.eating.setting);
   const eatingPlate=eating && !eating.handheld && carry.startsWith('plate-');
+  if(exercise?.blend && exercise.machine.shape==='treadmill'){
+    const clip=exercise.drill.id;
+    treadmillPose??=moves.newPose();
+    moves.sample(clip,exercise.phase*2*moves.clip(clip).seconds,treadmillPose);
+    moves.blend(pose,treadmillPose,exercise.blend,pose);
+  }
   beforeBrace(p.reaction,playerFitted);
   beforeDrop(p.reaction,playerFitted);
   fitPose(moves,playerBody.rig,pose,playerFitted,seat,eating?.glass||bite||stock||boxed?null:carry,eatingPlate && !phoneHand?.amount?0:lift);
-  const natural=!p.stealth && !p.cover && !grabbedPerson && !(p.guard>0) && !pickup?.active && !animator.playing;
+  const natural=!exercise?.blend && !p.stealth && !p.cover && !grabbedPerson && !(p.guard>0) && !pickup?.active && !animator.playing;
   if((striding || traversing || animator.jump) && natural){
     // Crossfade shoe corrections over the same frames as the traversal clip.
     const settle=traversing ? THREE.MathUtils.smoothstep(p.move.t/p.move.T,.83,1) : 1;
@@ -2910,6 +2919,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(sim.fishing?.active){
     mesh.updateMatrix();fishingGear?.fit(playerBody.rig,playerFitted,mesh.matrix);
   }
+  if(exercise)showWorkout(playerBody,playerFitted,exercise,ROOM_LAYER);
   playerBody.pose(playerFitted,dt,!driving && !p.water && !sim.seat && !p.reaction?.fall);
   updateRestraints(playerBody,held==='cuffed' && (ending==='busted' || arrest>.92));
   fitStrikeContact(playerBody,sim.meleeAction);
@@ -3779,7 +3789,7 @@ function syncScene(dt,controls,fieldApproach) {
   // own height follows the ground outside, which on a sloping block is lower at one end of the shop: left to that, their
   // feet (and any shoes being tried on) sink into the floorboards. A jump or a fall still shows as one.
   const roomFloor=sim.room?roomGroup?.userData.floorY:undefined;
-  const playerFloor=Number.isFinite(roomFloor)&&!sim.room?.stairs&&!sim.room?.core&&p.grounded!==false&&!p.reaction&&Math.abs((p.y??roomFloor)-roomFloor)<.75?roomFloor:p.y??roomGroup?.userData.floorY??0;
+  const playerFloor=!sim.workout.active&&Number.isFinite(roomFloor)&&!sim.room?.stairs&&!sim.room?.core&&p.grounded!==false&&!p.reaction&&Math.abs((p.y??roomFloor)-roomFloor)<.75?roomFloor:p.y??roomGroup?.userData.floorY??0;
   if(storefronts)for(const view of storefronts.occupiedFloors){
     if(view.plan.grocerySlots)view.shopping=sim.shopping;
     view.group.userData.slideCooler?.(view,interaction?.browse,dt);
@@ -4212,7 +4222,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
     let sightPitch=headPitch;
     const set=sim.workout.active;
     if(set){
-      const tilt=['reformer','weightBench'].includes(set.machine.shape)?-1.036:
+      const tilt=set.machine.shape==='reformer' ? -.288 : set.machine.shape==='weightBench' ? -.854 :
         ['push','climber'].includes(set.drill.id) ? 1.06 : set.drill.id==='pull' ? -.48 : .19;
       sightPitch=clamp(headPitch+set.blend*tilt,-1.48,1.4);
     }

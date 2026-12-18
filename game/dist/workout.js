@@ -63,6 +63,8 @@ export class Workout {
     const a=this.active;
     if(!a)return;
     const sim=this.sim;
+    a.view.group?.userData.train?.(null);
+    a.cleanup?.();
     if(dismount && sim.doorway===a.view && sim.room && sim.player.mode==='walk'){
       if(a.stage!=='approach')this.place(a.end,0,sim.player.angle);
       sim.player.velocityX=sim.player.velocityZ=sim.player.speed=0;

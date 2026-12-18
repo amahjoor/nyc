@@ -67,7 +67,7 @@ export function trainingSpot(r,t){
   const [fa,fb]=t.face??[0,-1];
   const offset={
     treadmill:.165,spinBike:t.d*.20,exerciseMat:0,reformer:0,weightBench:.262,
-    barbellRack:.075,heavyBag:1.02,cableStation:t.d*.5+.414,
+    barbellRack:.425,heavyBag:.96,cableStation:t.d*.5+.414,
     dumbbells:(fa?t.w:t.d)*.5+.528,
   }[t.shape];
   const reverse=t.shape==='weightBench' || t.shape==='reformer';
