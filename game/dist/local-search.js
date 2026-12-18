@@ -36,6 +36,9 @@ const TRADE_QUERIES = new Map(Object.entries({
 
 const plain = text => String(text ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC').toUpperCase().replace(/['’`]/g, '').replace(/[^\p{L}\p{M}\p{N}&@/+]+/gu, ' ').replace(/\s+/g, ' ').trim();
 
+/** Preserve the search category for door matching but print a human-readable label. */
+export const resultName = place => [place.name, place.categoryName||place.what, place.detail, place.borough].filter(Boolean).join(' · ');
+
 /** Match the city's named arrival points, preserving their coordinates and travel options. */
 export function matchPresets(query, presets, { exact = false } = {}) {
   const name = plain(query);

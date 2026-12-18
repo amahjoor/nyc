@@ -3,7 +3,7 @@ import {streetDistance} from './street-distance.js';
 import { TransitMap } from './transit-map.js';
 import { airports } from './airport-data.js';
 import { searchDestinations } from './geocoder.js';
-import { matchPresets, parseQuery } from './local-search.js';
+import { matchPresets, parseQuery, resultName } from './local-search.js';
 import { MapKey } from './map-key.js';
 import { createPlaceLayer, MAP_CATEGORIES, PLACE_BADGE_SPAN, markerScale, placeMarks, drawPlaceMarks } from './map-places.js';
 import { blipOf, thinBlips, drawBlips, blipOpen } from './map-blips.js';
@@ -14,7 +14,6 @@ const finitePoint = point => point && Number.isFinite(point.x) && Number.isFinit
 const distanceText = meters => meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
 const pointsOf = route => route?.ok !== false && Array.isArray(route?.points) ? route.points : [];
 const overlaps = (a, b) => a.maxX >= b.minX && a.minX <= b.maxX && a.maxZ >= b.minZ && a.minZ <= b.maxZ;
-const resultName = place => [place.name, place.what, place.detail, place.borough].filter(Boolean).join(' · ');
 const searchMarkerRadius = 5;
 const placeBadgeSize = 22;
 

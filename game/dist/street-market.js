@@ -184,4 +184,5 @@ export const marketStops=[
     keywords:'Canal Street market fake bags knockoffs Chinatown',kind:'canal'},
   ...mainCarts.map(p=>({...p,keywords:'Halal cart food gyro over rice 24 hours '+p.address,hours:'Open 24 hours'}))
 ].map(p=>({name:p.name,x:p.x,z:p.z,keywords:p.keywords,kind:'place',what:p.kind,
+  categoryName:p.kind==='halalcart'?'Halal cart':p.kind==='pugbooth'?'Pug booth':'Street market',
   detail:p.address+' · '+p.hours}));

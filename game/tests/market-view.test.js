@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from '../dist/vendor/three.module.min.js';
 import {mainCarts,canalMarket,pugBooth,vendorAt,marketPoint,marketStops} from '../dist/street-market.js';
 import {createStandMesh,vendorOf} from '../dist/stands.js';
-import {matchPresets} from '../dist/local-search.js';
+import {matchPresets,resultName} from '../dist/local-search.js';
 
 const stand=(place,x=10)=>({kind:place.kind,place,x,z:-108,nx:0,nz:-1,tx:1,tz:0});
 test('reach is measured from the wares, only on the customer side of a cart',()=>{
@@ -24,6 +24,8 @@ test('map searches resolve the street markets and include hours',()=>{
   assert.equal(matchPresets('canal market',marketStops)[0].what,'canal');
   const carts=matchPresets('Halal cart',marketStops);
   assert.equal(carts.length,mainCarts.length);
+  assert.match(resultName(carts[0]),/ · Halal cart · /);
+  assert.match(resultName(marketStops[0]),/ · Pug booth · /);
   assert.ok(carts.every(p=>p.detail.includes('24 hours')));
 });
 

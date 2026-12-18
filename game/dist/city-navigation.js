@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { worldToGeographic } from './city-ground.js';
 import { searchDestinations } from './geocoder.js';
-import { matchPresets } from './local-search.js';
+import { matchPresets, resultName } from './local-search.js';
 
 const flatHeight = () => 0;
 const finiteHeight = (heightAt, x, z) => { const height=heightAt(x,z);return Number.isFinite(height)?height:0; };
@@ -153,7 +153,7 @@ export function createCityNavigation({ canvas, camera, input, bounds, onTravel, 
     for(const place of places){
       if(place.boarding)continue;
       const button=document.createElement('button');button.type='button';button.className='address-result';
-      button.textContent=[place.name,place.what,place.detail,place.borough].filter(Boolean).join(' · ');
+      button.textContent=resultName(place);
       button.addEventListener('click',()=>chooseResult(place));
       resultRows.push({element:button,button,key:`${place.name}:${place.x}:${place.z}`});
     }
