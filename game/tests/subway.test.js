@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { createSubway, createSubwayEntrances, FARE } from '../dist/subway.js';
 import { Simulation } from '../dist/simulation.js';
-import { createSubwayJourney, fareStation, TRAIN_X, RAMP_FRACTION } from '../dist/subway-service.js';
+import { createSubwayJourney, fareStation, TRAIN_X, RAMP_FRACTION,TRACK_FLOOR,platformTrainOffset,trackContact,CAR_HALF_LENGTH,CAR_CENTRES } from '../dist/subway-service.js';
 import { platformAt, trainLeg, turnBetween, worldPoint } from '../dist/subway-space.js';
 
 const data = JSON.parse(readFileSync(new URL('../dist/transit.json', import.meta.url), 'utf8'));
@@ -311,6 +311,27 @@ test('riders step through open doors and retain their cast appearance on the mov
   assert.ok(!crowd.visible.some(a=>!a.aboard));
 });
 
+test('only crossing the moving nose while inside the track counts as a strike',()=>{
+  for(const direction of [0,1])for(const dt of [1/15,1/30,1/60,1/120]){
+    const sign=direction?-1:1;
+    const j={service:{pattern:{direction}},phase:'waiting',remaining:2.9,x:TRAIN_X};
+    const previous=platformTrainOffset({...j,remaining:j.remaining+dt}),next=platformTrainOffset(j);
+    const leading=direction?CAR_CENTRES[0]-CAR_HALF_LENGTH:CAR_CENTRES.at(-1)+CAR_HALF_LENGTH;
+    j.z=leading+(previous+next)/2+sign*.23;
+    const hit=trackContact(j,previous,j.x,j.z,dt);
+    assert.equal(hit.sign,sign);
+    assert.ok(Math.abs(hit.offset-(previous+next)/2)<1e-5);
+    assert.ok(hit.speed>16 && hit.speed<18);
+    assert.equal(trackContact({...j,x:-2.9},previous,-3.63,j.z,dt),null,'cleared the lip before contact');
+    assert.equal(trackContact({...j,x:-3.63},previous,-2.9,j.z,dt),null,'late step misses the nose');
+    assert.equal(trackContact({...j,z:j.z-sign*4},previous,j.x,j.z-sign*3,dt),null,'behind the nose for the entire step');
+    assert.equal(trackContact({...j,aboard:true},previous,j.x,j.z,dt),null);
+    assert.equal(trackContact(j,next,j.x,j.z,dt),null);
+    assert.equal(trackContact(j,previous,j.x,j.z,0),null);
+    assert.equal(trackContact({...j,impact:hit},previous,j.x,j.z,dt),null);
+  }
+});
+
 test('walking over the edge drops to the track floor and an approaching train triggers WASTED in either direction',()=>{
   const network=createSubway(data),station=network.stations.find(s=>s.name==='Prince St');
   const entry=network.entrancesNear(station.x,station.z,200).find(e=>e.station===station);
@@ -336,6 +357,29 @@ test('walking over the edge drops to the track floor and an approaching train tr
     j.waitForTrain();
     for(let n=0;n<300 && !sim.ending;n++)sim.step({},1/60);
     assert.equal(sim.ending?.kind,'wasted');assert.match(sim.ending.line,/subway train/i);
+    assert.ok(sim.player.reaction?.train && j.impact);
+    const face=direction?CAR_CENTRES[0]-CAR_HALF_LENGTH:CAR_CENTRES.at(-1)+CAR_HALF_LENGTH;
+    const sign=direction?-1:1;
+    let airborne=false,rolling=false;
+    const start=j.z;
+    for(let i=0;i<115;i++){
+      sim.step({},1/60);
+      const p=sim.player,r=p.reaction;
+      assert.ok(r?.train && !r.recover);
+      airborne||=!p.grounded;
+      rolling||=r.roll?.phase>.1 && r.roll.phase<.95;
+      assert.ok((j.z-face-platformTrainOffset(j))*sign>.2,'nose stays behind the body');
+      assert.ok(p.y>=frame.y+TRACK_FLOOR-1e-5 && p.y<frame.y+.01);
+      const view=v.impactView(p);
+      assert.ok(Number.isFinite(view.eye.x) && view.focus.y>p.y);
+      assert.ok(Math.hypot(view.eye.x-p.x,view.eye.z-p.z)<5);
+    }
+    assert.ok(airborne && rolling);
+    assert.ok((j.z-start)*sign>1.4);
+    assert.equal(j.impact.velocity,0);
+    assert.equal(sim.player.reaction.clip,'lying');
+    assert.equal(sim.player.grounded,true);
+    assert.equal(sim.player.y,frame.y+TRACK_FLOOR);
   }
 });
 

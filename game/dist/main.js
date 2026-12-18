@@ -775,7 +775,7 @@ const zoomAerial=factor=>{const next=clamp(aerialZoomGoal*factor,AERIAL_ZOOM_MIN
 const chaseLookAhead=new THREE.Vector3(), desiredLookAhead=new THREE.Vector3();
 
 function announce(text) { if(sim){sim.notice=text;sim.noticeTime=4;} }
-function firstPersonActive(){return started&&(firstPerson||Boolean(interaction?.reading))&&!aerialView&&!cityView&&!viewOverride&&!switchShot.active&&!fitting&&!atmTerminal?.active;}
+function firstPersonActive(){return started&&!sim?.player?.reaction?.train&&(firstPerson||Boolean(interaction?.reading))&&!aerialView&&!cityView&&!viewOverride&&!switchShot.active&&!fitting&&!atmTerminal?.active;}
 function phoneCameraActive(){return phone?.open && phone.screen==='camera';}
 // Trying clothes on in a shop. `tryOnLook` is the design the player's body is drawn with while a piece is being looked
 // at (their own with that piece in it), or null. `fitting` is the camera's part in it, `{slot, turn, fresh}`: which part
@@ -2705,7 +2705,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(grabbedPerson && !p.reaction)moves.sample('clinch',sim.elapsed,pose);
   else if((p.cover || p.stealth && p.speed<.12) && !p.move && !p.reaction && !(p.swing>0) && !gunRaised())moves.sample('crouch',sim.elapsed,pose);
   else if(exiting)moves.sample(p.move.passenger?'sit':'drive',sim.elapsed,pose);
-  else if(p.reaction && !ending)moves.sample(p.reaction.brace?'idle':p.reaction.clip,p.reaction.time,pose);
+  else if(p.reaction && (!ending || p.reaction.train))moves.sample(p.reaction.brace?'idle':p.reaction.clip,p.reaction.time,pose);
   else if(p.pickupPose && pickup?.active){
     const {clip,time,weight}=p.pickupPose;
     if(weight){
@@ -2834,7 +2834,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   }
   if(p.pickupHands)fitBasketballHands(playerBody.rig,playerFitted,p.pickupHands);
   if(p.mode==='bike')fitCyclist(playerBody.rig,playerFitted,bikePedal*2*Math.PI/PEDAL_PERIOD,bikeStance.footDown,sim.bike.motion);
-  if(p.reaction?.fall && !ending)fitFallPose(playerBody.rig,playerFitted,p.reaction,p.angle);
+  if(p.reaction?.fall && (!ending || p.reaction.train))fitFallPose(playerBody.rig,playerFitted,p.reaction,p.angle);
   if(p.reaction?.brace && !ending)fitBrace(playerBody.rig,playerFitted,p.reaction,p.angle);
   if(!ending)fitCarExit(playerBody.rig,playerFitted,p,
     exiting && carModels.get(p.move.car)?.userData.detail?.driver?.userData.cabin,dt);
@@ -2995,6 +2995,7 @@ function showEnding() {
   if(!panel)return;
   document.body?.classList?.toggle('ending-wasted',kind==='wasted');
   document.body?.classList?.toggle('ending-busted',kind==='busted');
+  document.body?.classList?.toggle('ending-train',kind==='wasted' && !!sim.player.reaction?.train);
   panel.hidden=!kind;
   if(kind){$('ending-word').textContent=kind==='wasted'?'WASTED':'BUSTED';$('ending-line').textContent=ending.line||'';panel.className='ending '+kind;}
 }
@@ -4454,6 +4455,12 @@ function updateCamera(dt,roomTilt) {
     camera.near=.035;camera.fov=60;camera.updateProjectionMatrix();return;
   }
   if(subwayVisit && !sim.room){
+    if(p.reaction?.train && subwayVisit.journey.impact){
+      const {eye,focus,fov}=subwayVisit.impactView(p);
+      camera.position.set(eye.x,eye.y,eye.z);
+      camera.lookAt(focus.x,focus.y,focus.z);
+      camera.near=.035;camera.fov=fov;camera.updateProjectionMatrix();return;
+    }
     const floor=p.y+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height);
     if(subwayVisit.guiding && !subwayVisit.journey.aboard && p.speed>.2){
       const assist=clamp((lookIdle-1.1)/.65,0,1);

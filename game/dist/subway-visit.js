@@ -1,5 +1,6 @@
+import {trainImpact,stepTrainImpact,impactView} from './subway-impact.js';
 import { payFor, paymentMethod } from './money.js';
-import { FARE, advanceTap, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trackStrike, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
+import { FARE, advanceTap, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trackContact, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
 import { JOIN, HALL, LIFT_TRAVEL, localFloor, localPoint, worldPoint, stationFrame, platformFlight, passageStep, platformAt, streetPassage, passage, cabinCamera, trainLeg, turnBetween, clamp } from './subway-space.js';
 import {entranceFlight,raisedFollowDistance,raisedFollowDip,RAISED_EYE} from './subway-entrance.js';
 import {climbStride} from './stair-flight.js';
@@ -272,7 +273,12 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
         transfer.walking=true;transfer.d=0;j.x=-j.x;j.z=2;
       }
     }
-    if(!wasAboard && !wasTransferring && beforeZ>=2 && trackStrike(j,oldOffset,beforeX,beforeZ))sim.hurt(sim.health,'train');
+    const hit=!wasAboard && !wasTransferring && beforeZ>=2 && trackContact(j,oldOffset,beforeX,beforeZ,dt);
+    if(hit){
+      guide.stop();
+      trainImpact(sim,j,platformFrame,hit);
+      return lastFloor=platformFrame.y+TRACK_FLOOR;
+    }
     if(portal.hallGate && !j.inside && dz<0 && j.z<JOIN){
       openHall(portal);
       return lastFloor=portal.hall.y;
@@ -307,6 +313,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     view.update(j,platformFrame,carFrame,lift,transfer?.walking?transfer.path:access);
     riders.draw(view,platformFrame);
     view.contacts?.(riders.visible,j,sim.player,sim.seat);
+    if(j.impact){panel.hidden=true;return;}
     const train=j.service, name=train?train.route.name+'  '+train.pattern.headsign:'';
     title.textContent=j.aboard?name:j.station.name;
     const state=j.phase==='running'?'Next stop · '+j.nextPlatform.name:
@@ -377,6 +384,8 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   }
   return {
     get trackAngle(){return platformFrame.angle;},
+    stepImpact(p,dt){stepTrainImpact(p,j,platformFrame,dt);},
+    impactView(p){return impactView(p,j,platformFrame);},
     journey:j,get actors(){return hall?hall.actors:riders.visible;},stairs,walk,draw,interact,cameraReach,seatAction,walkOut,steer,
     returnToHall(a){hall?.returnToHall(a);},
     get hall(){return hall?.q;},

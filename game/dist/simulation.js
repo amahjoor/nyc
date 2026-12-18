@@ -3099,6 +3099,7 @@ export class Simulation {
     // A kick, a vault, a climb or a car door owns the player until it is done.
     if (player.reaction) {
       const reaction=player.reaction;
+      if(reaction.train && this.subway?.journey?.impact)return this.subway.stepImpact(player,dt);
       // An airborne impulse can carry a fall across the shoreline.
       // Hand off before the ground solver plants feet on the riverbed.
       if(!this.room && !this.busPassenger && !this.subway && !this.ending && !player.standing){
@@ -3225,6 +3226,7 @@ export class Simulation {
     if(this.busPassenger){this.busPassenger.walk(player,dt);return;}
     if(this.subway && !this.room){
       const subway=this.subway,floor=subway.walk(player,dt);
+      if(player.reaction?.train)return;
       this._fall(player,dt,jumping,floor);
       const headroom=subway.ceiling(floor)-(player.height||1.76);
       if(player.y>headroom && player.vy>0){player.y=headroom;player.vy=0;}

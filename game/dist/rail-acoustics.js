@@ -7,6 +7,7 @@ const tau=Math.PI*2;
 // Use the derivative of the train's actual distance curve. Timetable
 // seconds advance faster than real seconds and have no useful pitch.
 export function railMotion(j){
+  if(j.impact)return {speed:j.impact.velocity,load:0,brake:1};
   if(j.phase==='running'){
     const f=unit(1-j.remaining/j.duration);
     const cruise=j.metres/(j.duration*(1-RAMP_FRACTION));

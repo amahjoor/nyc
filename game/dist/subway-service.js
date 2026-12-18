@@ -94,6 +94,7 @@ export const DOORS=CAR_CENTRES.flatMap(z=>[-6,0,6].map(offset=>z+offset));
 export const TRACK_FLOOR=-1.18, CAR_HALF_LENGTH=9.9;
 const doorAt=z=>z>=2 && z<=40 && DOORS.some(door=>Math.abs(z-door)<=.55);
 export function platformTrainOffset(j){
+  if(j.impact)return j.impact.offset;
   const sign=j.service?.pattern.direction===1?-1:1;
   if(j.phase==='waiting' && j.remaining<=5)return -sign*72*(j.remaining/5)**2;
   if(j.phase==='departing')return sign*74*(1-j.remaining/j.duration)**2;
@@ -103,17 +104,23 @@ function trainSpans(z,offset){
   return offset!==null && z>=CAR_CENTRES[0]-CAR_HALF_LENGTH+offset-.18 &&
     z<=CAR_CENTRES.at(-1)+CAR_HALF_LENGTH+offset+.18;
 }
-// Compare the player in train-local coordinates at both ends of the step so
-// even a fast arriving nose cannot pass through a person between frames.
-export function trackStrike(j,oldOffset,oldX,oldZ){
-  if(j.aboard || Math.min(oldX,j.x)>=PLATFORM_EDGE || Math.max(oldX,j.x)<TRAIN_X-1.7)return false;
-  const offset=platformTrainOffset(j);
-  if(offset===oldOffset)return false;
+// Sweep both coordinates over the same interval. Crossing the platform
+// edge after a train has passed is different from standing in its path.
+export function trackContact(j,oldOffset,oldX,oldZ,dt){
+  if(j.aboard || j.impact || Math.min(oldX,j.x)>=PLATFORM_EDGE || !(dt>0))return null;
+  const to=platformTrainOffset(j);
+  if(to===null || to===oldOffset)return null;
   const sign=j.service?.pattern.direction===1?-1:1;
-  const from=oldOffset??(-72*sign),to=offset??oldOffset;
-  const a=oldZ-from,b=j.z-to;
-  return Math.max(a,b)>=CAR_CENTRES[0]-CAR_HALF_LENGTH-.18 &&
-    Math.min(a,b)<=CAR_CENTRES.at(-1)+CAR_HALF_LENGTH+.18;
+  const from=oldOffset??(-72*sign);
+  const leading=sign>0?CAR_CENTRES.at(-1)+CAR_HALF_LENGTH:CAR_CENTRES[0]-CAR_HALF_LENGTH;
+  const a=sign*(oldZ-leading-from)-.23,b=sign*(j.z-leading-to)-.23;
+  if(a<0 || b>0 || a===b)return null;
+  const t=a/(a-b),x=oldX+(j.x-oldX)*t;
+  if(x>=PLATFORM_EDGE || x<TRAIN_X-1.7)return null;
+  return {offset:from+(to-from)*t,speed:Math.abs(to-from)/dt,sign,x,z:oldZ+(j.z-oldZ)*t};
+}
+export function trackStrike(j,oldOffset,oldX,oldZ){
+  return !!trackContact(j,oldOffset,oldX,oldZ,1);
 }
 export function createSubwayJourney(table,entrance,now) {
   const journey={
@@ -232,7 +239,7 @@ export function createSubwayJourney(table,entrance,now) {
       this.now+=(this.remaining-4)*12;this.remaining=4;
     },
     update(dt){
-      if(dt<=0)return;
+      if(dt<=0 || this.impact)return;
       const service=this.service;
       if(!service){this.now+=dt*12;return;}
       // Keep the terminal doors open until the last passenger steps off.

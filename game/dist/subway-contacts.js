@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import {CAR_FLOOR,PLATFORM_ROWS} from './subway-seating.js';
-import {GATE_Z,PLATFORM_EDGE} from './subway-service.js';
+import {GATE_Z,PLATFORM_EDGE,TRACK_FLOOR} from './subway-service.js';
 
 // Ambient contact survives under a roof, where the street sun and its
 // cascades cannot reach. Each batch moves in its own support frame.
@@ -81,7 +81,12 @@ export function subwayContacts(station,train,gates){
     if(riders)for(const a of riders)feet(a.aboard,a.localX,a.localZ,a.localHeading,a.sitting);
     if(player?.grounded){
       const {x,z,aboard}=journey;
-      feet(aboard,x,z,player.angle-(aboard?train:station).rotation.y,seat?.weight>.5);
+      if(journey.onTrack){
+        const reach=journey.impact?Math.min(1,player.reaction.angle):0;
+        shade(floor,x,TRACK_FLOOR,z,0,1.14,1+reach*1.68);
+        // The sleeper crowns sit just above the ballast.
+        shade(floor,x,TRACK_FLOOR+.066,z,0,.77,.57+reach*1.62);
+      }else feet(aboard,x,z,player.angle-(aboard?train:station).rotation.y,seat?.weight>.5);
     }
     for(const mesh of [floor,car])if(mesh.count){
       mesh.instanceMatrix.clearUpdateRanges();
