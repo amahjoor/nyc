@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Simulation} from '../dist/simulation.js';
+import {sendResponseCar,atResponseStop,parkResponseCar,leaveResponseStop} from '../dist/incident-vehicles.js';
+import {hasDriver} from '../dist/vehicle-damage.js';
 import {needsTransport} from '../dist/incident-reports.js';
 
 const city=()=>({bounds:{minX:-600,maxX:600,minZ:-600,maxZ:600},roads:[],buildings:[],spawn:{x:5,z:5}});
@@ -74,4 +76,43 @@ test('a new unit starts on a connected upstream lane out of view, never on the d
   s.setLookout(0,1);
   const car=s.police._addPatrol(false,true,s.player);
   assert.ok(car.z-s.player.z>330);
+});
+
+test('traffic moves and brakes response cars and vans on the correct block, then releases them to traffic',()=>{
+  for(const unit of ['medical','recovery','investigation']){
+    const s=longBlock();
+    const car=sendResponseCar(s,s.player,unit);
+    assert.ok(hasDriver(car));assert.equal(car.unit,unit);
+    assert.equal(car.shape,unit==='investigation'?'suv':'van');
+    assert.equal(s._recycleTraffic(car),false);
+    const original=car.z;
+    let d=0,braked=false;
+    while(d<45 && !atResponseStop(car,.05)){
+      const z=car.z;
+      s.step({},.05);
+      assert.ok(Math.abs(car.z-z)<.92,'never jumps forward');
+      if(car.braking)braked=true;
+      d+=.05;
+    }
+    assert.ok(d<45 && d>8 && car.z<original-130 && car.z>s.player.z && car.z<s.player.z+16);
+    assert.ok(braked);
+    parkResponseCar(car);
+    const z=car.z;
+    assert.equal(hasDriver(car),false);
+    for(let i=0;i<80;i++)s.step({},.05);
+    assert.equal(car.z,z);assert.equal(car.speed,0);
+    leaveResponseStop(car);
+    assert.ok(hasDriver(car));
+    for(let i=0;i<80;i++)s.step({},.05);
+    assert.ok(car.z<z-2);
+  }
+});
+
+test('a blocked crew walks the last part but a bridge above the stop does not trigger arrival',()=>{
+  const s=longBlock(), car=sendResponseCar(s,s.player,'medical');
+  Object.assign(car,{...car._response.stop,y:car._response.curbY+8,speed:0});
+  assert.equal(atResponseStop(car,5),false);
+  car.y-=8;car.z+=34;
+  assert.equal(atResponseStop(car,1),false);
+  assert.equal(atResponseStop(car,2),true);
 });

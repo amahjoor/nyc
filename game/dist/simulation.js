@@ -604,6 +604,7 @@ export class Simulation {
     car._lookAgain=0; car._noticedCar=null; car.onPhone=false;
     car.rideDriver=null; car.driverAppearance=null; car.provokedAt=null; car.blockedForHorn=0; car.hornUntil=0; car.errand=null; car.finishedErrand=false;
     repairVehicle(car);
+    if(car.unit){car.unit=undefined;car.driverAppearance=car.partner=null;}
     car.mods = car.handling = undefined; car.driverEjected = car._driven = car._jacked = car.resprays = false;
     car.slumped = car.driverWound = null; car.driverTrauma = car.driverWounds = 0; car.panicUntil = 0; car.threat = null; car.handsUp = 0; car.bumped = null;
     // Another car altogether: its own wheels again, and the next number.
@@ -840,7 +841,7 @@ export class Simulation {
     // Counts may arrive after the initial cars. Use the same stable draw as
     // a fresh spawn, including for kerb spaces already occupied at load time.
     if (lookup) for (const car of this.cars) {
-      if (car.type === 'sedan' && !car.controlled && !car._driven && !car.resprays && (car._kerb || car._edge)) this._registeredAppearance(car, !car._kerb);
+      if (car.type === 'sedan' && !car._response && !car.controlled && !car._driven && !car.resprays && (car._kerb || car._edge)) this._registeredAppearance(car, !car._kerb);
       else this._serviceIdentity(car);
       if (car.controlled) car.handling = vehicleHandling(car);
     }
@@ -952,7 +953,7 @@ export class Simulation {
     const focus = this._trafficFocus(), strays = [];
     let moving = 0, farthest = null, unseen = 0;
     for (const car of this.cars) {
-      if (!car._edge || car.hired || car.errand || car._kerb || car.controlled || car.onlineDriver || car.siren) continue;
+      if (!car._edge || car._response || car.hired || car.errand || car._kerb || car.controlled || car.onlineDriver || car.siren) continue;
       // A car may go from wherever one may appear.
       const seen = distance(car, this.player), hidden = seen >= this._joinDistance(car)+focus.buffer;
       if (car.type !== 'police') { moving++; if (hidden && seen > unseen) { farthest = car; unseen = seen; } }
@@ -3566,6 +3567,7 @@ export class Simulation {
 
   _pickNextEdge(car,edge=car._edge,approachLane=car._lane||0) {
     if (car.hired) return car._route.shift() || null;
+    if (car._response?.turns.has(edge))return car._response.turns.get(edge);
     if (car.type === 'police' && this.police.responding(car) && car._route.length) {
       const next = car._route.shift();
       if (next.from.id === edge.to.id) return next;
@@ -3618,7 +3620,7 @@ export class Simulation {
   }
 
   _recycleTraffic(car) {
-    if(car._crewOut || car._abandoned || car.type==='police' &&
+    if(car._response || car._crewOut || car._abandoned || car.type==='police' &&
        (car.siren || this.police.responding(car)) && distance(car,this.player)<this._joinDistance(car))return false;
     if (distance(car, this.player) < 95) return false;
     // Once the game has said how much traffic there should be, it is kept near the player.
@@ -4037,6 +4039,7 @@ export class Simulation {
       desiredSpeed = 0;
     } else car._launchDelay = 0;
     const beforeSpeed=car.speed;
+    if(car._response)desiredSpeed=Math.min(desiredSpeed,car._response.limit);
     if(car.siren)car.speed+=(desiredSpeed-car.speed)*(1-Math.exp(-2.8*dt));
     else trafficSpeed(car,desiredSpeed,pace,dt,yieldRoom);
     // Distinguish lifting off from service braking and keep the pedal
