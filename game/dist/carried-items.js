@@ -133,12 +133,19 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
     if(batches[key])return true;
     const flowers=key==='tulips'||key==='roses';
     const edition=/^folio-([0-9]|[1-3][0-9]|4[0-7])$/.exec(key);
+    const parcel=/^parcel-(?:(wide|tall)-)?([0-9]|1[0-5])$/.exec(key);
     const gift=key.startsWith('nyc-')?keptEdition(key):
-      /^parcel-([0-9]|1[0-5])$/.test(key)?{sku:key,name:'Shopping bag',form:'parcel',tile:Number(key.slice(7))}:null;
+      parcel?{sku:'parcel-'+parcel[2],name:'Shopping bag',form:'parcel',tile:Number(parcel[2])}:null;
     const carton=key==='shoebox'||key.startsWith('shoebox-');
     if(carton||gift||edition||flowers||/^lp-[0-7]$/.test(key)||key.startsWith('sample-')){
       const samples=carton?[shoeCarton(key)]:gift?[keepsakeMesh(gift)]:edition?[hardback(Number(edition[1]))]:flowers?[bouquet(key)]:key.startsWith('sample-')?demoSample(key.slice(7)):[albumJacket(Number(key.at(-1)))];
       if(!samples)return false;
+      // The handles stay anchored to the grip. A framed print needs a
+      // longer and deeper bag than a journal or a mug.
+      if(parcel?.[1]){
+        const tall=parcel[1]==='tall';
+        samples[0].geometry.scale(1,tall?1.642:1.221,tall?1.881:1.291);
+      }
       batches[key]=samples.map(({geometry,material})=>{
         const mesh=new THREE.InstancedMesh(geometry,material,capacity);
         mesh.count=0;mesh.visible=false;mesh.layers.mask=group.layers.mask;mesh.frustumCulled=false;mesh.name=key;

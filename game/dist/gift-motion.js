@@ -2,6 +2,9 @@ import {fitStreetPhone} from './street-phone.js';
 import {Vector3,Quaternion} from './vendor/three.module.min.js';
 import {qaxis,qmul,qrot,qslerp} from './body.js';
 import {fitBook} from './book-motion.js';
+import {board} from './book-model.js';
+import {fitGift} from './keepsake-models.js';
+import {keptEdition} from './city-gifts.js';
 import {coffeeVessel,fitDrink} from './drink-motion.js';
 import {bookGrip,cupGrip} from './hand-poses.js';
 import {wrist,reachHand} from './hand-contact.js';
@@ -73,6 +76,12 @@ export function fitInspection(rig,pose,work,matrix,heading){
   const sight=Math.atan2(head.y-goal.y,Math.max(.099,goal.z-head.z));
   turn(rig,pose,chain,'Head',X,look*Math.min(.542,sight*.672-.192*bend));
   turn(rig,pose,chain,'Head',Y,look*(.16*bend+.125*read*(1+sway)));
+  return holdExhibit(rig,pose,chain,scale,mount,goal,q,reach,phase(.225,.357,p));
+}
+
+function holdExhibit(rig,pose,chain,scale,mount,goal,q,reach,support){
+  const {fit:{w,h,d},item,flat}=mount;
+  const size=rig.scale,paper=flat||item.form==='pencils',long=!paper && w>.151;
   const radius=Math.max(.026,Math.min(.046,Math.min(w,d)*.43));
   const grip=paper?bookGrip(rig,scale,w*.5,d*.5):long?{
     offset:[.013*size,.091*size+w*.312/scale,0],
@@ -84,7 +93,7 @@ export function fitInspection(rig,pose,work,matrix,heading){
     {...grip,amount:reach});
   const other=long||w>.18||item.form==='stoop'||item.form==='mug';
   let right;
-  const amount=other?phase(.225,.357,p):0;
+  const amount=other?support:0;
   if(amount){
     const touch=[-Math.min(w*.309,w*.5-.013),-h*.498,-d*.047];
     const to=goal.clone().add(new Vector3(...qrot(q,touch)).multiplyScalar(1/scale));
@@ -100,23 +109,26 @@ export function fitInspection(rig,pose,work,matrix,heading){
 // Use the walking arm as the source of swing and lag the bag slightly
 // behind the wrist. Keep the load outside the thigh throughout the step.
 const parcelHold=wrist([-1,0,0],[0,-1,0]);
-function walkingGrip(rig,chain){
+function walkingGrip(rig,chain,sign=1){
   const size=rig.scale;
-  const hand=chain.frame(rig.index.get('hand_l')).p;
+  const hand=chain.frame(rig.index.get(sign>0?'hand_l':'hand_r')).p;
   const run=Math.min(.319,Math.max(-.192,hand.z/size));
-  const grip=new Vector3(.323+.026*run,.825+.358*run*run,.032+run*.668).multiplyScalar(size);
-  return {grip,rotation:new Quaternion(...mul(qaxis(Z,.049),qaxis(X,run*.673)))};
+  const grip=new Vector3(sign*(.323+.026*run),.825+.358*run*run,.032+run*.668).multiplyScalar(size);
+  return {grip,rotation:new Quaternion(...mul(qaxis(Z,sign*.049),qaxis(X,run*.673)))};
 }
 
 const overhand=wrist([0,-1,0],[0,0,1]);
-function bagHand(rig,pose,chain,grip,amount=1,orientation=parcelHold){
-  return reachHand(rig,pose,chain,'l','wrap',orientation,grip,
-    {...cupGrip(rig,.012),amount,pole:new Vector3(1,-.47,-.62)});
+const rightHold=wrist([1,0,0],[0,-1,0]),rightOver=wrist([0,1,0],[0,0,1]);
+function bagHand(rig,pose,chain,grip,amount,sign,lower){
+  const side=sign>0?'l':'r';
+  const q=qslerp(sign>0?overhand:rightOver,sign>0?parcelHold:rightHold,lower);
+  return reachHand(rig,pose,chain,side,'wrap',q,grip,
+    {...cupGrip(rig,.012,side),amount,pole:new Vector3(sign,-.47,-.62)});
 }
 
-export function fitParcel(rig,pose){
-  const chain=limbFit(rig,pose),{grip,rotation}=walkingGrip(rig,chain);
-  const {actual}=bagHand(rig,pose,chain,grip);
+export function fitParcel(rig,pose,side=1){
+  const chain=limbFit(rig,pose),{grip,rotation}=walkingGrip(rig,chain,side);
+  const {actual}=bagHand(rig,pose,chain,grip,1,side,1);
   return {position:actual,rotation};
 }
 
@@ -125,31 +137,76 @@ const china={...coffeeVessel('mug'),height:.099,grip:.535};
 
 // Stock uses the same geometry as the shelf. A sleeve is over 30 cm
 // across and only 9 mm thick, so the thumb has to close right down.
-export function fitPurchase(rig,pose,key,time,seated=false,positions=null){
-  if(key.startsWith('sample-core-'))
+export function fitPurchase(rig,pose,key,time,seated=false,positions=null,inspection=null,bagSide=1){
+  if(key.startsWith('sample-core-') || key.startsWith('sample-phone-'))
     return fitStreetPhone(rig,pose,{time,seed:.42,lift:1,typing:0,seated});
-  if(key.startsWith('lp-') || key.startsWith('folio-'))
+  if(key.startsWith('sample-ring-')){
+    const chain=limbFit(rig,pose);
+    const grip=new Vector3(.168,seated?.921:1.30,.37).multiplyScalar(rig.scale);
+    const q=mul(qaxis(Y,.13*Math.sin(time*1.85)),qaxis(X,.21));
+    const fingers=reachHand(rig,pose,chain,'l','pinch',qmul(q,printWrist),grip);
+    return {position:fingers.actual,rotation:new Quaternion(...q)};
+  }
+  const album=key.startsWith('lp-'),book=key.startsWith('folio-');
+  if(!inspection && (album||book))
     return fitBook(rig,pose,1,positions,null,null,key.startsWith('lp-')?sleeve:undefined);
   if(key.startsWith('nyc-mug-'))return fitDrink(rig,pose,china,{time,seated});
-  return fitParcel(rig,pose);
+  const item=keptEdition(key);
+  if(!item && !album && !book)return fitParcel(rig,pose,bagSide);
+  const volume=album?sleeve:board;
+  const fit=item?fitGift(item):{w:2*volume.w,h:2*volume.h,d:2*volume.t};
+  const flat=!item||['card','journal','folio','frame'].includes(item.form);
+  const chain=limbFit(rig,pose);
+  const look=inspection?(inspection.weight??smooth((time-inspection.start)/.42)):0;
+  const support=fit.w>.151||item?.form==='stoop';
+  // A tall frame needs to come closer than a postcard, especially
+  // when its far edge swings away as the customer turns it.
+  const large=Math.min(1,fit.w/.446);
+  const yaw=inspection?.yaw||0;
+  const depth=flat?.48+.04*large-large*Math.max(-.286*yaw,.21*yaw):.401;
+  const sway=Math.sin(time*1.68),rise=seated?-.287:0;
+  // Step back from the facing with the weight on the rear foot. Keep
+  // both the top edge and the viewer's eyes on this side of the shelf.
+  const top=flat?fit.h*.312+fit.w*Math.abs(Math.sin(yaw))*.5:fit.d*.54;
+  const gap=inspection?.clearance??1,reach=rig.scale*depth;
+  const back=seated?0:Math.min(.218,Math.max(0,reach+top+.05-gap))*look;
+  if(back>0){
+    lowerStance(rig,pose,chain,0,.033*look,-back/rig.scale,-.027*look,0,
+      sign=>({lift:sign===1?Math.sin(Math.PI*look)*.036:0,stride:-back*(sign===1?1.336:.315),pivot:0}));
+  }
+  const z=Math.max(.158,Math.min(reach-back,gap-top-.022));
+  const grip=new Vector3((support?.015:.159)*(1-look*.61),1.052+rise+look*.197+.006*sway,
+    .295+look*(z/rig.scale-.295)+fit.d*.103).multiplyScalar(rig.scale);
+  const q=mul(qaxis(Y,.093*sway+look*yaw),qaxis(X,flat?.097+look*.552:.042+look*.074),
+    qaxis(Z,.035*sway));
+  if(look)turn(rig,pose,chain,'Head',X,.296*look);
+  const held=holdExhibit(rig,pose,chain,1,{item:item||{},fit,flat},grip,q,1,1);
+  // Prints and miniatures use the bottom of the stand as their origin.
+  // The closed jacket and record sleeve use their geometric centres.
+  if(!item)held.position.copy(grip);
+  return held;
 }
 
 // Both sides of the sale sample one world-space path. Raise the package
-// above the wood before moving it towards the customer. Leave it still
-// on the desk between grips, without changing scale or switching cameras.
+// above the wood before moving it towards the customer. Rest the base
+// on the counter as control passes from one hand to the other.
 export function parcelPath(station,t){
-  const {x,z,nx,nz,top}=station;
+  const {x,z,nx,nz,top,height=.365}=station;
   const set=phase(.284,.48,t),take=phase(.699,.893,t);
-  const along=-.46+.455*set+.552*take;
+  // For player sales, slide the handles across the counter during
+  // the brief pause between grips, closer to the customer's shoulder.
+  const slide=station.height ? .263*phase(.494,.656,t):0;
+  const along=-.46+.455*set+.552*take+slide*(1-take);
   const reach=phase(.131,.296,t);
   const rise=-.431*(1-reach)+.078*reach*(1-phase(.398,.502,t))+.085*phase(.669,.749,t);
-  return new Vector3(x+nx*along,top+.365+rise,z+nz*along);
+  return new Vector3(x+nx*along,top+height+rise,z+nz*along);
 }
 
 export function fitExchange(rig,pose,task,matrix,heading,worker){
   const station=task.parcel,t=1-Math.max(0,task.time)/station.duration;
   const chain=limbFit(rig,pose),inverse=matrix.clone().invert();
-  const home=worker?null:walkingGrip(rig,chain);
+  const sign=(worker?station.workerSide:station.side)??1;
+  const home=worker?null:walkingGrip(rig,chain,sign);
   const start=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),station.angle+Math.PI/2-heading);
   const place=parcelPath(station,t).applyMatrix4(inverse);
   const grip=worker?phase(.001,.136,t)*(1-phase(.504,.659,t)):phase(.458,.657,t);
@@ -158,15 +215,29 @@ export function fitExchange(rig,pose,task,matrix,heading,worker){
   const anchor=worker?Math.min(t,.502):Math.max(.576,t);
   const aim=parcelPath(station,anchor).applyMatrix4(inverse);
   const look=worker?phase(0,.12,t)*(1-phase(.524,.782,t)):phase(.267,.491,t)*(1-phase(.761,.953,t));
-  counterLean(rig,pose,chain,aim,1,weight,look);
+  counterLean(rig,pose,chain,aim,sign,weight,look);
   if(lower){
     place.lerp(home.grip,lower);
     start.slerp(home.rotation,lower);
   }
-  const fingers=bagHand(rig,pose,chain,place,grip,qslerp(overhand,parcelHold,lower));
+  // Taller paper bags have long cord loops. The person can catch the
+  // near cord part way down without reaching over the top of the bag.
+  // Slide back up to the handle as the bag drops to walking height.
+  const cord=new Vector3();
+  if(station.height && lower<1){
+    const edge=station.height>.52?1.881:station.height>.4?1.291:1;
+    const drop=Math.min(.139,Math.max(.018,station.height-.413),station.height*.247);
+    const u=drop/(station.height*.35);
+    const width=(.036+.03*u)*edge;
+    const tangent=new Vector3(0,0,1).applyQuaternion(start);
+    const dir=tangent.x*sign>0?-1:1;
+    cord.set((tangent.x>0?1:-1)*(.008+u*.04),-drop,dir*width)
+      .applyQuaternion(start).multiplyScalar(1-phase(0,.61,lower));
+  }
+  const fingers=bagHand(rig,pose,chain,place.clone().add(cord),grip,sign,lower);
   // Exactly one actor submits this instance. Hand off ownership while
   // the base is resting flat and both actors agree on its transform.
   const visible=worker?t<.564:t>=.564;
-  const position=lower && fingers?.actual?fingers.actual:place;
+  const position=lower && fingers?.actual?fingers.actual.clone().sub(cord):place;
   return {position,rotation:start,visible,fingers};
 }

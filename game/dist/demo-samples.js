@@ -11,7 +11,7 @@ import {fittingStock} from './shop-stock.js';
 export function demoSample(kind){
   const street=kind.startsWith('street-');
   if(street)kind=kind.slice(7);
-  const stock=fittingStock(kind.startsWith('guitar')?'music':'phones');
+  const stock=fittingStock(kind.startsWith('guitar')?'music':kind.startsWith('ring-')?'jewelry':'phones');
   const item=corePhone(kind)??stock.find(r=>r.sku===kind||r.model===kind);
   if(!item)return null;
   const source=showroomModel(item);
