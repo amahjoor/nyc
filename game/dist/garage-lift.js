@@ -31,6 +31,7 @@ export class GarageLift{
     const {a,b}=roomLocal(f,p.x,p.z);
     if(a<q.l || a>q.r || b<q.start-(car?4.2:1.9) || b>q.end+.06 || b<0)return;
     const level=levelAt(f,p.y);
+    if(q.attended)return {hint:'Lift in use by attendant'};
     if(q.trip)return {hint:'Lift   '+deckName(q.trip.from)+'  →  '+deckName(q.trip.to),inTransit:true};
     if(level!==q.level)return {hint:'E · Call vehicle lift to '+deckName(level),call:level};
     const gap=car?2.54:.39;
@@ -86,6 +87,7 @@ export class GarageLift{
     const progress=smooth(clamp((elapsed-gateTime)/t.duration));
     q.height=(t.from+(t.to-t.from)*progress)*f.rise;
     q.open=clamp(Math.max(1-elapsed/gateTime,(elapsed-gateTime-t.duration)/gateTime));
+    if(!ride && t.car?.valetDriver)t.car.y=f.floor+q.height;
     if(ride){
       const p=sim.player,{a,b}=roomLocal(f,p.x,p.z);
       if(onPlatform(q,a,b)){

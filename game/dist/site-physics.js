@@ -3,6 +3,7 @@ import {inSite} from './site-fit.js';
 import {parkingHeight} from './parking-plan.js';
 import {garageSurface,passageWalls} from './garage-decks.js';
 import {GarageLift} from './garage-lift.js';
+import {GarageValet} from './garage-valet.js';
 import {ParkingGate} from './parking-gate.js';
 
 const flat={x:0,y:1,z:0};
@@ -59,7 +60,8 @@ export function parkingSite(f){
   const gate=new ParkingGate(f),lift=f.lift?new GarageLift(f):null;
   const walls=garageWalls(f);
   const arm=[{l:f.arm,r:f.right-.11,start:f.gateAt-.055,end:f.gateAt+.055,high:f.clearHeight}];
-  return {plan:f,gate,lift,
+  const valet=f.service==='valet'?new GarageValet(f,gate,lift):null;
+  return {plan:f,gate,lift,valet,
     floorAt(a,b,y){
       const ramp=parkingHeight(f,b);
       return f.levels>1?garageSurface(f,a,b,y,ramp):ramp;
@@ -81,24 +83,30 @@ export class SitePhysics {
   }
   set(sites){
     this.riding=false;
-    this.active.clear();
+    const previous=this.active;
+    this.active=new Map();
     this.spaces=[];
     for(const site of sites){
       const f=site.plan;
       this.active.set(f.building.id??f.building,site);
       if(f.spaces)this.spaces.push(...f.spaces);
     }
-    for(const car of this.sim.cars||[])if(!car.controlled && car.parkingTicket?.level)this.restore(car);
+    for(const [key,site] of previous)if(this.active.get(key)!==site)site.valet?.detach();
+    for(const car of this.sim.cars||[])if(!car.controlled && car.parkingTicket)this.restore(car);
   }
   // A car can arrive from a saved title before its building streams in.
   // Restore from a validated floor number, never an absolute client height.
   restore(car){
     const ticket=car.parkingTicket;
-    if(!ticket?.level || !Number.isInteger(ticket.level))return;
+    if(!ticket?.valet && !ticket?.level)return;
     const p=this.at(car.x,car.z);
     if(!p || p.site.plan.id!==ticket.site || !p.site.gate)return;
     const f=p.site.plan;
-    if(ticket.level<=0 || ticket.level>=f.levels)return;
+    if(ticket.valet){
+      if(p.site.valet?.restore(car))return;
+      delete ticket.valet;
+    }
+    if(!Number.isInteger(ticket.level) || ticket.level<=0 || ticket.level>=f.levels)return;
     const q=f.lift;
     if(q && !q.trip && p.a>q.l && p.a<q.r && p.b>=q.start){
       q.level=ticket.level;q.height=q.level*f.rise;
@@ -113,16 +121,18 @@ export class SitePhysics {
       site.lift?.step(this.sim,dt);
       if(site.lift?.rider(this.sim))this.riding=true;
       site.gate?.step(this.sim,car,dt,minutes);
+      site.valet?.step(this.sim,dt);
     }
   }
   visit(){
     for(const site of this.active.values()){
-      const v=site.lift?.visit(this.sim)??site.gate?.visit(this.sim)??site.visit?.(this.sim);
+      const v=site.valet?.visit(this.sim)??site.lift?.visit(this.sim)??site.gate?.visit(this.sim)??site.visit?.(this.sim);
       if(v)return v;
     }
   }
   interact(open){
-    for(const site of this.active.values())if(site.lift?.interact(this.sim,open) || site.gate?.pay(this.sim))return true;
+    for(const site of this.active.values())if(site.valet?.interact(this.sim,open) ||
+        site.lift?.interact(this.sim,open) || site.gate?.pay(this.sim))return true;
     return false;
   }
   // Return the original wall for street-only probes (including address

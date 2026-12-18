@@ -17,6 +17,7 @@ export function savedTicket(t){
   if(typeof t.bay==='string' && /^(?:[AB]\d{2}|P(?:[1-9]|10)-\d{2})$/.test(t.bay))saved.bay=t.bay;
   if(Number.isFinite(t.paidUntil) && t.paidUntil>=t.entered)saved.paidUntil=t.paidUntil;
   if(Number.isInteger(t.level) && t.level>0 && t.level<10)saved.level=t.level;
+  if(t.valet==='parked' || t.valet==='claimed')saved.valet=t.valet;
   if(t.reported===true)saved.reported=true;
   return saved;
 }
@@ -121,11 +122,14 @@ export class ParkingGate {
       if(speed(car)>.62)return {hint:'Stop to pay  ·  '+formatMoney(amount(f,ticket,this.time))};
     }else{
       if(p.mode!=='walk' || Math.hypot(a-f.arm,b-f.gateAt)>2.25)return;
+      let cleared;
       for(const other of sim.cars){
         const t=ticketOf(f,other);
-        if(!t || t.reported || valid(t,this.time) || other.controlled)continue;
+        if(!t || t.valet || t.reported || other.controlled)continue;
+        if(valid(t,this.time)){cleared=other;continue;}
         if(!car || t.entered>car.parkingTicket.entered)car=other;
       }
+      if(!car && cleared)return {hint:plateFor(cleared).text+' paid    Walk to car · F to drive'};
       if(!car)return {hint:'P  ·  '+formatMoney(f.rates[0])+' first hour    '+formatMoney(f.rates[4])+' daily max'};
     }
     const price=amount(f,car.parkingTicket,this.time);

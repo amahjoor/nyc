@@ -28,11 +28,13 @@ export function planDecks(f,record){
     // Soften either end of the change of grade. Both axles use this profile.
     f.rise=Math.min(f.rise,(end-start-1.2)*.202);
     f.clearHeight=f.rise-.24;
+    if(!record?.service)f.service='self';
     f.incline={l:middle-2.67,r:middle+2.67,start,end,blend:1.2};
   }else{
     const half=Math.min(2.08,f.width*.5-.24);
     const a=clamp(f.lane,f.lo+half+.16,f.hi-half-.16);
     const start=Math.max(4.65,f.depth-6.85);
+    if(start<8.55)f.service='self';
     f.ramp=Math.min(f.ramp,start);
     f.lift={l:a-half,r:a+half,start,end:f.depth-.2,height:0,open:1,level:0};
   }

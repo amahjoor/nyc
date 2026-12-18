@@ -1736,7 +1736,7 @@ export class Simulation {
     let nearest = null;
     let best = 5;
     for (const car of this.cars) {
-      if (car.flood || car.type === 'police' && !car.onlineDriver && !this.police.canDrive(car) || car.hired || car.controlled || car.destroyed || car.burningSince != null) continue;
+      if (car.parkingTicket?.valet || car.flood || car.type === 'police' && !car.onlineDriver && !this.police.canDrive(car) || car.hired || car.controlled || car.destroyed || car.burningSince != null) continue;
       if (!trafficAtHeight(car, this.player.y)) continue;
       const d = distance(this.player, car);
       // A bay can be narrower than the get-out stride. The door just
@@ -2092,6 +2092,7 @@ export class Simulation {
         return true;
       }
       if (!car) { this._say('Move closer to a taxi or parked car.'); return false; }
+      if(car.parkingTicket?.valet){this._say('Claim your keys at the garage entrance.');return false;}
       if(car.flood){this._say('The engine is flooded.');return false;}
       if (car.onlineDriver) return this.rideWith(car);
       if (!this.police.canDrive(car)){this._say('The crew is still in this car.');return false;}
