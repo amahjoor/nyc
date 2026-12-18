@@ -1606,6 +1606,10 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt,v
 export function startCounterOrder(sim,view,{item,basket=false,sale}){
   const shopping=sim.shopping,room=view?.plan;
   if(!room || shopping.eating || sim.room?.place.id!==room.place.id || !view.clerk || offDuty(view.clerk) || view.closed || view.handoff || shopping.order || sim.player.armed)return false;
+  if(!basket && view.serviceSuspendedUntil>sim.elapsed){
+    sim._say('Staff are refusing new orders after the fight.');
+    return false;
+  }
   let slot=null,food=null;
   if(!basket){
     if(!item)return false;

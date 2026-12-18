@@ -1075,3 +1075,20 @@ test('a café guest puts a partially eaten bagel back on its own plate without o
     assert.equal(current().userData.level,0);
   }finally{view.group.userData.dispose();}
 });
+
+test('staff refuse new orders after a fight and return to work without locking the door',()=>{
+  const {view,sim,bag,sitAt,seats}=store('american');
+  sitAt(seats()[0]);
+  view.serviceSuspendedUntil=60;
+  assert.equal(callServer(sim,view,{automatic:true}),false);
+  assert.equal(sim.notice,undefined);
+  assert.equal(callServer(sim,view),false);
+  assert.match(sim.notice,/fight/);
+  assert.ok(!view.closed && !bag.order);
+  sim.elapsed=61;
+  assert.equal(callServer(sim,view),true);
+  const order=bag.order;
+  view.serviceSuspendedUntil=95;
+  assert.equal(callServer(sim,view),false);
+  assert.equal(order,bag.order);
+});

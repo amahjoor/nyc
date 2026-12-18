@@ -106,6 +106,10 @@ function noticeGuest({sim,sale,hours,work}){
 export function callServer(sim,view,{sale,hours,work,automatic=false}={}) {
   const bag=sim.shopping, room=view?.plan, table=diningTable(sim,view);
   if(!table || !waitsTables(view) || bag.order || bag.eating || sim.player.armed || sim.room?.place.id!==room.place.id)return false;
+  if(view.serviceSuspendedUntil>sim.elapsed){
+    if(!automatic)sim._say('Staff are refusing new orders after the fight.');
+    return false;
+  }
   if(view.claims.has(table) && view.claims.get(table)!==bag){sim._say('This table is still being cleared.');return false;}
   if(view.cleanups?.some(job=>job.table===table)){sim._say('This table is still being cleared.');return false;}
   const voice=voiceOf(room), place=room.place;
