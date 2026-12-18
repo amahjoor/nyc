@@ -74,7 +74,8 @@ export function trainingSpot(r,t){
   const da=reverse?fa:-fa,db=reverse?fb:-fb;
   const [x,z]=roomPoint(r,t.a,t.b),[xx,zz]=roomPoint(r,t.a+da,t.b+db);
   return {a:t.a+fa*offset,b:t.b+fb*offset,angle:Math.atan2(xx-x,zz-z),
-    up:t.shape==='treadmill' ? .264 : t.shape==='barbellRack' ? .066 : t.shape==='exerciseMat' ? .054 : 0};
+    // The belt in business-fixtures starts at .23 and is .035 thick.
+    up:t.shape==='treadmill' ? .265 : t.shape==='barbellRack' ? .066 : t.shape==='exerciseMat' ? .054 : 0};
 }
 
 // Walk in the public aisle until the last step. Only that final reach
