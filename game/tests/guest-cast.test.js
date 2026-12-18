@@ -2,13 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GUESTS,guestVenue,guestBill} from '../dist/guest-cast.js';
-import {GUEST_MEMBERS,MEMBERS,OFFICERS,memberInfo,designOf,castAge,guestLook,guestFor,chooseVariant,clothesFor} from '../dist/human-cast.js';
+import {createHuman} from '../dist/human.js';
+import {lookOf} from '../dist/human-looks.js';
+import {KIT,GUEST_MEMBERS,MEMBERS,OFFICERS,memberInfo,designOf,castAge,guestLook,guestFor,chooseVariant,clothesFor} from '../dist/human-cast.js';
 import {barberCuts} from '../dist/barber-cuts.js';
 import {nightRoom} from '../dist/nightlife.js';
 import {nearestShotActor} from '../dist/weapon-aim.js';
 import {characterFor,romanceAllowed} from '../dist/npc-character.js';
 
-const parts=JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url),'utf8')).parts;
+const read=name=>readFileSync(new URL('../dist/'+name,import.meta.url));
+const meta=JSON.parse(read('human/human.json'));
+const {parts}=meta;
 const has=(kind,id)=>parts.some(part=>part.kind===kind && part.id===id) || (kind==='hair' && barberCuts.some(cut=>cut.id===id));
 
 test('each guest has a number of their own after the uniforms and is drawn as they were made',()=>{
@@ -39,11 +43,15 @@ test('each guest has a number of their own after the uniforms and is drawn as th
 test('a guest wears only what the wardrobe holds',()=>{
   for(const {id,design} of GUESTS){
     assert.ok(has('hair',design.hair),id+' hair '+design.hair);
-    assert.ok(has('garment',design.top),id+' top '+design.top);
+    if(id==='che')assert.equal(design.top,'none');
+    else assert.ok(has('garment',design.top),id+' top '+design.top);
     assert.ok(has('garment',design.bottom),id+' bottom '+design.bottom);
     assert.ok(has('shoes',design.shoes),id+' shoes '+design.shoes);
     assert.ok(has('brows',design.brows),id+' brows '+design.brows);
-    for(const value of Object.values(design.dials))assert.ok(Math.abs(value)<=1);
+    for(const [key,value] of Object.entries(design.dials)){
+      assert.ok(Math.abs(value)<=1);
+      assert.ok(meta.body.dials.find(d=>d.id===key)?.[value>0?'high':'low'],id+' '+key);
+    }
   }
   // One of them wears the barber's fifth cut: a full head of loose curls, with ringlets all the way down.
   const curls=barberCuts.find(cut=>cut.id==='loose-curls');
@@ -51,6 +59,43 @@ test('a guest wears only what the wardrobe holds',()=>{
   assert.equal(curls.full,true);
   assert.ok(barberCuts.filter(cut=>cut.full).length===1);
   assert.equal(GUESTS[0].design.hair,'loose-curls');
+});
+
+test('guest details fit both the lab and street meshes without changing shared cuts',async()=>{
+  const bin=name=>Uint8Array.from(read('human/'+name+'.bin')).buffer;
+  const human=createHuman(meta,bin('body'),bin('parts'),JSON.parse(read('motion.json')),bin);
+  for(const [i,guest] of GUESTS.entries()){
+    const design=designOf(GUEST_MEMBERS[i],human);
+    const {wear,look}=lookOf(design,human);
+    assert.equal(look.guestStyle,guest.design.guestStyle);
+    await human.ready(wear);
+    const dressed={...design,wear};
+    const close=human.build(dressed);
+    const near=human.build(dressed,{detail:'near',movingHat:true});
+    const extra=body=>body.pieces.find(p=>p.kind==='trim' && p.id===design.guestStyle);
+    const mesh=extra(close);
+    assert.ok(mesh,guest.id);
+    assert.deepEqual(extra(near).position,mesh.position);
+    assert.equal(mesh.palette.length,8);
+    const count=mesh.position.length/3;
+    assert.ok(mesh.index.length>0 && mesh.index.every(j=>j<count));
+    assert.ok(mesh.position.every(Number.isFinite) && mesh.normal.every(Number.isFinite));
+    assert.ok(mesh.uv.every(v=>v>=0 && v<1));
+    for(let j=0;j<count*4;j+=4){
+      assert.ok(Math.abs(mesh.skinWeight[j]+mesh.skinWeight[j+1]-1)<1e-6);
+      assert.ok(mesh.skinIndex[j]<close.rig.bones.length);
+    }
+    assert.equal(extra(human.build({...dressed,guestStyle:undefined})),undefined);
+    assert.equal(extra(human.build(dressed,{skinOnly:true})),undefined);
+    if(guest.id==='che'){
+      assert.ok(!near.pieces.some(p=>p.slot==='top'));
+      assert.ok(near.pieces.some(p=>p.slot==='bottom'));
+      assert.ok(guestLook(guest.id).kit & KIT.longHair);
+    }
+  }
+  assert.ok(guestLook('dj-rennessy').kit & KIT.cap);
+  assert.ok(guestLook('nettspend').kit & KIT.longHair);
+  assert.equal(guestLook('nettspend').hair,0xf0dcb2);
 });
 
 test('the guests are grown, and nobody dates them or is given their number',()=>{

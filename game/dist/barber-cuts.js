@@ -123,6 +123,7 @@ export function sculptCut(part,at,skin,marks,rig,brim,normalsOf,age=30){
           +.005*cos(19*side-7*forward+15*h)+.006*sin(31*side+17*h)*cos(29*forward-13*side);
         // Every longitude meets at the crown: the clumps flatten out there so that it does not come to a point.
         lift=(.047+.013*(1-front)*low-.026*front*low+clumps*smooth(0,.3,r))*rise;
+        if(part.compact)lift*=.57;
       }else if(curl){
         const knots=.0056*sin(24*side+9*h)*cos(32*forward+11*side)
           +.004*sin(18*side+27*forward-20*h)+.0047*cos(33*side-11*forward+24*h);

@@ -17,6 +17,7 @@
 // modelled in, which is the pose it is nearest to most of the time.
 //
 // No DOM and no three.js here: this runs in a worker (body-worker.js).
+import { fitGuestHair, guestDetails } from './guest-details.js';
 import { swingSpace } from './arm-swing.js';
 import { flightPattern, flightFabric, wearableCatalog } from './human-catalog.js';
 import { barberCuts, sculptCut } from './barber-cuts.js';
@@ -367,12 +368,14 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
     for (const part of visible) {
       if (painted && part.kind !== 'hair' && part.kind !== 'hat') continue;
       if(part.groom){
-        pieces.push(sculptCut(part,P,{...skin,baseIndex,baseWeight},marks,rig,!movingHat && brim,normalsOf,design.age));
+        const cut=design.guestStyle==='ringlets' ? {...part,compact:true} : part;
+        pieces.push(sculptCut(cut,P,{...skin,baseIndex,baseWeight},marks,rig,!movingHat && brim,normalsOf,design.age));
         continue;
       }
       const laid = part===hat ? felt : part===under ? fittedUnder : fit(part, P);
       if(part.kind==='hair'){
         fitFringe(laid.at,part.id,marks.eye_l,marks.crown);
+        if(design.guestStyle)fitGuestHair(design.guestStyle,laid.at,marks);
         if(brim && !movingHat)underBrim(laid.at,brim);
       }
       const polo=poloPattern(part);
@@ -418,6 +421,10 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
     if(fall){
       const part=parts.get('hair/'+fall.id);
       fall.normal=normalsOf(fall.position,part.corners,fall.index,part.points);
+    }
+    if(design.guestStyle && !skinOnly && !painted){
+      const extra=guestDetails(design.guestStyle,marks,rig,normalsOf);
+      if(extra)pieces.push(extra);
     }
     // Shoe meshes extend below the model's barefoot origin. Measure once
     // after tailoring, so changing footwear doesn't bury a thicker sole.

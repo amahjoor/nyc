@@ -7,20 +7,86 @@
 // They are guests. Nobody dates them, nobody is given their number, and a shot or a punch passes them by.
 // No DOM and no three.js here.
 
+// Keep paired controls together so a change to a cheek or eyelid applies to both sides.
+function paired(values) {
+  return Object.fromEntries(Object.entries(values).flatMap(([key, value]) =>
+    ['l-', 'r-'].map(side => [side + key, value])));
+}
+
+const base = { v: 2, sex: 0, beard: 'none', glasses: 'none', bag: 'none', hat: 'none', eyes: 'brown' };
+
 /** `far` is what they wear, as two colours, for the plain figure used a long way off. */
 export const GUESTS = [
-  { id: 'xaviersobased', name: 'xaviersobased', role: 'floor', far: ['#2b211d', '#a58a5c'],
-    design: { v: 2, sex: 0, age: 23, height: 1.74, weight: -.3, muscle: -.15, african: .35, asian: .1, european: .55, tone: '#c79a78', hair: 'loose-curls', hairColour: '#35a03a', browColour: '#1a1310', brows: 'eyebrow009', eyes: 'brown', beard: 'none', glasses: 'none', bag: 'none', top: 'breakwater-crew', topColour: '#2b211d', bottom: 'switchback-cargos', bottomColour: '#a58a5c', shoes: 'shoes05', hat: 'none',
-      dials: { 'head-age-decr-incr': -.45, 'head-round': .5, 'head-fat-decr-incr': .15, 'l-cheek-volume-decr-incr': .35, 'r-cheek-volume-decr-incr': .35, 'chin-bones-decr-incr': -.15, 'chin-prominent-decr-incr': -.1, 'mouth-upperlip-volume-decr-incr': .45, 'mouth-lowerlip-volume-decr-incr': .5, 'mouth-scale-horiz-decr-incr': .1, 'nose-scale-horiz-decr-incr': .25, 'nose-nostrils-width-decr-incr': .3, 'nose-point-width-decr-incr': .3, 'nose-hump-decr-incr': -.2, 'l-eye-scale-decr-incr': .3, 'r-eye-scale-decr-incr': .3, 'l-eye-height2-decr-incr': .2, 'r-eye-height2-decr-incr': .2, 'eyebrows-trans-backward-forward': .2, 'chin-jaw-drop-decr-incr': .1, 'head-scale-horiz-decr-incr': .1, 'mouth-cupidsbow-decr-incr': .3, 'nose-point-down-up': .2, 'forehead-scale-vert-decr-incr': -.1 } } },
-  { id: 'nettspend', name: 'Nettspend', role: 'floor', far: ['#17161a', '#a9bed0'],
-    design: { v: 2, sex: 0, age: 19, height: 1.76, weight: -.55, muscle: -.3, african: 0, asian: 0, european: 1, tone: '#eccbb3', hair: 'cortu_shaggy_green_hair', hairColour: '#efe2bd', browColour: '#8a7355', brows: 'eyebrow004', eyes: 'lightblue', beard: 'none', glasses: 'none', bag: 'none', top: 'balenciaga-arena-leather-jacket', bottom: 'nn-touch-me-distressed-jeans', shoes: 'mmm-replica-gat', hat: 'none',
-      dials: { 'head-age-decr-incr': -.5, 'head-oval': .3, 'l-cheek-volume-decr-incr': .1, 'r-cheek-volume-decr-incr': .1, 'nose-scale-horiz-decr-incr': -.15, 'nose-point-down-up': .25, 'chin-bones-decr-incr': -.2, 'mouth-upperlip-volume-decr-incr': .2, 'mouth-lowerlip-volume-decr-incr': .25, 'l-eye-scale-decr-incr': .15, 'r-eye-scale-decr-incr': .15 } } },
-  { id: 'che', name: 'Che', role: 'floor', far: ['#1b1a1c', '#17161a'],
-    design: { v: 2, sex: 0, age: 20, height: 1.78, weight: -.4, muscle: -.1, african: .7, asian: 0, european: .3, tone: '#b9825e', hair: 'culturalibre_hair_01', hairColour: '#15110f', browColour: '#15110f', brows: 'eyebrow003', eyes: 'brown', beard: 'none', glasses: 'none', earring: 'stud', bag: 'none', top: 'ro-stooges-blistered-leather', bottom: 'ch-cross-patch-leather-pants', shoes: 'ro-kiss-boots', hat: 'none',
-      dials: { 'head-age-decr-incr': -.4, 'head-oval': .25, 'l-cheek-bones-decr-incr': .25, 'r-cheek-bones-decr-incr': .25, 'nose-scale-horiz-decr-incr': .2, 'nose-nostrils-width-decr-incr': .2, 'mouth-upperlip-volume-decr-incr': .4, 'mouth-lowerlip-volume-decr-incr': .45, 'chin-height-decr-incr': .1 } } },
-  { id: 'dj-rennessy', name: 'DJ Rennessy', role: 'decks', far: ['#f2f0ea', '#22242a'],
-    design: { v: 2, sex: 0, age: 27, height: 1.79, weight: .75, muscle: .1, african: .1, asian: .15, european: .75, tone: '#cfa180', hair: 'long01', hairColour: '#2a1c14', browColour: '#1a1310', brows: 'eyebrow009', eyes: 'brown', beard: 'beard', glasses: 'none', bag: 'none', top: 'gallery-box-tee', topColour: '#f2f0ea', bottom: 'switchback-cargos', bottomColour: '#22242a', shoes: 'shoes05', hat: 'none',
-      dials: { 'head-fat-decr-incr': .5, 'head-round': .4, 'head-scale-horiz-decr-incr': .2, 'l-cheek-volume-decr-incr': .4, 'r-cheek-volume-decr-incr': .4, 'neck-double-decr-incr': .4, 'nose-scale-horiz-decr-incr': .2, 'eyebrows-trans-down-up': -.15 } } },
+  { id: 'xaviersobased', name: 'xaviersobased', role: 'floor', far: ['#332421', '#a58a5c'],
+    design: {
+      ...base, guestStyle: 'ringlets', age: 23, height: 1.74, weight: -.42, muscle: -.2,
+      african: .35, asian: .1, european: .55, tone: '#d5a580',
+      hair: 'loose-curls', hairColour: '#204427', browColour: '#291b16', brows: 'eyebrow004',
+      beard: 'moustache', beardColour: '#543827', fineBeard: true, top: 'breakwater-crew', topColour: '#332421',
+      bottom: 'switchback-cargos', bottomColour: '#a58a5c', shoes: 'shoes05',
+      dials: {
+        'head-age-decr-incr': -.55, 'head-oval': .42, 'head-scale-horiz-decr-incr': -.18,
+        'chin-width-decr-incr': -.32, 'chin-prominent-decr-incr': -.12, 'chin-height-decr-incr': -.2,
+        'mouth-upperlip-volume-decr-incr': .22, 'mouth-lowerlip-volume-decr-incr': .38,
+        'mouth-scale-horiz-decr-incr': .18, 'mouth-angles-down-up': .23, 'mouth-cupidsbow-decr-incr': .32,
+        'nose-scale-horiz-decr-incr': .21, 'nose-nostrils-width-decr-incr': .26,
+        'nose-point-width-decr-incr': .42, 'nose-hump-decr-incr': -.32, 'nose-point-down-up': .16,
+        'eyebrows-trans-down-up': -.26, 'eyebrows-angle-down-up': .21,
+        ...paired({'cheek-volume-decr-incr': .12, 'eye-height2-decr-incr': -.46, 'eye-eyefold-down-up': -.23}),
+      },
+    } },
+  { id: 'nettspend', name: 'Nettspend', role: 'floor', far: ['#18171d', '#a9bed0'],
+    design: {
+      ...base, guestStyle: 'blond-shag', age: 19, height: 1.76, weight: -.47, muscle: -.28,
+      african: 0, asian: 0, european: 1, tone: '#f5c6b8',
+      hair: 'cortu_shaggy_green_hair', hairColour: '#f0dcb2', browColour: '#60402c', brows: 'eyebrow009', eyes: 'blue',
+      top: 'ro-intarsia-high-collar-leather', bottom: 'nn-touch-me-distressed-jeans', shoes: 'mmm-replica-gat',
+      dials: {
+        'head-age-decr-incr': -.85, 'head-oval': .35, 'head-scale-vert-decr-incr': -.2,
+        'head-fat-decr-incr': -.06, 'forehead-scale-vert-decr-incr': .1, 'chin-bones-decr-incr': -.21,
+        'chin-width-decr-incr': -.36, 'chin-height-decr-incr': -.17, 'chin-prominent-decr-incr': .2,
+        'nose-scale-horiz-decr-incr': -.22, 'nose-point-down-up': .35, 'nose-curve-concave-convex': -.25,
+        'nose-scale-vert-decr-incr': -.13, 'nose-point-width-decr-incr': -.2,
+        'mouth-scale-horiz-decr-incr': -.24, 'mouth-upperlip-volume-decr-incr': .21,
+        'mouth-lowerlip-volume-decr-incr': .36, 'mouth-angles-down-up': .14,
+        'eyebrows-angle-down-up': .08, 'eyebrows-trans-down-up': .26,
+        ...paired({'cheek-volume-decr-incr': .05, 'eye-height2-decr-incr': -.4, 'eye-scale-decr-incr': -.08,
+          'eye-eyefold-down-up': -.25, 'eye-corner1-down-up': .16, 'ear-wing-decr-incr': .22}),
+      },
+    } },
+  { id: 'che', name: 'Che', role: 'floor', far: ['#d4a584', '#1d1c21'],
+    design: {
+      ...base, guestStyle: 'twists', age: 20, height: 1.78, weight: -.54, muscle: -.16,
+      african: .7, asian: 0, european: .3, tone: '#d4a584',
+      hair: 'tight-coils', hairColour: '#1c1719', browColour: '#22191a', brows: 'eyebrow004',
+      earring: 'stud', top: 'none', bottom: 'dior-luster-waxed-denim', shoes: 'mmm-replica-gat',
+      dials: {
+        'head-age-decr-incr': -.62, 'head-oval': .42, 'head-scale-horiz-decr-incr': -.22,
+        'chin-width-decr-incr': -.29, 'chin-height-decr-incr': -.1, 'chin-bones-decr-incr': -.25,
+        'nose-scale-horiz-decr-incr': -.08, 'nose-nostrils-width-decr-incr': .08, 'nose-scale-depth-decr-incr': -.14,
+        'mouth-upperlip-volume-decr-incr': .25, 'mouth-lowerlip-volume-decr-incr': .32,
+        'mouth-scale-horiz-decr-incr': -.08, 'eyebrows-trans-down-up': -.2,
+        ...paired({'cheek-bones-decr-incr': .4, 'cheek-volume-decr-incr': -.12,
+          'eye-height2-decr-incr': -.32, 'eye-eyefold-down-up': -.14}),
+      },
+    } },
+  { id: 'dj-rennessy', name: 'DJ Rennessy', role: 'decks', far: ['#f5f4f1', '#22242a'],
+    design: {
+      ...base, guestStyle: 'side-cap', age: 27, height: 1.79, weight: .97, muscle: -.15,
+      african: .1, asian: .15, european: .75, tone: '#d8a584',
+      hair: 'long01', hairColour: '#251818', browColour: '#36231e', brows: 'eyebrow009', beard: 'beard',
+      top: 'gallery-box-tee', topColour: '#f5f4f1', bottom: 'switchback-cargos', bottomColour: '#22242a', shoes: 'shoes05',
+      dials: {
+        'head-fat-decr-incr': .86, 'head-round': .68, 'head-scale-horiz-decr-incr': .38,
+        'head-scale-vert-decr-incr': -.18, 'neck-double-decr-incr': .68, 'neck-scale-horiz-decr-incr': .35,
+        'chin-width-decr-incr': .46, 'chin-height-decr-incr': -.31, 'chin-bones-decr-incr': .38,
+        'nose-scale-horiz-decr-incr': .3, 'nose-point-width-decr-incr': .32, 'nose-point-down-up': -.15,
+        'mouth-scale-horiz-decr-incr': .19, 'mouth-angles-down-up': .08, 'eyebrows-trans-down-up': -.19,
+        'torso-scale-horiz-decr-incr': .52, 'torso-scale-depth-decr-incr': .53, 'stomach-tone-decr-incr': -.46,
+        ...paired({'cheek-volume-decr-incr': .76, 'eye-height2-decr-incr': -.34, 'eye-scale-decr-incr': -.08,
+          'upperarm-fat-decr-incr': .5, 'lowerarm-fat-decr-incr': .38}),
+      },
+    } },
 ];
 
 // These are real people and nobody has asked them. Turn this off for a build that is sold or published widely

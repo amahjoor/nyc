@@ -1,3 +1,4 @@
+import {guestInk} from './guest-ink.js';
 import {hairGuide} from './hair-motion.js';
 import {fabricFor} from './fabric-light.js';
 import {hairShade,localHairLight,paintedShine} from './hair-tone.js';
@@ -366,6 +367,17 @@ async function atlasFor(pieces,look,base,height,marks,shade,metal) {
   for (const piece of pieces) {
     if(piece.kind==='lashes')continue;
     if(piece.kind==='trim'){
+      // These guests have no separate wardrobe hat. Use its free strip for
+      // eight shades, keeping the shoes' swatches intact below it.
+      if(piece.palette){
+        const [x,y,w,h]=SPARE[spare++];
+        piece.palette.forEach((colour,i)=>{
+          context.fillStyle=colour;
+          context.fillRect(x+i*w/8,y,w/8,h);
+        });
+        placed.set('trim/'+piece.id,{remap:(u,v)=>[(x+(u+Math.floor(2*v))*w/2)/ATLAS,(y+h/2)/ATLAS]});
+        continue;
+      }
       for(let i=0;i<FINISHES.length;i++){
         context.fillStyle=FINISHES[i];
         context.fillRect(320+(i%4)*16,480+(i>>2)*16,16,16);
@@ -382,7 +394,8 @@ async function atlasFor(pieces,look,base,height,marks,shade,metal) {
     let u0 = 1, v0 = 1, u1 = 0, v1 = 0;
     for (let i = 0; i < piece.uv.length; i += 2) { const u = piece.uv[i], v = piece.uv[i + 1]; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; }
     u0 = Math.max(0, u0 - .004); v0 = Math.max(0, v0 - .004); u1 = Math.min(1, u1 + .004); v1 = Math.min(1, v1 + .004);
-    const skin=piece.kind==='skin',image=await pictureAt(base,name,skin?960:640);
+    const skin=piece.kind==='skin',source=await pictureAt(base,name,skin?960:640);
+    const image=skin && look.guestStyle ? guestInk(source,look.guestStyle) : source;
     function region([x,y,w,h],[u0,v0,u1,v1]) {
       context.clearRect(x, y, w, h);
       context.drawImage(image, u0 * image.width, (1 - v1) * image.height, Math.max(1, (u1 - u0) * image.width), Math.max(1, (v1 - v0) * image.height), x, y, w, h);
@@ -451,7 +464,7 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null, sh
   const handBones=new Set(rig?.bones.flatMap((b,i)=>/^(lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name)?[i]:[]));
   const head=rig?.bind[rig.index.get('Head')]?.p;
   for (const piece of pieces) {
-    if(distant && piece.kind==='trim')continue;
+    if(distant && piece.kind==='trim' && !piece.palette)continue;
     const placed=atlas.place(piece);
     const layer=clothing.get(piece) || 0, tone=shade?.get(piece);
     // 248 and 249 mark the fitted base alone. Loose strands and all

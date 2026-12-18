@@ -43,7 +43,9 @@ export function guestLook(id) {
   if (!guest) return null;
   const tone = hex => parseInt(hex.slice(1), 16), { design, far } = guest;
   return { outfit: 'evening', guest: guest.id, name: guest.name, member: GUEST_MEMBERS[index], variant: 0, skin: tone(design.tone), hair: tone(design.hairColour),
-    kit: /long|shaggy|hair_01|curls/.test(design.hair) ? KIT.longHair : 0, top: tone(far[0]), bottom: tone(far[1]), height: design.height, build: 1, pace: 1.3, voiceKey: 'guest/' + guest.id };
+    kit: (/long|shaggy|curls/.test(design.hair) || design.guestStyle==='twists' ? KIT.longHair : 0)
+      | (design.guestStyle==='side-cap' ? KIT.cap : 0) | (design.top==='none' || design.top==='gallery-box-tee' ? KIT.shortSleeves : 0),
+    top: tone(far[0]), bottom: tone(far[1]), height: design.height, build: 1 + .14*design.weight, pace: 1.3, voiceKey: 'guest/' + guest.id };
 }
 
 export function patrolLookForMember(member) {

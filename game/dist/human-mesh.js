@@ -1,3 +1,4 @@
+import {guestInk} from './guest-ink.js';
 import {markCode} from './wound-mark.js';
 import {hairBendGLSL,hairGuide,hairShape,swingHair} from './hair-motion.js';
 import {hipClearance} from './player-rest.js';
@@ -49,12 +50,12 @@ export function refinePicture(texture){
 }
 
 /** A picture from dist/human/tex, loaded once however many people wear it. */
-export function picture(name, { colour = true, base = './human/tex/', maxEdge=0, distant=false } = {}) {
+export function picture(name, { colour = true, base = './human/tex/', maxEdge=0, distant=false, guestStyle='' } = {}) {
   if (!name) return null;
   const url = new URL(name, new URL(base, import.meta.url)).href;
-  const key = maxEdge + (colour ? '/colour/' : '/data/') + url;
+  const key = maxEdge + (colour ? '/colour/' : '/data/') + guestStyle + url;
   if (!pictures.has(key)) {
-    const texture = maxEdge ? new THREE.Texture() : loader.load(url);
+    const texture = maxEdge ? new THREE.Texture() : loader.load(url,guestStyle ? map=>{map.image=guestInk(map.image,guestStyle);} : undefined);
     texture.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace; texture.anisotropy = 8;
     if(maxEdge) {
       texture.name='Crowd '+name.slice(name.lastIndexOf('/')+1);
@@ -131,7 +132,7 @@ export function materialFor(piece, look = {}) {
   const kind = piece.kind;
   if(kind==='trim')return new THREE.MeshStandardMaterial({vertexColors:true,roughness:.57});
   if (kind === 'skin') {
-    const material = new THREE.MeshStandardMaterial({ map: picture(look.skin), roughness: .52, metalness: 0 });
+    const material = new THREE.MeshStandardMaterial({ map: picture(look.skin,{guestStyle:look.guestStyle}), roughness: .52, metalness: 0 });
     // The picture is multiplied toward the tone asked for: [r, g, b] in linear light.
     if (look.tone) material.color.setRGB(look.tone[0], look.tone[1], look.tone[2]);
     return look.skin ? faceDetail(material,picture('face-detail.webp'),look.skin==='young_lightskinned_male_diffuse2.webp',
@@ -231,7 +232,7 @@ export function createHumanMesh(built, look = {}) {
     geometry.setAttribute('uv', new THREE.BufferAttribute(piece.uv, 2));
     if(piece.kind==='trim'){
       const colours=new Float32Array(piece.position.length);
-      const inks=FINISHES.map(ink=>new THREE.Color(ink));
+      const inks=(piece.palette || FINISHES).map(ink=>new THREE.Color(ink));
       for(let i=0;i<piece.uv.length;i+=2){
         const j=Math.floor(piece.uv[i]*4)+4*Math.floor(piece.uv[i+1]*2);
         inks[j].toArray(colours,i/2*3);
