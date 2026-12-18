@@ -13,7 +13,7 @@ import { temperament } from './street-threat.js';
 import { descendClub } from './club-plan.js';
 import { clearTravel, hasStandingRoom } from './pedestrian-motion.js';
 import {pastryRoute} from './bakery-service.js';
-import { startFacilityVisit, serviceMode, stepServiceJobs, stepBackToSeat } from './facility-visits.js';
+import { startFacilityVisit, serviceMode, stepServiceJobs, stepBackToSeat, offDuty } from './facility-visits.js';
 import { customerApproach } from './shop-entrance.js';
 import { seatApproach, seatApproachEnd } from './seating.js';
 import { menuFor } from './menu.js';
@@ -110,7 +110,9 @@ export function populateShop(view, tones) {
     // This cast and their looks are seeded by the room. Preserve the same
     // person's memories when a streamed room is built again.
     const shopIdentity='shop/'+Math.round(room.x*100)+'/'+Math.round(room.z*100)+(upper?'/up/':'/')+view.actors.length;
-    view.actors.push({ x, z, y: view.floor, carry, shopIdentity, lift: spot.lift || 0, sitting, spot, seat: sitting ? spot : null, look,
+    // The floor behind the counter can be well above or below the
+    // pavement under the same footprint. Keep it through a fall.
+    view.actors.push({ x, z, y: view.floor, floor:view.floor, carry, shopIdentity, lift: spot.lift || 0, sitting, spot, seat: sitting ? spot : null, look,
       heading: Math.atan2(fx-x,fz-z) });
     return view.actors.at(-1);
   };
@@ -280,7 +282,10 @@ export function roomOccupantHit(view, actor) {
   actor.seat = null;
   actor.carry = null;
   actor.lift = 0;
-  if (!actor.visit && actor.dead) actor.escape = null;
+  if (!actor.visit && actor.dead) {
+    actor.escape = actor.returning = null;
+    actor.keying=null;
+  }
 }
 
 function planEscape(view, actor, blocker) {
@@ -551,7 +556,7 @@ export function inviteCustomer(view, people, time, sale, playerSeat = () => null
   // doorway. There is no separate standing place for a second guest.
   const windowOnly=mode==='restaurant' && !view.hasDiningSeat && view.route?.path.at(-1)?.b<.9;
   const capacity=mode && !windowOnly ? Math.max(2,Math.min(4,Math.floor(view.plan.width*view.plan.depth/19))) : 1;
-  if (view.closed || view.handoff || roomUnderFire(view,time) || (!view.menu.length && !view.displays?.length) || time < view.nextVisit ||
+  if (view.closed || view.handoff || roomUnderFire(view,time) || offDuty(view.clerk) || (!view.menu.length && !view.displays?.length) || time < view.nextVisit ||
       (mode ? view.visitors.size>=capacity : view.visitor?.visit) ||
       view.actors.some(actor=>actor.escape && !actor.gone)) return;
   view.nextVisit = time + 2;

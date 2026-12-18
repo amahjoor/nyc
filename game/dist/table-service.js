@@ -7,7 +7,7 @@ import {glassPlace} from './tableware.js';
 import { paymentMethod } from './money.js';
 // A guest gets one welcome per sitting. Staff wait on the same ticket from
 // the greeting through preparation, extra courses and settling the check.
-import { ask, done, walking, pause, reached, setDown, setGlass, noteOrder } from './facility-visits.js';
+import { ask, done, offDuty, walking, pause, reached, setDown, setGlass, noteOrder } from './facility-visits.js';
 import { cookDish, workSteps, frontOfHouse, clearPlate, passApproach, passOf, clearWare } from './kitchen-line.js';
 import { diningTable, foodId, pantryItem, heldFood, beverage, servingSize } from './shopping.js';
 import { floorAt, facePoint, shopAisle } from './room-walk.js';
@@ -74,7 +74,7 @@ function nextRound(o){
 export function waitsTables(view) {
   const room=view?.plan;
   return Boolean(room && ['eat','bar'].includes(room.kind) && !view.closed && !view.handoff &&
-    view.actors?.some(a=>room.staff.includes(a.spot) && !a.gone && !a.escape) && tableMenu(room.place).length);
+    view.actors?.some(a=>room.staff.includes(a.spot) && !offDuty(a)) && tableMenu(room.place).length);
 }
 
 // The live seat object changes on every sit, even on returning to the
@@ -208,7 +208,7 @@ export function callServer(sim,view,{sale,hours,work,automatic=false}={}) {
       yield pause(server,name+' confirms your order',1.2,playerAt(),'talk');
     else yield noteOrder(server,name+' writes down your order',playerAt(),items.length);
     const front=items.filter(d=>d.drink || frontOfHouse(d.item,place.kind)), dishes=items.filter(d=>!front.includes(d));
-    const cook=view.actors.find(a=>['cook','deliCook'].includes(a.spot.role) && !a.gone && !a.escape && a!==server);
+    const cook=view.actors.find(a=>['cook','deliCook'].includes(a.spot.role) && !offDuty(a) && a!==server);
     if(dishes.length){
       const pass=passApproach(view,null,server);
       if(pass)yield walking(server,pass,name+' takes your order to the kitchen');
@@ -471,8 +471,8 @@ export function callServer(sim,view,{sale,hours,work,automatic=false}={}) {
     if(o.employee?.serviceOwner===o)done(o);
   };
   o.step=dt=>{
-    if(sim.room?.place.id!==o.shop || view.handoff || view.closed || sim.player.armed || sim.ending || o.employee?.escape || o.employee?.gone ||
-      o.line?.employee?.escape || o.line?.employee?.gone || o.line?.request?.escape || o.line?.request?.gone){bag.cancelOrder();return;}
+    if(sim.room?.place.id!==o.shop || view.handoff || view.closed || sim.player.armed || sim.ending || offDuty(o.employee) || offDuty(o.request) ||
+      offDuty(o.line?.employee) || offDuty(o.line?.request)){bag.cancelOrder();return;}
     if(!view.claims.has(table))view.claims.set(table,o);
     const here=diningTable(sim,view)===table;
     if(!here && speech)o.stopSpeaking();
@@ -500,6 +500,7 @@ export function callServer(sim,view,{sale,hours,work,automatic=false}={}) {
     if(advanceTask(o,task,dt))o.task=task.delivery || task.glass || task.wine || task.receipt?o.script.next().value:null;
   };
   function advanceTask(owner,task,dt){
+    if(task.actor?.reaction || owner.employee?.reaction)return false;
     if(task.point)return reached(owner,task,dt);
     if(task.actor!==sim.player){
       if(task.face)facePoint(view,task.actor,task.face,dt);

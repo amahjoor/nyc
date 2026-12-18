@@ -8,7 +8,7 @@ import {crossesFixture,roomLocal,roomPoint,walkRoom} from './room.js';
 // Choose once so a recovering body never flips between sides.
 function roomForFall(room,actor,hit){
   const {x,z,heading=0}=actor;
-  const origin=roomLocal(room,x,z),fixture=actor.backToSeat.seat.fixture;
+  const origin=roomLocal(room,x,z),fixture=actor.backToSeat?.seat.fixture;
   const toward=heading+Math.atan2(hit.side,hit.forward);
   const side=room.width/2-.36*Math.hypot(1,room.skew||0);
   let best=-Infinity,turn=toward;
@@ -32,7 +32,9 @@ function roomForFall(room,actor,hit){
 export function stepRoomInjury(view, actor, dt) {
   if (!actor.reaction) return false;
   const room = view.plan, reaction = actor.reaction;
-  if(!reaction.age && reaction.fall && actor.backToSeat)roomForFall(room,actor,reaction);
+  // The same clearance matters for a standing worker between a
+  // counter and the back bar. Pick the fall axis once, before moving.
+  if(!reaction.age && reaction.fall)roomForFall(room,actor,reaction);
   stepImpulse(actor,dt,(person,x,z)=>{
     const from=roomLocal(room,person.x,person.z), to=roomLocal(room,x,z);
     // The guest starts inside their own chair's footprint. Ejecting

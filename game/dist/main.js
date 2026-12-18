@@ -2331,6 +2331,8 @@ function applyNpcShot(figure, direction, zone, view, part) {
   const room=view ?? actor.visit?.view ?? [...(storefronts?.rooms || [])].find(v=>v.actors?.includes(actor));
   const occupant=room && (room.actors?.includes(actor) || actor.visit?.view===room);
   if(occupant){
+    // A shot through an open door has no glass impact to alert the shop.
+    room.gunfireAt=sim.elapsed;
     fleeShop(room,actor);
     const dead=crowd.hitByShot(actor,direction,zone,part);
     roomOccupantHit(room,actor);

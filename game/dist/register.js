@@ -219,7 +219,7 @@ export function updateClerk(view, sim, yaw, pitch, dt, work, {outside, palm, fir
         actor.gone=true; view.occupied.delete(s); continue;
       }
       Object.assign(actor,{x,z,heading:Math.atan2(fx-x,fz-z),escape:null,robbery:null,gone:false,clip:null,from:null,stride:0,lift:s.lift||0,sitting,seat:sitting?s:null,
-        dead:false,hp:3,wounds:0,wounded:false,state:null,reaction:null,backToSeat:null});
+        dead:false,hp:3,wounds:0,wounded:false,wound:null,trauma:0,limp:0,sinkAt:null,state:null,reaction:null,backToSeat:null});
       if (actor.sitting) view.occupied.add(s);
     }
     view.handoff=null;
@@ -247,7 +247,7 @@ export function updateClerk(view, sim, yaw, pitch, dt, work, {outside, palm, fir
       if(t>=1 || actor.reaction || actor.escape)actor.nearPass=null;
       else pass.amount=pass.strength*Math.sin(Math.PI*Math.sqrt(Math.max(0,t)));
     }
-    if (stepRoomInjury(view,actor,dt)) continue;
+    if (stepRoomInjury(view,actor,dt) || actor.dead) continue;
     if (!actor.escape && (gunfire || actor!==clerk && (event || armed && canNotice(view,p,actor)))) fleeShop(view,actor);
     if (actor.escape) stepEscape(view,actor,dt,outside,p);
     else if (actor.backToSeat && stepBackToSeat(view,actor,dt))continue;

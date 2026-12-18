@@ -384,11 +384,11 @@ export function stepKitchenChores(view,dt) {
     const role=actor.spot?.role;
     if(role!=='cook' && role!=='deliCook' && role!=='prep')continue;
     const chore=actor.chore;
-    if(actor.serviceOwner || actor.requests?.length || actor.escape || actor.gone){
+    if(actor.serviceOwner || actor.requests?.length || actor.escape || actor.gone || actor.dead){
       if(chore){clearWare(chore);actor.chore=null;}
       continue;
     }
-    if(actor.returning)continue;
+    if(actor.returning || actor.reaction)continue;
     if(!chore){
       actor.rest=(actor.rest??1+view.random()*4)-dt;
       if(actor.rest>0)continue;

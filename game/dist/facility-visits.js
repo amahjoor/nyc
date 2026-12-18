@@ -27,8 +27,17 @@ const dist=(a,b)=>Math.hypot(a.a-b.a,a.b-b.b);
 export const walking=(actor,point,phase,path)=>({actor,point,phase,path,at:0});
 export const pause=(actor,phase,time,face,clip='reach')=>({actor,phase,time,face,clip});
 const ASK_PATIENCE=14, KITCHEN_ROLES=['cook','deliCook','prep'];
-const release=actor=>{actor.serviceOwner=null;actor.returning=true;actor.carry=null;actor.clip=null;actor.stride=0;actor.fade=0;};
-function employees(v) {return v.view.actors.filter(a=>v.room.staff.includes(a.spot) && !a.dj && !a.escape && !a.gone);}
+// A short collision pauses a ticket. An employee who has left or
+// died cannot accept another one, even after an emergency times out.
+export const offDuty=actor=>Boolean(actor && (actor.dead || actor.gone || actor.escape));
+const release=actor=>{
+  actor.serviceOwner=null;
+  actor.returning=!offDuty(actor);
+  actor.carry=null;
+  if(actor.reaction || offDuty(actor))return;
+  actor.clip=null;actor.stride=0;actor.fade=0;
+};
+function employees(v) {return v.view.actors.filter(a=>v.room.staff.includes(a.spot) && !a.dj && !offDuty(a));}
 export function noteOrder(actor,phase,face,count=1) {
   const duration=1.97+.492*count;
   const task=pause(actor,phase,duration,face,'idle');
@@ -41,15 +50,20 @@ export function* ask(v, role='server') {
   const staff=employees(v);
   const qualified=staff.filter(a=>a.spot.role===role);
   let employee=qualified.find(a=>!a.serviceOwner && !a.requests?.length) || qualified[0];
-  if(!employee && role!=='barber')employee=view.clerk || staff[0];
+  if(!employee && role!=='barber')employee=view.clerk && !offDuty(view.clerk)?view.clerk:staff[0];
   if(!employee)return null;
   employee.requests??=[];
   employee.requests.push(v); v.request=employee;
   let waited=0;
-  while(employee.serviceOwner || employee.requests[0]!==v) {
+  while(employee.serviceOwner || employee.reaction || employee.requests[0]!==v) {
     yield pause(v.person,'waiting for staff',.22,null,'idle');
     // Nobody waits on one busy member of staff while a colleague stands free.
-    if((waited+=.22)<ASK_PATIENCE || employee.escape || employee.gone)continue;
+    if(offDuty(employee)){
+      employee.requests=employee.requests.filter(req=>req!==v);
+      v.request=null;
+      return null;
+    }
+    if((waited+=.22)<ASK_PATIENCE)continue;
     const free=employees(v).find(a=>a!==employee && !a.serviceOwner && !a.requests?.length &&
       (role==='barber' ? a.spot.role==='barber' : KITCHEN_ROLES.includes(role)===KITCHEN_ROLES.includes(a.spot.role)));
     waited=0;
@@ -254,7 +268,7 @@ function clearChair(v,others){
   const {view,room}=v,aisle=shopAisle(view);
   for(const worker of others){
     if(!room.staff.includes(worker.spot) || worker.returning || worker.serviceOwner ||
-       worker.gone || worker.escape || worker.carry || worker.sitting ||
+       offDuty(worker) || worker.reaction || worker.carry || worker.sitting ||
        Math.hypot(worker.x-v.person.x,worker.z-v.person.z)>1.93)continue;
     const path=openChairApproach(v,others.filter(other=>other!==worker));
     if(!path)continue;
@@ -1236,13 +1250,16 @@ function turnTo(watcher,actor,dt){
 function tick(v,dt,time) {
   if(dt<=0)return;
   stepServiceJobs(v.view,time);
-  if(v.giveUp && !v.bailed)bail(v);
+  if(!v.bailed && (v.giveUp || offDuty(v.employee) || offDuty(v.request) || offDuty(v.view.clerk)))bail(v);
+  if(v.employee?.reaction)return;
   const task=v.task??=v.script.next().value;
   if(!task){v.person.state='walk';v.person.shoppedUntil=time+90;v.detach();v.person.visit=null;return;}
   v.phase=task.phase;
   const actor=task.actor;
+  if(actor!==v.person && offDuty(actor)){bail(v);return;}
+  if(actor.reaction || task.follower?.reaction)return;
   const watching=actor===v.person?v.employee:v.person;
-  if(watching && !watching.escape && !watching.sitting && task.follower!==watching){
+  if(watching && !offDuty(watching) && !watching.reaction && !watching.sitting && task.follower!==watching){
     roomPose(watching,'idle',dt);
     const dx=actor.x-watching.x,dz=actor.z-watching.z;
     if(dx*dx+dz*dz<6.25 && !watching.carry && !v.haircut)turnTo(watching,actor,dt);
@@ -1384,7 +1401,7 @@ export function stepServiceJobs(view,time) {
     view.cleanups.length=0;return;
   }
   for(const actor of view.actors) {
-    if(!actor.returning || actor.serviceOwner || actor.escape || actor.gone)continue;
+    if(!actor.returning || actor.serviceOwner || actor.reaction || offDuty(actor))continue;
     if(actor.returning.waitFor){
       const v=actor.returning.waitFor;
       if(v.person.visit===v && v.person.sitting && !v.interrupted)continue;
@@ -1537,7 +1554,7 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt,v
 // A player's ticket uses the same staff request queues, paths and workstations as sidewalk guests.
 export function startCounterOrder(sim,view,{item,basket=false,sale}){
   const shopping=sim.shopping,room=view?.plan;
-  if(!room || shopping.eating || sim.room?.place.id!==room.place.id || !view.clerk || view.closed || view.handoff || shopping.order || sim.player.armed)return false;
+  if(!room || shopping.eating || sim.room?.place.id!==room.place.id || !view.clerk || offDuty(view.clerk) || view.closed || view.handoff || shopping.order || sim.player.armed)return false;
   let slot=null,food=null;
   if(!basket){
     if(!item)return false;
@@ -1729,10 +1746,11 @@ function pickupHint(o,near){
 export function stepCounterOrder(sim,view,dt){
   const o=sim.shopping.order;if(o?.view!==view || !dt)return;
   if(o.step){o.step(dt);return;}
-  if(sim.room?.place.id!==o.shop || view.handoff || view.closed || sim.player.armed || sim.ending || o.employee?.escape || o.employee?.gone ||
+  if(sim.room?.place.id!==o.shop || view.handoff || view.closed || sim.player.armed || sim.ending || offDuty(o.employee) || offDuty(o.request) || offDuty(o.task?.actor) ||
      (o.table && diningTable(sim,view)!==o.table)){
     sim.shopping.cancelOrder();return;
   }
+  if(o.employee?.reaction || o.task?.actor?.reaction)return;
   if(o.ready){
     if(o.employee){
       const seat=!o.packed && !o.counterOnly && !o.room.grocerySlots && diningTable(sim,view);

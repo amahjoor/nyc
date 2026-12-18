@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom,buildRoom} from '../dist/interiors.js';
 import {populateShop,inviteCustomer,stepRoomInjury,fleeShop} from '../dist/shop-life.js';
+import {receiveImpulse} from '../dist/character-physics.js';
+import {stepServiceJobs,startCounterOrder,done,ask} from '../dist/facility-visits.js';
+import {roomPoint,roomLocal} from '../dist/room.js';
 import {ShopDoor} from '../dist/room.js';
 import {updateClerk} from '../dist/register.js';
 import {Simulation} from '../dist/simulation.js';
@@ -84,4 +87,65 @@ function runVisit(kind,a=0,block=false){
 
 test('a visitor resumes the interrupted service, pays once and frees the chair on departure',()=>{
   for(const kind of ['american','chinese','coffee','pizza','bar','barber'])runVisit(kind,2,true);
+});
+
+test('a service interruption leaves movement to the fall and only surviving staff take new tickets',()=>{
+  const {view,sim}=room('bakery',7);
+  const clerk=view.clerk;
+  const [x,z]=roomPoint(view.plan,clerk.spot.a-.66,clerk.spot.b);
+  Object.assign(clerk,{x,z,dead:true,escape:null,returning:true});
+  receiveImpulse(clerk,0,0,{fall:true,rest:Infinity});
+  const ticket={employee:clerk};
+  clerk.serviceOwner=ticket;
+  view.actors=[clerk];
+  const at=roomLocal(view.plan,clerk.x,clerk.z);
+  done(ticket);
+  // The gunfire timer and the service postponement can both expire
+  // while a body is still present behind the counter.
+  view.gunfireAt=15;
+  for(let i=0;i<440;i++){
+    sim.elapsed+=.05;
+    stepRoomInjury(view,clerk,.05);
+    stepServiceJobs(view,sim.elapsed);
+  }
+  const now=roomLocal(view.plan,clerk.x,clerk.z);
+  assert.ok(Math.abs(now.a-at.a)<.08,JSON.stringify({at,now}));
+  assert.ok(!clerk.returning && !clerk.chore && !clerk.serviceOwner);
+  assert.equal(clerk.floor,view.floor);
+  assert.equal(ask({view,room:view.plan}).next().value,null);
+  assert.equal(startCounterOrder({...sim,shopping:{}},view,{basket:true}),false);
+});
+
+test('a short stumble pauses the trip back to the register and a recovered worker finishes it',()=>{
+  const {view,sim}=room('bakery',7);
+  const clerk=view.clerk;
+  const [x,z]=roomPoint(view.plan,clerk.spot.a-.59,clerk.spot.b);
+  Object.assign(clerk,{x,z,returning:true,reaction:{clip:'stumble',fall:false}});
+  for(let i=0;i<16;i++)stepServiceJobs(view,sim.elapsed+=.05);
+  assert.equal(clerk.x,x);assert.equal(clerk.z,z);
+  assert.ok(clerk.returning);
+  clerk.reaction=null;
+  for(let i=0;i<160 && clerk.returning;i++)stepServiceJobs(view,sim.elapsed+=.05);
+  const at=roomLocal(view.plan,clerk.x,clerk.z);
+  assert.ok(!clerk.returning && Math.abs(at.a-clerk.spot.a)<.12);
+});
+
+test('a worker falls along a narrow run between a pastry case and the rack, away from the fixture',()=>{
+  for(const skew of [-.2,0,.19]){
+    const room={width:7,depth:3.6,x:2,z:-1,tx:1,tz:0,nx:0,nz:-1,skew,things:[
+      {a:.395,b:2.047,w:4.65,d:.817,solid:true},
+      {a:0,b:3.382,w:6.85,d:.389,solid:true}
+    ]};
+    for(let dir=0;dir<16;dir++){
+      const angle=dir*Math.PI/8,[x,z]=roomPoint(room,.68,2.78);
+      const a={x,y:2,z,heading:Math.PI*.8};
+      const r=receiveImpulse(a,Math.sin(angle)*1.17,Math.cos(angle)*1.17,{fall:true,rest:Infinity});
+      for(let frame=0;frame<75;frame++)stepRoomInjury({plan:room,floor:2},a,.025);
+      const toward=a.heading+Math.atan2(r.side,r.forward);
+      for(const reach of [-.5,0,.63,.89]){
+        const p=roomLocal(room,a.x+reach*Math.sin(toward),a.z+reach*Math.cos(toward));
+        assert.ok(p.b>=2.52 && p.b<=3.14,JSON.stringify({skew,dir,p,reach}));
+      }
+    }
+  }
 });
