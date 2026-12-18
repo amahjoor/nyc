@@ -78,7 +78,17 @@ export function subwayContacts(station,train,gates){
       }
       for(let z=4;z<=40;z+=6)shade(floor,2.75,0,z,0,1.21,1.27);
     }
-    if(riders)for(const a of riders)feet(a.aboard,a.localX,a.localZ,a.localHeading,a.sitting);
+    if(riders)for(const a of riders){
+      if(a.act?.ready===false)continue;
+      const {localX:x,localZ:z}=a;
+      feet(a.aboard,x,z,a.localHeading,a.sitting);
+      if(a.act?.score){
+        shade(floor,x-.57,0,z,0,1.53,2.02);
+        shade(floor,x-1.039,0,z,0,.85,1.34);
+        shade(floor,x+.09,0,z+.747,0,1.02,.84);
+        for(const sign of [-1,1])shade(floor,x+.528,0,z+sign*.83,0,1.06,.43);
+      }
+    }
     if(player?.grounded){
       const {x,z,aboard}=journey;
       if(journey.onTrack){

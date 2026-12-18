@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import {stationLamps,SUBWAY_LAYER} from './subway-light.js';
+import {subwayActView} from './subway-act-view.js';
 import {subwayContacts} from './subway-contacts.js';
 import {fitStationBays,COLUMN_BAYS} from './subway-bays.js';
 import {stationTilework} from './subway-tilework.js';
@@ -139,6 +140,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
     for(const x of [-.54,-.36])box(vault,0xfff6dd,x,3.33,z,.06,.035,2.22,false);
   }
   const fittings=subwayFinish(lamps);
+  const acts=subwayActView(station,train,lamps,fittings);
   fitSubwaySeats(station,train,fittings);
   const contacts=subwayContacts(station,train,gates);
   concourse(hall,stairDown,stairUp,fittings,ceramic);
@@ -345,9 +347,11 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
   }
   function preview(portal,platform,heightAt){
     const frame=platformAt(platform,portal,heightAt(platform.x,platform.z));
+    acts.update(null,null);
     update({platform,station:portal.station,phase:'station'},frame,frame,0,streetPassage(portal,frame,heightAt,raisedTracks));
   }
-  return {root,station,train,update,preview,contacts:contacts.place,dispose(){
+  return {root,station,train,update,preview,contacts:contacts.place,acts:acts.update,dispose(){
+    acts.dispose();
     root.removeFromParent();
     const shared=new Set();
     root.traverse(object=>{

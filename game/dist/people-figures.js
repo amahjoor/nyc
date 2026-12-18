@@ -13,6 +13,7 @@ import {counterShade,counterHands,tablePhoneShade} from './counter-shade.js';
 import {fitCheckout} from './checkout-motion.js';
 import {fitPress} from './press-motion.js';
 import {monitorFit} from './headphones.js';
+import {fitSubwayAct} from './subway-motion.js';
 import {danceStep,mixRecords} from './music-motion.js';
 import {followEyes} from './eye-contact.js';
 import {createReaderAttention} from './reader-attention.js';
@@ -729,7 +730,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         (job.actor===actor && carry==='shoebox' || job.fitting.person===actor && actor.sitting && sheetSeats[clip]);
       const trial=job?.demo && !reaction && !actor.escape && distance<NEAR &&
         (job.actor===actor && carry || job.demo.partner===actor);
-      const playing=!!(actor?.dj || actor?.dancing) && !actor.serviceOwner && !actor.returning &&
+      const act=actor?.subway && actor.act;
+      const playing=!!(actor?.dj || actor?.dancing || act) && !actor.serviceOwner && !actor.returning &&
         !actor.escape && !reaction && distance<NEAR && clip==='idle';
       const arranging=actor?.florist && !actor.serviceOwner && !actor.returning && !actor.escape && !reaction && distance<NEAR &&
         clip==='idle' && Math.hypot(actor.florist.x-x,actor.florist.z-z)<.725;
@@ -783,7 +785,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const passing=entry.rig && !book && !reaction && distance<12 && cover<0 && (!carry || vessel) && actor?.nearPass;
       const traffic=actor?.traffic && entry.rig && distance<NEAR && !reaction && !hurt && !carry && actor.traffic;
       const check=traffic?.device || (!responder && entry.rig && !browsing && !book && distance<NEAR && !reaction && !carry && !hurt && cover<0 && fallCount<capacity &&
-        phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || seating || seatedTask || manicure || fitting || paying ||
+        phoneCheck(actor,look,clip,dailyTime,room,free || act || actor?.escape || seating || seatedTask || manicure || fitting || paying ||
           customer || words && !answering || from && fade>0 && !gaits.has(from)));
       const escorted=actor?.streetRole?.escort && entry.rig && !reaction && distance<NEAR && gaits.has(clip);
       const onTable=placed && actor.tablePhone && distance<NEAR &&
@@ -875,6 +877,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
             carry=null;
           }
         }
+        else if(playing && act)fitSubwayAct(entry.rig,pose,act,matrix);
         else if(playing && actor.dj){
           mixRecords(entry.rig,pose,actor.dj,matrix,dailyTime);
           monitorFit(entry,pose,matrix,props);
