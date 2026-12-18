@@ -3,6 +3,9 @@ import {marketKind} from './street-market.js';
 import {shared} from './gfx-common.js';
 import {MarketShape} from './market-geometry.js';
 import {cartColors} from './halal-signs.js';
+import {takeawayServing} from './food-catalog.js';
+import {servingGeometry} from './serving-models.js';
+import {servingMaterial} from './food-surface.js';
 import {halalCart,dressCart} from './halal-cart.js';
 import {canalBlanket} from './canal-display.js';
 import {pugPitch} from './pug-booth.js';
@@ -109,6 +112,7 @@ export function marketView(parent,heightAt){
     entry.root.add(entry.close);
   }
   function drop(id,entry){
+    entry.plate?.material.dispose();
     release([entry.owned]);
     entry.root.removeFromParent();active.delete(id);
   }
@@ -151,10 +155,25 @@ export function marketView(parent,heightAt){
         const side=dx*tx+dz*tz-1.02,front=-dx*nx-dz*nz-.09;
         const bearing=T.MathUtils.clamp(Math.atan2(side,front),-1,1);
         const attention=T.MathUtils.smoothstep(front,-.41,.2)*(1-T.MathUtils.smoothstep(Math.hypot(side,front),1.32,4));
-        entry.dog.animate(time,bearing,attention,trade?.stroke??0);
+        const pose=trade?.pet?.snap?trade.stroke:0;
+        entry.dog.animate(time,T.MathUtils.lerp(bearing,.748,pose),attention,trade?.stroke??0);
       }
       if(entry.spit){
         entry.spit.rotation.y=time*.84;
+        const tray=trade?.tray?.(place);
+        if(tray){
+          const key=takeawayServing(tray.item);
+          if(key){
+            if(!entry.plate){
+              entry.plate=new T.Mesh(servingGeometry(key),servingMaterial());
+              entry.plate.name='Order up';
+              entry.close.add(entry.plate);
+            }
+            entry.plate.geometry=servingGeometry(key);
+            entry.plate.visible=true;
+            entry.plate.position.set(tray.x,tray.y,tray.z);
+          }
+        }else if(entry.plate)entry.plate.visible=false;
         entry.steam(time,trade?.cooking(place),d);
         if(d<nearest){
           nearest=d;

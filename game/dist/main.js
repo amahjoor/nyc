@@ -168,7 +168,10 @@ import { createSheds, planSheds, createShedMesh } from './sheds.js';
 import { createPatioStops } from './patio-stops.js';
 import { createDining, planDining, createDiningMesh } from './dining.js';
 import { planStands, vendorOf, createStandMesh } from './stands.js';
-import { marketKind, marketPitches, marketStops, planMarkets, selling, vendorAt } from './street-market.js';
+import { marketTrade } from './market-trade.js';
+import { pugPostcard } from './pug-postcard.js';
+import { fitPetHand } from './pug-stroke.js';
+import { marketKind, marketPoint, marketPitches, marketStops, planMarkets, selling, vendorAt } from './street-market.js';
 import { createCollection, planTrash, createTrashMesh } from './trash.js';
 import { aboveTheStreet } from './aloft.js';
 import { cycleBalance, fitCyclist, placeCycle, PEDAL_PERIOD } from './cycling.js';
@@ -493,7 +496,7 @@ let sheds=null, shedMesh=null;
 let dining=null, diningMesh=null, diners=[], patioSeats=[];
 const patioStops=createPatioStops(isOpen,p=>figures?.carryingCoffee(p));
 // Newsstands and fruit stands at the kerb, and whoever minds each.
-let standMesh=null, vendors=[], standHere=null;
+let standMesh=null, vendors=[], standHere=null, market=null;
 // How high the view is above the ground, and whether it is above the street (aloft.js).
 let viewHeight=0, aloft=false;
 // Trash night: which days each block is collected, the heaps of bags near the player, and what day of the week it is.
@@ -826,6 +829,15 @@ function keepFirstClothes(look,item){
   if(kept[item.slot]||ownedWearables(sim).some(other=>other.slot===item.slot&&wearing(look,other)))return;
   kept[item.slot]=Object.fromEntries(Object.keys(item.design).map(key=>[key,look[key]??null]));
   try{localStorage.setItem(WARDROBE_KEY,JSON.stringify(kept));}catch{/* a browser that keeps nothing: they keep what they have on */}
+}
+function wearPurchase(item){
+  const look=sessionAppearance || loadPerson();
+  keepFirstClothes(look,item);
+  const next=fittedLook(look,item);
+  if(onlineLobby?.joined){
+    account.wear(next,item.slot==='hair'?'haircut':undefined).catch(error=>announce(error.message));return;
+  }
+  sessionAppearance=savePerson(next)?null:next; dressPlayer();
 }
 /** How far a camera can stand from the player in a room, on the side `view` (radians) looks from, before a wall or a tall fixture would cover it: `most` metres at best. */
 function roomStandBack(room,view,height,most){
@@ -1459,14 +1471,7 @@ function action(name,event) {
           else if(fitting?.slot===slot){fitting.turn+=slot==='hair'?turn:turn*1.4;fitting.tilt=clamp(fitting.tilt+tilt,-.30,.55);}
           else fitting={slot,turn:0,tilt:.035,fresh:true};
         };
-        const putOn=item=>{
-          keepFirstClothes(getLook(),item);
-          const next=fittedLook(getLook(),item);
-          if(onlineLobby?.joined){
-            account.wear(next,item.slot==='hair'?'haircut':undefined).catch(error=>announce(error.message));return;
-          }
-          sessionAppearance=savePerson(next)?null:next; dressPlayer();
-        };
+        const putOn=wearPurchase;
         // At the changing room it is their own clothes; at a piece on a rail, that piece's section; anywhere else, the whole shop.
         const spot=shopSpot();
         if(spot?.changing)changeClothes({sim,interaction,available,getLook,wear:item=>{putOn(item);saveProgress(placeName(shop));},tryOn,fitting:fit,base:firstClothes});
@@ -1481,6 +1486,7 @@ function action(name,event) {
   }
   if(name==='shop'&&standHere&&sim.player.mode==='walk'&&!sim.player.armed) {
     // At a stand on the sidewalk: what it sells.
+    if(marketKind(standHere.kind)){market.open(standHere);return;}
     const place=standHere.place;
     interaction.openList(placeName(place),menuFor(place).map(item=>({item,name:item.name.toUpperCase(),note:'$'+item.price.toFixed(2)})),({item})=>{if(sim.buy(item,{street:true,place}))saveProgress();},{...foodPreviewOptions($),cash:sim.cash,available:()=>standHere?.place===place});
     return;
@@ -2937,6 +2943,10 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     mesh.updateMatrix();fishingGear?.fit(playerBody.rig,playerFitted,mesh.matrix);
   }
   if(exercise)showWorkout(playerBody,playerFitted,exercise,ROOM_LAYER);
+  if(market?.stroke && !held && !usePhone && !carry && !p.reaction){
+    mesh.updateMatrix();
+    fitPetHand(playerBody.rig,playerFitted,mesh.matrix,standMesh.market.crown(market.pet.stand,strikeGoal),market.pet,sim.elapsed);
+  }
   playerBody.pose(playerFitted,dt,!driving && !p.water && !sim.seat && !p.reaction?.fall);
   updateRestraints(playerBody,held==='cuffed' && (ending==='busted' || arrest>.92));
   fitStrikeContact(playerBody,sim.meleeAction);
@@ -3899,7 +3909,10 @@ function syncScene(dt,controls,fieldApproach) {
         sim.seat?.propId!==diner.seat.propId && diningMesh.atTable(diner,sim.elapsed,dt,traffic,leave))bystanders.push(diner);
     }
     patioStops.update(dt,sim,gfx.hours,crowd,started && !onlineCity?.replica && !subwayVisit && !aerialView);
-    for(const vendor of vendors)if(!(vendor.absentUntil>sim.elapsed) && selling(vendor.stand.kind,gfx.hours))bystanders.push(vendor);
+    for(const vendor of vendors)if(!(vendor.absentUntil>sim.elapsed) && selling(vendor.stand.kind,gfx.hours)){
+      market?.prepare(vendor,p);
+      bystanders.push(vendor);
+    }
     extras.push(...bystanders);pedestrians.push(...bystanders);
   }
   if(modelled){
@@ -4724,8 +4737,21 @@ function updateCamera(dt,roomTilt) {
   else chaseEyeOffset=THREE.MathUtils.damp(chaseEyeOffset,eyeOffset,safeDistance<3?22:8,dt);
   // Eye and aim share the same smoothed elevation. Filtering only the eye
   // while looking at raw terrain height makes every bump pitch the camera.
-  const height=chaseHeight.height+chaseEyeOffset;
+  let height=chaseHeight.height+chaseEyeOffset;
   desiredCamera.set(anchor.x-backX*safeDistance,height,anchor.z-backZ*safeDistance);
+  // Give the player a view of both faces during a stroke. Ease along
+  // the normal camera boom and keep its obstruction probes active.
+  const visit=walking && market?.pet;
+  const portrait=visit?.start!=null && !input.lookingBack?
+    THREE.MathUtils.smoothstep(sim.elapsed-visit.start,0,.83)*
+    (1-THREE.MathUtils.smoothstep(sim.elapsed-visit.start,3.36,4.1)):0;
+  if(portrait){
+    const eye=marketPoint(visit.stand,2.927,1.917);
+    height=THREE.MathUtils.lerp(height,chaseHeight.height+1.435,portrait);
+    desiredCamera.x=THREE.MathUtils.lerp(desiredCamera.x,eye.x,portrait);
+    desiredCamera.z=THREE.MathUtils.lerp(desiredCamera.z,eye.z,portrait);
+    desiredCamera.y=height;
+  }
   if(snapChase || onPitch){camera.position.copy(desiredCamera);snapChase=false;}
   else camera.position.lerp(desiredCamera,1-Math.exp(-dt*(safeDistance<3?22:8)));
   camera.position.y=height;
@@ -4747,6 +4773,12 @@ function updateCamera(dt,roomTilt) {
   camera.position.y=Math.max(camera.position.y,(cameraBed??terrainHeight(camera.position.x,camera.position.z))+.35);
   const focusHeight=THREE.MathUtils.lerp(aimHeight-.347*low,1.1,fromSeat);
   cameraTarget.set(anchor.x,chaseHeight.height+focusHeight+.635*streetFrame+.35*rideFrame,anchor.z);
+  if(portrait){
+    const mid=marketPoint(visit.stand,.908,.57);
+    cameraTarget.x=THREE.MathUtils.lerp(cameraTarget.x,mid.x,portrait);
+    cameraTarget.y=THREE.MathUtils.lerp(cameraTarget.y,chaseHeight.height+1.066,portrait);
+    cameraTarget.z=THREE.MathUtils.lerp(cameraTarget.z,mid.z,portrait);
+  }
   if(walking && doorwayDistance<1.9){
     const lead=1.45*(1-THREE.MathUtils.smoothstep(safeDistance,.22,1.35));
     cameraTarget.x+=backX*lead;cameraTarget.z+=backZ*lead;
@@ -4951,6 +4983,7 @@ function frame(now) {
       const wasPassenger=Boolean(sim.busPassenger);
       if(sim.fishing?.active?.held && !input.keys.has('KeyE') && !input.padButtons?.[input.ps5?3:15])sim.fishing.release();
       if(sim.looseBoard)sim.looseBoard.busy=Boolean(phone?.open || phoneHand?.amount || pickup?.active || interaction?.open || pizzaShift?.carry || switchShot.active || cityView);
+      market?.guide(controls,dt,subwayVisit || sim.busPassenger || phone?.open || pickup?.active || switchShot.active || interaction?.open || input.focusing);
       sim.step(pickup?.active?{}:controls,dt);
       work?.disputes.step();
       sim.police.encounters?.step(dt,yaw,!subwayVisit && !sim.busPassenger && !pickup?.active && !cityView &&
@@ -5382,7 +5415,7 @@ function frame(now) {
     while(peerShots.length && sim.elapsed-peerShots[0].at>.3)peerShots.shift();
   }
   policeScene.update(onlineCity?.replica?{sim,helicopter:onlineCity.air,shots:peerShots}:sim.police,elapsed,started&&!cityView);
-  standMesh?.market.step(lit,sim.elapsed,gfx.state.sunElevation<.09);
+  standMesh?.market.step(lit,sim.elapsed,gfx.state.sunElevation<.09,market);
   // Shop fronts take the names of the places the registers put behind them.
   // Whose front is whose is worked out again when the places, the buildings
   // or the streets around change, or the player has gone thirty metres.
@@ -5521,7 +5554,7 @@ function frame(now) {
       }
     }
     if(stairHere)hint=stairHere.oculus?'WORLD TRADE CENTER · OCULUS  /  WALK IN':stairHere.station.name.toUpperCase()+' · '+stairHere.station.routes+(stairHere.entry===false?' · EXIT ONLY':'');
-    if(standHere)hint='G · '+placeName(standHere.place);
+    if(standHere)hint=marketKind(standHere.kind)?market.hint(standHere):'G · '+placeName(standHere.place);
     if(started && !subwayVisit && !sim.room && !facing && !stairHere && !stopHere && !standHere && !cityView && !mapOpen){
       hint=policeScene.identify(sim.player,sim.police.officers)||'';
     }
@@ -5693,6 +5726,7 @@ function frame(now) {
     const unseen=shotIsHigh()?hideStreetScale():null;
     try{
       gfx.render();
+      market?.shutter();
       if(sim.player.vehicleId && firstPersonActive() && !phoneCameraActive()){
         carModels.get(sim.player.vehicleId)?.userData.detail.wipers?.render(renderer,camera,gfx.post);
       }
@@ -6461,6 +6495,17 @@ async function boot() {
   phoneHand.tone('#'+PLAYER_LOOK.skin.toString(16).padStart(6,'0'));
   cityRides=new CityRides(sim,{planner:()=>plannerReady,parking:availableKerbParking,paid:()=>saveProgress('Ride fare')});
   phoneLens=createPhoneLens();
+  market=marketTrade({sim,interaction,standing:()=>standHere,save:saveProgress,wear:wearPurchase,
+    say:(stand,line)=>{
+      const vendor=vendors.find(v=>v.stand.place.id===stand.place.id);
+      if(vendor)hud.exchange(sim,vendor,line,audio,PLAYER_LOOK);
+    },
+    photo:(stand,no)=>{
+      const image=pugPostcard({renderer,scene,view:camera,body:playerBody?.mesh??avatar,
+        stand,y:pavingHeight(stand.x,stand.z),no});
+      return image && phone?()=>phone.storePhoto(image):null;
+    },
+  });
   atmTerminal=createATM({$,balances:()=>({
     cash:Math.round(sim.cash*100),availableCash:availableCents(sim,'cash'),checking:phoneBank.checking,availableChecking:availableCents(sim,'card'),
   }),available:machine=>!paused && !traveling && !cityView && !mapOpen && !aerialView && !viewOverride &&

@@ -790,7 +790,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const free=social && !book && cover<0 && (!carry || vessel);
       const passing=entry.rig && !book && !reaction && distance<12 && cover<0 && (!carry || vessel) && actor?.nearPass;
       const traffic=actor?.traffic && entry.rig && distance<NEAR && !reaction && !hurt && !carry && actor.traffic;
-      const check=traffic?.device || (!responder && entry.rig && !browsing && !book && distance<NEAR && !reaction && !carry && !hurt && cover<0 && fallCount<capacity &&
+      const check=traffic?.device || (!responder && !working && !actor?.stand && entry.rig && !browsing && !book && distance<NEAR && !reaction && !carry && !hurt && cover<0 && fallCount<capacity &&
         phoneCheck(actor,look,clip,dailyTime,room,free || act || actor?.escape || seating || seatedTask || manicure || fitting || paying ||
           customer || words && !answering || from && fade>0 && !gaits.has(from)));
       const escorted=actor?.streetRole?.escort && entry.rig && !reaction && distance<NEAR && gaits.has(clip);
