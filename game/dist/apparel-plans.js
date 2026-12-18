@@ -154,8 +154,10 @@ export function apparel(r,prop){
   const till=glazed(-style.side)>depth-1.32 && glazed(style.side)<glazed(-style.side)?-style.side:style.side;
   const desk=till*(half-.89);
   r.add(desk,depth-1.19,1.43,.63,1,'#93806a').more={wrap:true};
-  prop('register',desk,depth-1.19,.4,.4,.35,'#3e4645',{y:1,solid:false});
-  r.staff(desk,depth-.53,0,-1);
+  // Put the terminal at the outside end of the wrap, leaving space
+  // for folding and a clear view of the person across the counter.
+  prop('register',desk+till*.283,depth-1.19,.4,.4,.35,'#3e4645',{y:1,solid:false});
+  r.staff(desk-till*.186-(r.skew||0)*.66,depth-.53,0,-1);
   const fitting=-till*(half-.70),b=depth-.67;
   prop('fittingRoom',fitting,b,1.24,1.16,2.24,'#635952',{solid:false});
   r.add(fitting+till*.59,b-.029,.055,1.102,2.24,'#635952');

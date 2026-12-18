@@ -36,6 +36,17 @@ test('the player can choose each colour without taking the closer shirt behind t
   }
 });
 
+test('the terminal stays to one side of the cashier on both ends of the room',()=>{
+  for(const [name] of tenants)for(const skew of [0,.31,-.24]){
+    const r=plan(name,7,12,skew);
+    const till=r.register,clerk=r.staff[till.clerk];
+    const separation=till.a-clerk.a+skew*(till.b-clerk.b);
+    assert.ok(Math.abs(separation)>.36,name);
+    assert.ok(Math.abs(separation)<.6,name);
+    assert.equal(till.db,1);
+  }
+});
+
 test('store collections have different merchandise, usable displays and finite batched models',()=>{
   const placements=new Set();
   for(const [name,shape] of tenants){
