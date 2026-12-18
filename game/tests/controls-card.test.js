@@ -36,7 +36,7 @@ test('each situation gets the controls that apply to it', () => {
   assert.equal(controlContext(walker({ mode: 'bike' })), 'bike');
   assert.equal(controlContext(walker({ mode: 'drive' })), 'drive');
   assert.equal(controlContext(walker({ mode: 'transport' }), true), 'fly');
-  assert.equal(controlContext(walker({ mode: 'transport' }), false), 'drive');
+  assert.equal(controlContext(walker({ mode: 'transport' }), false), 'transport');
   assert.equal(controlContext(walker({ mode: 'passenger' })), 'passenger');
   assert.equal(controlContext(walker({}, { seat: {} })), 'seated');
   assert.equal(controlContext(walker({ armed: true })), 'armed');
@@ -57,6 +57,11 @@ test('each situation gets the controls that apply to it', () => {
 
   // A car leaves the bicycle and the aircraft out; a bicycle keeps only what a bicycle does.
   assert.ok(labels('drive').includes('Handbrake') && labels('drive').includes('Duck in vehicle'));
+  for(const mode of ['drive','passenger']){
+    assert.ok(labels(mode).includes('Aim from a seat'));
+    assert.ok(labels(mode).includes('Fire / reload while aiming'));
+  }
+  assert.ok(!labels('transport').includes('Aim from a seat'));
   assert.ok(!labels('drive').some(label => /bike|Aircraft/.test(label)));
   assert.deepEqual(labels('bike'), ['Steer', 'Exit vehicle', 'Hold horn / ring bicycle bell', 'Pedal / brake on bike', 'Brake, then walk bike back', 'Bike wheelie', 'Sprint on bike', 'Open phone']);
   assert.ok(labels('fly').includes('Aircraft climb / descend'));

@@ -181,9 +181,10 @@ export class HUD {
     this.text('touch-climb',cycling?'WHEELIE':p.water?'SURFACE':'CLIMB');this.text('touch-descend',p.water?'DIVE':'DESCEND');
     $('touch-climb').setAttribute('aria-label',cycling?'Hold while pedaling to wheelie':p.water?'Swim to the surface':'Climb');
     $('touch-descend').setAttribute('aria-label',p.water?'Dive':'Descend');
-    const equipped=!sim.subway && p.mode==='walk' && p.armed && !sim.seat && !sim.ending;
+    const carWeapon=(p.mode==='drive' || p.mode==='passenger') && sim.weaponReady;
+    const equipped=!sim.subway && (carWeapon || p.mode==='walk') && p.armed && !sim.seat && !sim.ending;
     $('touch-brake').setAttribute('aria-label',skating?'Hold to load, release to ollie or swipe to flick':p.mode==='walk'?'Jump':'Brake');
-    $('touch-brake').hidden=Boolean(flying || p.water || equipped || passenger);
+    $('touch-brake').hidden=Boolean(flying || p.water || equipped && !carWeapon || passenger);
     $('touch-fire').hidden=$('touch-aim').hidden=!equipped;
     $('touch-aim').setAttribute('aria-pressed',String(aiming));
     $('touch-reload').hidden=!equipped;
@@ -234,7 +235,7 @@ export class HUD {
     const whereTo=passenger && cityRides?.whereTo;
     $('ride-speed').hidden=!(freeWheel || whereTo || passenger && trip?.phase==='traveling' && !trip.stopping && !sim.ending);
     if (!$('ride-speed').hidden) this.text('ride-speed-label',freeWheel?'TAKE THE WHEEL':whereTo?'TELL DRIVER WHERE TO GO':trip.car.rideHurry?'ASK FOR NORMAL SPEED':'ASK DRIVER TO HURRY');
-    $('touch-equip').hidden = p.mode!=='walk' || Boolean(sim.seat || sim.subway);
+    $('touch-equip').hidden = !carWeapon && p.mode!=='walk' || Boolean(sim.seat || sim.subway);
     this.text('touch-equip',p.armed?'HOLSTER':'EQUIP');
     const board=p.board;
     const trick=skating && (board.grind ? board.grind.label || '50–50 grind' :

@@ -8,8 +8,9 @@ const CONTEXTS = {
   skate: { title: 'Skateboard', picks: [['skate'], ['foot', /^Skateboard$/], PHONE] },
   bike: { title: 'Bicycle', picks: [['vehicles', /bike|bicycle|^Steer$|^Exit vehicle$/i], PHONE] },
   drive: { title: 'Driving', picks: [['vehicles', null, /bike|^Aircraft|D Ride/i], ['camera', /^(Cycle camera|Look behind)/], PHONE] },
+  transport: { title: 'Driving', picks: [['vehicles', /^(Accelerate|Steer|Handbrake|Exit vehicle)/], ['camera', /^(Cycle camera|Look behind)/], PHONE] },
   fly: { title: 'Flying', picks: [['vehicles', /^(Accelerate|Steer|Aircraft|Exit vehicle)/], ['camera', /^(Cycle camera|Look behind)/]] },
-  passenger: { title: 'Passenger', picks: [['vehicles', /^(Exit vehicle|Hurry|Duck)/], PHONE, ['camera', /^Cycle camera/]] },
+  passenger: { title: 'Passenger', picks: [['vehicles', /^(Exit vehicle|Hurry|Aim from a seat|Fire \/ reload)/], PHONE, ['camera', /^Cycle camera/]] },
   transit: { title: 'On transit', picks: [['foot', /^Interact/], PHONE, ['camera', /^Cycle camera/]] },
   seated: { title: 'Seated', picks: [['foot', /^(Use food|Throw empty|Interact)/], ['city', /^(Shop|Open phone|Inventory)/]] },
   swim: { title: 'Swimming', picks: [['foot', /^(Move|Swim)/]] },
@@ -35,7 +36,7 @@ export function controlContext(sim, flying = false) {
   const p = sim.player;
   if (sim.subway || sim.busPassenger) return 'transit';
   if (p.mode === 'skate' || p.mode === 'bike' || p.mode === 'passenger') return p.mode;
-  if (p.mode === 'transport') return flying ? 'fly' : 'drive';
+  if (p.mode === 'transport') return flying ? 'fly' : 'transport';
   if (p.mode === 'drive') return 'drive';
   if (sim.seat) return 'seated';
   if (p.water) return 'swim';

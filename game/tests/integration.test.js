@@ -40,6 +40,7 @@ import {streetTraces} from '../dist/street-traces.js';
 import {updateRestraints,disposeRestraints} from '../dist/restraints.js';
 import {patrolCarbine,fitPatrol,placePatrol} from '../dist/patrol-pose.js';
 import {createGun} from '../dist/sidearm.js';
+import {CabinAim} from '../dist/cabin-aim.js';
 import { cabinSeatPoint, placeDriverCamera, throughDoorCamera, seatPlayer } from '../dist/driver-cabin.js';
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -475,7 +476,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
       assert.equal(fullIndex.stats.buildingFeatures,index.stats.buildingFeatures);
       return createCityStream(geometryIndex,options);
     },
-    chaseVehicle, updateChaseHeight, clearTraffic, createCafeQuestions, createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, neighborhoodShops, createGun, cabinSeatPoint, createRearView, placeDriverCamera, throughDoorCamera, seatPlayer, fitDoorPose, doorwayRoot, streetTraces, updateRestraints, disposeRestraints, patrolCarbine, fitPatrol, placePatrol, cabinVisit, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
+    chaseVehicle, updateChaseHeight, clearTraffic, createCafeQuestions, createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, neighborhoodShops, createGun, CabinAim, cabinSeatPoint, createRearView, placeDriverCamera, throughDoorCamera, seatPlayer, fitDoorPose, doorwayRoot, streetTraces, updateRestraints, disposeRestraints, patrolCarbine, fitPatrol, placePatrol, cabinVisit, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, createStreetSites, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, beforeDrop, fitCarExit, fitFallPose, fitPitchFeet, shared, ROOM_LAYER,
     fitPlayerBite, fitPurchase, carryPizzaBox, fitPlayerReading, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, visitTogether,leaveMeetingSeat, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, outfitMaps, createMotion, createAnimator, fitPose, streetStance, homeFlight, climbStride, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, displayInReach, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
@@ -5149,6 +5150,67 @@ test('owned houses retain their furniture and street exit across continuous stai
     assert.equal(s.room,null);
     assert.ok(Math.hypot(s.player.x-outside.x,s.player.z-outside.z)<.001);
     assert.equal(s.cash,510);
+    assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally{app.close();}
+});
+
+test('a moving driver can aim out a side window without rotating the car, and duck cancels a shot',async()=>{
+  const app=await bootHarness({coarsePointer:true});
+  try{
+    const s=app.simulation(),car=parkCab(s),p=s.player;
+    app.click('start-button');app.click('view-button');app.frames(2);
+    const tap=code=>{app.key(code);app.key(code,false);};
+    tap('KeyF');
+    const game=app.window.nycGame,el=id=>app.elements.get(id);
+    await app.until(()=>game.playerBody && p.mode==='drive','the seated driver loads');
+    app.frames(4);
+    const pistol=game.playerBody.mesh.getObjectByName('Held pistol');
+    const forward=()=>new THREE.Vector3(0,0,-1).applyQuaternion(app.camera().quaternion);
+    assert.equal(el('touch-equip').hidden,false);
+    tap('Digit1');app.frames(7);
+    assert.equal(p.armed,true);
+    assert.equal(el('touch-brake').hidden,false);
+    assert.equal(el('touch-fire').hidden,false);
+    assert.equal(el('aim-dot').hidden,true);
+    const canvas=el('world');
+    canvas.dispatch('pointerdown',{button:2,pointerId:1,clientX:500,clientY:200});
+    canvas.dispatch('mousedown',{button:2});
+    const start=car.angle;
+    canvas.dispatch('pointermove',{pointerId:1,clientX:46,clientY:200});
+    app.frames(26);
+    assert.ok(pistol.visible);
+    assert.equal(el('aim-dot').hidden,false);
+    assert.ok(el('aim-dot').classes.has('focused'));
+    assert.ok(Math.abs(car.angle-start)<.01 && Math.abs(p.angle-start)<.01,'orbit leaves heading alone');
+    const gaze=forward();
+    assert.ok(Math.abs(gaze.dot(app.vehicleVisual().forward))<.12);
+    assert.ok(gaze.dot(pistol.getWorldDirection(new THREE.Vector3()))>.996);
+    for(const firstPerson of [true,false]){
+      tap('KeyV');app.frames(3);
+      assert.equal(app.state().firstPersonView,firstPerson);
+      assert.ok(gaze.dot(forward())>.999,'keep the side window and sightline across both camera changes');
+    }
+    const muzzle=pistol.localToWorld(new THREE.Vector3(0,.025,.185));
+    canvas.dispatch('mousedown',{button:0});app.frames();
+    assert.equal(p.rounds,GUN.rounds-1);
+    const shot=s.police.shots.at(-1);
+    assert.ok(shot && muzzle.distanceTo(new THREE.Vector3(shot.x,shot.y,shot.z))<.075,'round begins at the posed hand after clearing the glass');
+    assert.ok(s.police.armed && s.gunfire);
+    app.key('KeyW');app.key('KeyD');tap('KeyR');
+    assert.ok(p.reloading>0);
+    app.frames(35);app.key('KeyD',false);app.key('KeyW',false);
+    assert.ok(car.speed>.4 && Math.abs(car.angle-start)>.003,'the pedals and wheel still work');
+    assert.equal(p.angle,car.angle);
+    app.frames(74);
+    assert.equal(p.rounds,GUN.rounds);
+    app.key('KeyX');app.frames(7);
+    canvas.dispatch('mousedown',{button:0});app.frames();
+    assert.equal(el('aim-dot').hidden,true);
+    assert.equal(p.rounds,GUN.rounds);
+    canvas.dispatch('pointerup',{pointerId:1,button:2});app.key('KeyX',false);app.frames(15);
+    assert.equal(p.rounds,GUN.rounds,'a cancelled shot stays cancelled');
+    tap('Digit0');app.frames();
+    assert.equal(pistol.visible,false);
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
   }finally{app.close();}
 });

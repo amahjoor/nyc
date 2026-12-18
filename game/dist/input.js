@@ -3,6 +3,8 @@ import { flickStick } from './skate-tricks.js';
 
 const browserModifier = event => event.ctrlKey || event.metaKey || event.altKey;
 const textEntry = event => event.target.isContentEditable || ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName);
+const inCar=mode=>mode==='drive'||mode==='passenger';
+const weaponMode=mode=>mode==='walk'||inCar(mode);
 const CAB_TAKEOVER_HOLD = .5;
 const HEADLIGHT_HOLD = .25;
 
@@ -50,11 +52,11 @@ export class Input {
         this.resumeOnMovement=false;
         if(!document.pointerLockElement)this.requestLook();
       }
-      if (!interfaceHandled && !e.repeat && this.context()==='walk' && !this.skating && /^Digit[0-9]$/.test(e.code)) {
+      if (!interfaceHandled && !e.repeat && weaponMode(this.context()) && !this.skating && /^Digit[0-9]$/.test(e.code)) {
         action('weaponSlot', {slot:Number(e.code.slice(5))});
         return;
       }
-      if (!interfaceHandled && e.code==='KeyT' && this.context()==='walk' && weaponControls()) {
+      if (!interfaceHandled && e.code==='KeyT' && weaponMode(this.context()) && weaponControls()) {
         e.preventDefault();
         if (!e.repeat) {
           this.aimToggled=!this.aimToggled;
@@ -62,7 +64,7 @@ export class Input {
         }
         return;
       }
-      if (!interfaceHandled && e.code==='Tab' && this.context()==='walk') {
+      if (!interfaceHandled && e.code==='Tab' && weaponMode(this.context())) {
         if (!e.repeat && action('weaponOpen')!==false) { this.keyWheel=true;e.preventDefault(); }
         else if (this.keyWheel) e.preventDefault();
         return;
@@ -145,7 +147,8 @@ export class Input {
         }
         return;
       }
-      if (!this.pointerLookEnabled || browserModifier(e) || this.context()!=='walk') return;
+      const mode=this.context();
+      if (!this.pointerLookEnabled || browserModifier(e) || !(mode==='walk' || inCar(mode) && weaponControls())) return;
       if (document.pointerLockElement===canvas && e.button===0){action(weaponControls()?'fire':'fight');return;}
       if (e.button===2) {this.mouseAim=true;this._press=null;}
       if (e.button===0 && this.mouseAim) {this._press=null;action(weaponControls()?'fire':'fight');}
@@ -322,7 +325,13 @@ export class Input {
     for (const press of this.headlightPresses.values()) if (press.car===car && press.held>=HEADLIGHT_HOLD) return car;
     return null;
   }
+  releaseTemporaryAim(){
+    if(!this.borrowedAim || this.context()==='menu' || this.keyWheel)return;
+    this.borrowedAim=false;
+    if(inCar(this.context()) && this.weaponControls())this.action('unarmed',{fromPad:true});
+  }
   clear() {
+    this.releaseTemporaryAim();
     for (const source of this.hornInputs) this.releaseHorn(source);
     this.cabPress=null;
     this.headlightPresses.clear();
@@ -375,6 +384,7 @@ export class Input {
     const ps5=this.controllerLayout==='ps5' || this.controllerLayout==='auto' && dualSense(pad);
     const device=pad ? [pad.index,pad.id,ps5].join('/') : null;
     if(device!==this.padDevice){
+      this.releaseTemporaryAim();
       this.releaseHorn('pad');
       this.headlightPresses.delete('pad');
       if(this.cabPress?.source==='pad')this.cabPress=null;
@@ -384,6 +394,7 @@ export class Input {
       this.padDevice=device;
     }
     this.ps5=ps5;this.padAim=false;this.padGrapple=false;
+    if(!pad?.buttons[4]?.pressed)this.releaseTemporaryAim();
     if(activity==='pickup' || activity==='soccer'){
       const dead=n=>Number.isFinite(n) && Math.abs(n)>.18 ? Math.sign(n)*(Math.abs(n)-.18)/.82 : 0;
       const pressed=i=>Boolean(pad?.buttons[i]?.pressed || pad?.buttons[i]?.value>.3);
@@ -419,9 +430,22 @@ export class Input {
       turn = dead(pad.axes[0]) || turn;
       walkForward = -dead(pad.axes[1]) || walkForward;
       const accelerator = trigger(pad.buttons[7]), reverse = trigger(pad.buttons[6]);
-      this.padAim=reverse>.25 || Boolean(pad.buttons[6]?.pressed);
       const mode=this.context(), driving=mode==='drive', walking=mode==='walk';
       const pressed=i=>Boolean(pad.buttons[i]?.pressed);
+      // In the car the triggers are always pedals. Hold the left bumper
+      // to draw and aim, use Square/X to fire and click the right stick
+      // to reload. Leave a manually equipped pistol equipped on release.
+      const seated=inCar(mode);
+      this.padAim=seated ? pressed(4):reverse>.25 || pressed(6);
+      if(seated && this.padAim && !this.padButtons[4] && !this.keyWheel && !this.weaponControls()){
+        this.action('pistol',{fromPad:true});
+        this.borrowedAim=this.weaponControls();
+      }
+      const carAim=seated && this.padAim && !this.keyWheel && this.weaponControls();
+      if(carAim){
+        if(pressed(2) && !this.padButtons[2])this.action('fire',{fromPad:true});
+        if(pressed(11) && !this.padButtons[11])this.action('reload',{fromPad:true});
+      }
       const combat=walking && this.padAim && !this.weaponControls();
       forward = !walking && (accelerator || reverse) ? accelerator-reverse : walkForward;
       if(cycling)wheelie ||= dead(pad.axes[1])>.42;
@@ -495,6 +519,7 @@ export class Input {
           this.padButtons[i]=down;
         }
       }
+      if(carAim)this.padLookBack=false;
       if(this.cabPress?.source==='pad')this.updateCabPress(pressed(3),dt);
       if(this.padWheel && Math.abs(pad.axes[2]||0)>.45)this.action(pad.axes[2]>0?'wheelPistol':'wheelUnarmed');
     } else {if(this.padWheel)this.action('weaponCancel');this.padWheel=false;this.viewPress=null;this.padLookBack=false;this.padButtons=[];this.stick={};this.padPace=this.tapWindow=this.sprintWindow=0;}

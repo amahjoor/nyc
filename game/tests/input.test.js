@@ -710,3 +710,55 @@ test('a focused conversation can be steered by keyboard or d-pad without taking 
   assert.equal(input.socialButton(13),false);
   assert.deepEqual(actions,[]);
 });
+
+for(const layout of ['standard','ps5'])test(layout+' keeps both pedals, steering and the handbrake free while aiming out of a car',t=>{
+  let mode='drive',armed=false;
+  const {input,pad,actions}=movementInput(t,undefined,()=>armed);
+  input.controllerLayout=layout;
+  input.context=()=>mode;
+  input.action=name=>{
+    if(name==='pistol')armed=true;
+    if(name==='unarmed')armed=false;
+    actions.push(name);
+  };
+  const sample=()=>input.sample(0,.016,false);
+  const set=(i,value)=>Object.assign(pad.buttons[i],{value,pressed:value>.25});
+  set(6,.6);pad.axes[0]=.55;
+  assert.equal(sample().forward,-.6);
+  assert.equal(input.aiming,false);
+  set(6,0);set(7,.75);set(4,1);set(2,1);
+  const c=sample();
+  assert.ok(input.aiming && c.turn>.4);
+  assert.equal(c.forward,.75);
+  assert.equal(c.handbrake,false);
+  sample();sample();set(11,1);sample();
+  assert.equal(input.lookingBack,false);
+  assert.deepEqual(actions.splice(0),['pistol','fire','reload']);
+  set(11,0);set(4,0);set(2,0);sample();
+  assert.deepEqual(actions.splice(0),['unarmed']);
+  mode='passenger';armed=true;
+  set(4,1);set(2,1);sample();
+  set(4,0);set(2,0);sample();
+  assert.deepEqual(actions.splice(0),['fire'],'the manual loadout is preserved');
+  armed=false;set(4,1);sample();navigator.getGamepads=()=>[];sample();
+  assert.deepEqual(actions,['pistol','unarmed']);
+});
+
+test('keyboard, locked mouse and drag aiming work in both rows of a car',t=>{
+  const {input,target,actions,document}=movementInput(t,undefined,()=>true);
+  const tap=code=>{for(const type of ['keydown','keyup'])target.emit(type,{code,target:{tagName:'CANVAS'}});};
+  for(const mode of ['drive','passenger']){
+    input.context=()=>mode;
+    document.pointerLockElement=target;
+    tap('Digit1');tap('Tab');tap('KeyT');
+    assert.ok(input.aiming);
+    target.emit('mousedown',{button:0});
+    tap('KeyT');tap('KeyR');
+    document.pointerLockElement=null;
+    target.emit('mousedown',{button:2});
+    target.emit('mousedown',{button:0});
+    target.emit('mouseup',{button:2});
+    assert.equal(input.aiming,false);
+    assert.deepEqual(actions.splice(0),['weaponSlot','weaponOpen','weaponClose','fire','lightOrReload','fire']);
+  }
+});

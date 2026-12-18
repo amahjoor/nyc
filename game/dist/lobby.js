@@ -548,7 +548,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       p.figure.visible=!(p.mode>=1 && p.mode<=3 && state?.ride);
       const bicycle=p.figure.userData.bicycle?.draw(state?.bicycle,f);
       p.character.frame(state?.pose,p.figure.rotation.y,f,now,pickupShirt?.(peerId),turn,inside,state?.phone,bicycle);
-      p.character.arm(Boolean(state?.armed) && !car && !craft);
+      p.character.arm(Boolean(state?.armed) && !craft);
       if(!inside && p.group.visible && !conditions.get(peerId)){
         // In a seat the body is wherever the car or the bike has it, and is hit only where it is drawn.
         const body=p.body;

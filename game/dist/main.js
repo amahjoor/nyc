@@ -33,6 +33,7 @@ import { fitCornerWindows, neighborhoodShops } from './block-shops.js';
 import { mercerShops, MERCER_STREET } from './mercer.js';
 import { createRearView } from './rear-view.js';
 import { createGun } from './sidearm.js';
+import { CabinAim } from './cabin-aim.js';
 import { cabinSeatPoint, placeDriverCamera, throughDoorCamera, seatPlayer } from './driver-cabin.js';
 import { createSwitchShot, LEVELS, levelsFor, ceilingFor, groundReach, SHOT_FOV, DRIFT } from './switch-shot.js';
 import { detailView, viewFromAbove } from './detail-view.js';
@@ -651,6 +652,7 @@ let seatedEyeStart=null;
 let firstPerson=false, headAnchor, doorLook, headTurn=0, headPitch=0, snapChase=false, ownBody=false;
 const LOOK_BACK_SECONDS=.36;
 let lookBackProgress=0;
+const cabinAim=new CabinAim();
 let shoulderActive=false, shoulderPitch=0, shoulderFocus=0, fireRequested=false;
 let shoulderCamera=false, shoulderBlend=null, eyeFocus=0;
 const eyeGoal=new THREE.Vector3();
@@ -1080,7 +1082,7 @@ function meleeFocus(controls){
   }
 }
 function weaponControls(){
-  return Boolean(!subwayVisit && !sim?.busPassenger && started && bootReady && sim?.player.armed && sim.player.mode==='walk' && !sim.player.move && !sim.player.reaction && !sim.seat && !sim.doorway?.take && !sim.ending && !paused && !traveling && !cityView && !aerialView && !viewOverride && !switchShot.active && !mapOpen && !atmTerminal?.active && !phone?.open && !interaction?.open);
+  return Boolean(sim?.player.armed && sim.weaponReady && !sim.doorway?.take && wheelSelection===null && streetControls());
 }
 function focusedAim(){return input.aiming && !sim.seat;}
 // The pistol is pointed only while it is being aimed, and for a moment around each shot. The rest of the time it is carried
@@ -1250,7 +1252,7 @@ function action(name,event) {
     return;
   }
   if(name==='weaponOpen'){
-    if(!streetControls() || sim.player.mode!=='walk' || sim.seat || sim.player.reaction || sim.player.move)return false;
+    if(!streetControls() || !sim.weaponReady)return false;
     if(wheelSelection===null){
       selectWheel(sim.equippedSlot);wheelOpened=performance.now();wheelChanged=false;
       $('wheel-fists').querySelector('kbd').textContent=event?.fromPad?'←':'0';
@@ -1306,6 +1308,7 @@ function action(name,event) {
   if(name==='nextCamera'){
     if(!started || paused || mapOpen || traveling)return;
     if(cityView || aerialView){setView('street');return;}
+    if(cabinAim.raised){switchPerspective();return;}
     if(firstPerson || subwayVisit || sim.busPassenger){farCamera=false;switchPerspective();}
     else if(!farCamera)action('camera');
     else switchPerspective();
@@ -1505,7 +1508,7 @@ function action(name,event) {
     return;
   }
   if(name==='draw') {
-    if(!started||paused||traveling||!bootReady||cityView||mapOpen||phone?.open||sim.player.mode!=='walk'||sim.seat||aerialView)return;
+    if(!streetControls() || !sim.weaponReady)return;
     if(sim.draw()){
       if(!sim.player.armed)shoulderPitch=0;
       sim._say(!sim.player.armed?'Pistol away.':'Pistol equipped.',3);
@@ -1622,10 +1625,7 @@ function action(name,event) {
     chaseHeight=null;chaseEyeOffset=null;headAnchor=undefined;sim.reset();yaw=sim.player.angle;aerialTracking=false;chaseLookAhead.set(0,0,0);announce('Recovered to a nearby street. Your next ride is waiting.');
   }
   if(name==='camera'){
-    if(firstPersonActive()){
-      firstPerson=false;updatePerspectiveButton();
-      if(sim.player.mode==='drive')yaw=sim.player.angle;
-    }
+    if(firstPersonActive())switchPerspective();
     farCamera=!farCamera;announce(farCamera?'Camera: wide chase':'Camera: close chase');
   }
   if(name==='lights'){
@@ -1648,6 +1648,25 @@ function switchPerspective(){
   if(cityView||aerialView)setView('street');
   else{
     const p=sim.player;
+    if(cabinAim.raised && p.vehicleId!=null){
+      // Head turn is relative to the pitched and banked cabin. Chase
+      // yaw is world space. Keep the optical axis across both views.
+      const dir=camera.getWorldDirection(cameraForward);
+      yaw=Math.atan2(dir.x,dir.z);
+      if(firstPerson){
+        const driver=carModels.get(p.vehicleId)?.userData.detail?.driver;
+        if(driver)dir.applyQuaternion(driver.getWorldQuaternion(new THREE.Quaternion()).invert());
+        headAnchor=p.vehicleId;
+        headTurn=clamp(Math.atan2(dir.x,dir.z),-2.8,2.8);
+        headPitch=-Math.asin(clamp(dir.y,-1,1));
+      }else{
+        cabinAim.pitch=clamp(-Math.asin(clamp(dir.y,-1,1)),-.72,.81);
+        snapChase=true;
+      }
+      input.lookDelta=0;input.lookVertical=0;
+      updatePerspectiveButton();
+      return;
+    }
     headAnchor=p.mode==='walk' && !sim.seat?null:undefined;
     if(firstPerson&&p.mode==='walk'){
       yaw=walkingControlYaw();
@@ -1752,7 +1771,7 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
         // Wasted and busted are named, so friends are told even if they were looking away.
         status:sim.ending?.kind==='wasted'?1:sim.ending?.kind==='busted'?2:0,seat:riderSeat(),door:packDoor(sim),
         // Whose doing it was, if another player's, and whether the pistol is in this player's hand.
-        slayer:sim.slayer||0,armed:Boolean(sim.player.armed) && sim.player.mode==='walk' && !sim.ending && !phone?.open,
+        slayer:sim.slayer||0,armed:Boolean(sim.player.armed) && (sim.player.mode==='walk' || cabinAim.active && Boolean(playerGun?.visible)) && !sim.ending && !phone?.open,
         phone:phone?.open && !sim.ending ? phoneHand?.sharedPage : 0,
         bicycle:sim.player.mode==='bike' && !sim.ending?{bike:sim.bike,bank:bikeStance.bank,
           scale:(playerBody?.rig.height||PLAYER_LOOK.height||1.76)/1.76}:null,
@@ -2292,7 +2311,8 @@ function fireFromView(){
   const across=new THREE.Vector3().crossVectors(direction,camera.up).normalize(),over=new THREE.Vector3().crossVectors(across,direction);
   direction.addScaledVector(across,Math.cos(turn)*off).addScaledVector(over,Math.sin(turn)*off).normalize();
   const muzzle=gun?.visible?gun.localToWorld(muzzleTip.clone()):null;
-  if(!sim.fire({origin:camera.position.clone(),direction,muzzle}))return;
+  const seated=sim.player.mode!=='walk';
+  if(!sim.fire({origin:camera.position.clone(),direction,muzzle,shoulder:seated?cabinAim.shoulder:null,blocked:seated&&cabinAim.blocked}))return;
   // The gun kicks: up, a little to one side, harder from the hip and harder again when fired fast.
   gunFeel.kickPitch+=.02+gunFeel.heat*.02+(focusedAim()?0:.009);
   gunFeel.kickYaw+=(Math.random()-.5)*(.012+gunFeel.heat*.016);
@@ -2391,10 +2411,13 @@ function shotFired(event) {
     poses.set(actor,pose);
     return pose;
   }
-  const trace=(start,ray,range,step)=>{
+  const trace=(start,ray,range,step,sighting=false)=>{
     const panes=[], undrawn=[];
     let vehicleStop=Infinity;
     for(const car of cars){
+      // The chase camera can see the trunk. Only ignore it for picking
+      // the reticle point. The physical segments still test every panel.
+      if(sighting && event.vehicle!=null && event.vehicle===car.id)continue;
       const dx=car.x-start.x, dz=car.z-start.z, dy=(car.y||0)+1-start.y;
       const along=clamp(dx*ray.x+dy*ray.y+dz*ray.z,0,range);
       if(Math.hypot(dx-along*ray.x,dy-along*ray.y,dz-along*ray.z)>4)continue;
@@ -2419,7 +2442,7 @@ function shotFired(event) {
     return {...trace,metal,solid:trace.solid || metal};
   };
   const sight=event.sight?.origin ?? anchor;
-  const convergence=trace(sight,direction,GUN.range+sight.distanceTo(anchor)).distance;
+  const convergence=trace(sight,direction,GUN.range+sight.distanceTo(anchor),undefined,true).distance;
   const clearance=muzzle.clone().sub(sight).dot(direction)+.3;
   const aim=sight.clone().addScaledVector(direction,Math.max(convergence,clearance));
   const exit=muzzle.clone().sub(anchor), barrelLength=exit.length();
@@ -2555,7 +2578,7 @@ function updateWeaponHUD(){
   const controls=weaponControls() && !restrained, ready=controls;
   if(!ready)input.aimToggled=false;
   const p=sim.player, reloading=p.reloading>0, raised=gunRaised();
-  $('aim-dot').hidden=!ready || reloading || eyeView && !raised;
+  $('aim-dot').hidden=!ready || reloading || (eyeView || cabinAim.active) && !raised || p.mode!=='walk' && (!cabinAim.shoulder || cabinAim.blocked);
   $('aim-dot').classList.toggle('focused',aiming);
   // The reticle is as wide as the cone a shot may leave in: it opens at a run and with each shot, and closes as the gun settles.
   $('aim-dot').style?.setProperty?.('--reticle-size',Math.round(Math.max(14,8+gunSpread()*1600))+'px');
@@ -2569,7 +2592,7 @@ function updateWeaponHUD(){
   const ammo=$('weapon-status');
   ammo.hidden=!controls;
   if(controls){
-    const label=reloading?'Reloading…':`${p.rounds ?? GUN.rounds} / ${GUN.rounds} rounds`;
+    const label=reloading?'Reloading…':cabinAim.blocked && raised?'Turn toward a window':p.duckAmount>.25?'Ducking':`${p.rounds ?? GUN.rounds} / ${GUN.rounds} rounds`;
     if(ammo.textContent!==label)ammo.textContent=label;
   }
 }
@@ -3947,6 +3970,7 @@ function syncScene(dt,controls,fieldApproach) {
     if(driver && drawingPlayer && (ridingHere || !car.onlineDriver && car.controlled)){
       const seat=ridingHere?(p.onlineRide?.seat||car.passengerSeat||{side:-1,along:0}):transferSeat(p);
       seatPlayer(playerBody,playerFitted,driver,seat,-3*(car._steering||0),p.duckAmount||0,Boolean(phoneHand?.amount));
+      cabinAim.seated=true;
     }
     if((!car.onlineDriver || car.chauffeured) && !car.controlled && occupied && mesh.visible){
       driver.localToWorld(driverSeat.set(0,.56,0));
@@ -4078,7 +4102,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
   }else if(driving){
     headTurn=clamp(headTurn+look,-2.8,2.8);
     yaw=p.angle+headTurn;
-    placeDriverCamera(camera,carModels.get(p.vehicleId),headTurn+lookBackTurn,headPitch,p.mode==='passenger' ? (p.onlineRide?.seat || cityRides?.trip?.car.passengerSeat) : transferSeat(p),p.duckAmount,playerBody?.rig.height);
+    placeDriverCamera(camera,carModels.get(p.vehicleId),headTurn+lookBackTurn,headPitch,p.mode==='passenger' ? (p.onlineRide?.seat || cityRides?.trip?.car.passengerSeat) : transferSeat(p),p.duckAmount,playerBody?.rig.height,cabinAim.amount);
   }else if(ride){
     const [height,forward]=ride.spec.eye;
     headTurn=clamp(headTurn+look,-2.2,2.2);yaw=p.angle+headTurn;
@@ -4196,7 +4220,7 @@ function updateShoulderLook(controls,dt){
   // Turned to somebody to speak to them, the view goes over the shoulder as it does to aim: the player's own body
   // is to one side and whoever they are speaking to is in the clear.
   const social=Boolean(lockedPerson) && socialRows.length>0 && !firstPersonActive();
-  const active=!firstPersonActive() && (weaponControls() || social);
+  const active=!firstPersonActive() && sim.player.mode==='walk' && (weaponControls() || social);
   if(!active){shoulderActive=false;return;}
   const aim=focusedAim() || social, sensitivity=aim ? .65 : 1;
   shoulderFocus=shoulderActive?THREE.MathUtils.damp(shoulderFocus,Number(aim),15,dt):Number(aim);
@@ -4382,7 +4406,14 @@ function updateCamera(dt,roomTilt) {
     updateFirstPerson(look*sensitivity,vertical*sensitivity,dt,onPitch);return;
   }
   if(shoulderActive&&!indoorView){updateShoulderCamera(p);blendShoulderCamera(p,dt);return;}
-  yaw+=look;pitch=clamp(pitch+vertical,subwayVisit?.hall?-.83:.035,.85);lookIdle=look||vertical?0:lookIdle+dt;
+  if(driving && cabinAim.raised){
+    yaw+=look*.69;
+    cabinAim.pitch=clamp(cabinAim.pitch+vertical*.69,-.72,.81);
+    lookIdle=0;
+  }else{
+    yaw+=look;pitch=clamp(pitch+vertical,subwayVisit?.hall?-.83:.035,.85);
+    lookIdle=look||vertical?0:lookIdle+dt;
+  }
   if(sim.fishing?.active){
     yaw=p.angle;fishingCamera(camera,sim.fishing.active,pitch,look,dt);
     chaseHeight=null;chaseEyeOffset=null;return;
@@ -4497,11 +4528,14 @@ function updateCamera(dt,roomTilt) {
   if(driving){
     const angle=yaw+(input.lookingBack ? Math.PI:0);
     chaseEyeOffset=chaseVehicle(camera.position,chaseHeight,chaseCar,sim,streetDetail,terrainHeight,
-      angle,pitch,vehicleReach,dt,snapChase);
+      angle,THREE.MathUtils.lerp(pitch,.135,cabinAim.amount),
+      THREE.MathUtils.lerp(vehicleReach,5.6,cabinAim.amount),dt,snapChase);
     snapChase=false;
     cameraTarget.set(p.x,chaseHeight.height+1.1,p.z).add(chaseLookAhead);
+    cabinAim.target(cameraTarget,camera.position,angle);
     camera.lookAt(cameraTarget);
-    camera.fov=THREE.MathUtils.damp(camera.fov,60+Math.min(9,speed*.24),4,dt);
+    const fov=THREE.MathUtils.lerp(60+Math.min(9,speed*.24),51,cabinAim.amount);
+    camera.fov=THREE.MathUtils.damp(camera.fov,fov,cabinAim.raised?12:4,dt);
     camera.updateProjectionMatrix();
     blendShoulderCamera(p,dt);
     return;
@@ -4733,8 +4767,9 @@ function frame(now) {
       }
     }
     if(wheelSelection!==null){
-      if(!streetControls() || sim.player.mode!=='walk')action('weaponCancel');
-      input.lookDelta=input.lookVertical=0;controls={};
+      if(!streetControls() || !sim.weaponReady)action('weaponCancel');
+      input.lookDelta=input.lookVertical=0;
+      if(sim.player.mode!=='drive')controls={};
     }
     if(grabbedPerson){lockedPerson=grabbedPerson;controls.aimYaw=yaw=sim.player.angle;}else meleeFocus(controls);
     updateSocial();
@@ -4827,8 +4862,11 @@ function frame(now) {
   }
   sportsCourts?.update(sim.player, started && !cityView && !aloft, landscapeRevision + laneSurfaceRevision);
   if(tickPickup)pickup.tick(dt,controls,input.keys,now,firstPersonActive());
+  cabinAim.seated=false;
   syncScene(paused||traveling||cityView||mapOpen?0:dt,controls,fieldApproach);
+  cabinAim.step(sim.player,cabinAim.seated && !phoneHand?.amount && weaponControls(),gunRaised(),dt);
   if(!mapOpen){updateCamera(dt,roomTilt);conversationCamera?.resume(sim.player,dt);}
+  cabinAim.fit(playerBody,playerFitted,playerGun,camera,sim.player,sim.elapsed);
   updateWeaponHUD();
   // Auxiliary views can look back through the car or out of a mirror.
   const enclosed=camera.layers.isEnabled(ROOM_LAYER) && sim.doorway?.group && !seesStreet(sim.doorway,camera);
@@ -4851,7 +4889,12 @@ function frame(now) {
       !sim.seat && !sim.ending && (sim.room || sim.doorway);
     playerBody.clearChaseView(camera,confined?Math.hypot(camera.position.x-walker.x,camera.position.z-walker.z):Infinity);
   }
-  if(fireRequested){fireRequested=false;fireFromView();}
+  if(fireRequested){
+    // A trigger tap from the lap survives just the lift, never a pause,
+    // seat change, loss of the model, duck or turn behind the back.
+    if(!weaponControls() || sim.player.mode!=='walk' && (!cabinAim.shoulder || cabinAim.blocked))fireRequested=false;
+    else if(sim.player.mode==='walk' || cabinAim.amount>.94){fireRequested=false;fireFromView();}
+  }
   if(firstPersonActive() && phoneHand?.amount && !sim.ending)phoneHand.cameraGrip(camera,scene,$('phone').getBoundingClientRect(),innerWidth,innerHeight,renderer);
   const workingHands=pizzaShift?.firstPersonHands(firstPersonActive() && !sim.ending && !sim.player.armed && !phone?.open,camera);
   // When the actual seated body is in view its hands already carry
@@ -5119,18 +5162,20 @@ function frame(now) {
     // A gun in the open. Each call is one more glance at it for the street (street-threat.js). Held down, those who
     // make it out give it room: they walk off, look on or carry on with an eye on it. Up and aimed it is seen from
     // further off, and they back off, run or put their hands up in their own time, and somebody may call it in.
-    const armed=Boolean(sim.player.armed)&&sim.player.mode==='walk'&&!sim.room&&!sim.seat;
+    const raisedInCar=cabinAim.raised && cabinAim.shoulder && !cabinAim.blocked && cabinAim.amount>.75;
+    const armed=Boolean(sim.player.armed && (sim.player.mode==='walk'||raisedInCar) && !sim.room && !sim.seat);
     gunWatch=Math.max(0,gunWatch-dt);
     sim.police.armed=armed||gunWatch>0;
     if(armed&&!paused&&!mapOpen&&!traveling&&(gunSeen-=dt)<=0){
       gunSeen=.4;
-      const raised=focusedAim();
-      const noticed=alarmStreet(sim.player,raised?36:20,.65,{kind:'gun',raised,angle:sim.player.angle,sight:person=>sim._hasSight(person,sim.player)});
+      const raised=focusedAim(),angle=raisedInCar?yaw:sim.player.angle;
+      const noticed=alarmStreet(sim.player,raised?36:20,.65,{kind:'gun',raised,angle,sight:person=>sim._hasSight(person,sim.player)});
       if(noticed&&raised&&sim.elapsed-brandished>8){brandished=sim.elapsed;sim.offence('brandish',{message:'Threatening someone with a pistol was reported.'});}
       // Up and on somebody at the wheel: they see it through the glass, and each does something about it (simulation.js).
       if(raised){
-        const p=sim.player, fx=Math.sin(p.angle), fz=Math.cos(p.angle);
+        const p=sim.player, fx=Math.sin(angle), fz=Math.cos(angle);
         for(const car of sim.cars){
+          if(car.id===p.vehicleId)continue;
           const dx=car.x-p.x, dz=car.z-p.z, d=Math.hypot(dx,dz);
           if(d>16 || d<.5 || car.controlled || car.parked || !car._edge || Math.abs((car.y??p.y)-p.y)>2.5)continue;
           if((dx*fx+dz*fz)/d<(d<5 ? .8 : .955) || !sim._hasSight(p,car))continue;
