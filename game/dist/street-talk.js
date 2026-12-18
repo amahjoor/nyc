@@ -1,3 +1,4 @@
+import {readOutcome} from './city-conversation.js';
 import {askAboutUs,partWays,relationshipOptions} from './partner-talk.js';
 import {reactToLine} from './dialogue-mood.js';
 import {readCheckIn} from './neighborhood-news.js';
@@ -44,7 +45,7 @@ export function savedConversations(raw) {
       .map(r=>({who:r.who,text:clip(r.text,300)})),
     playerName:clip(entry.playerName,32),followUp:clip(entry.followUp,95),pastEncounter:clip(entry.pastEncounter,120),
     turns:Number.isInteger(entry.turns) && entry.turns>=0 ? entry.turns%65536 : 0,
-    news:readCheckIn(entry.news),
+    news:readCheckIn(entry.news),outcome:readOutcome(entry.outcome),
     subjects:Array.isArray(entry.subjects)?entry.subjects.filter(k=>typeof k==='string' && k.length<=16).slice(-4):[],
     relationship:readRelationship(entry.relationship ?? {closeness:2}),
   }));

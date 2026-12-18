@@ -1,3 +1,4 @@
+import {currentBeat,otherQuestions,cityReply,keepBeat} from './city-conversation.js';
 import {arrivalLine,arrivingAtTable,atTable} from './table-company.js';
 import {tableOptions,tableReply} from './table-conversation.js';
 import {neighborQuestion,neighborTurn} from './neighbor-talk.js';
@@ -122,8 +123,9 @@ export function focusAbout(work,person){
   const offer=work.disputes?.offerFor(person);
   if(offer)return {title:ctx.identity.name,bond:state,change:ctx.change,romance:false,...offer};
   const options=tableOptions(work,ctx);
+  const beat=currentBeat(ctx);
   const [positive,negative]=labels[special]||[ctx.recent?'Chat':'Greet','Insult'];
-  return {title:known?ctx.identity.name:ctx.title,positive:options?.first?.label??positive,negative:options?.negative.label??(special==='story' && ctx.recent.beat>=2?'Take a shot':negative),threaten:!['calling','hurt'].includes(special),
+  return {title:known?ctx.identity.name:ctx.title,positive:beat?.positive??options?.first?.label??positive,negative:beat?.negative??options?.negative.label??(special==='story' && ctx.recent.beat>=2?'Take a shot':negative),threaten:!['calling','hurt'].includes(special),
     bond:known?state:null,romance:ctx.romance,change:ctx.change};
 }
 
@@ -260,6 +262,7 @@ export function rememberExchange(work,person,ctx,turn){
   if(turn.player)recordStreetTurn(work,identity,entry,turn,rows);
   entry.rows=[...rows,{who:'them',text:turn.text}].slice(-10);
   if(turn.story)entry.subjects=[...(entry.subjects||[]).filter(k=>k!==turn.story),turn.story].slice(-4);
+  keepBeat(work,entry,turn);
   if(turn.checked)entry.news=null;
   if(turn.story && turn.beat===3)entry.news={story:turn.story,other:turn.other===true};
   entry.turns=((entry.turns||0)+1)%65536;
@@ -267,7 +270,7 @@ export function rememberExchange(work,person,ctx,turn){
   const after=work.phone?.()?.relationshipFor?.(identity.key) || entry.relationship;
   turn.change=relationshipChange(state,after);
   reactToLine(person,turn);
-  person.exchange={at:now,fan:turn.cue==='fan',topic:turn.topic,story:turn.story,beat:turn.beat,sharp:turn.sharp,change:turn.change};
+  person.exchange={at:now,thread:turn.thread,fan:turn.cue==='fan',topic:turn.topic,story:turn.story,beat:turn.beat,sharp:turn.sharp,change:turn.change};
   if(ctx.bump)delete person.streetContact;
   work.save();
   return turn;
@@ -285,13 +288,24 @@ export function welcomeAtTable(work){
 
 // The dialogue menu, direct speech and focus buttons all arrive here.
 // Only the simulation decides whether a particular threat starts a fight.
+function specificTurn(work,person,ctx,kind,said){
+  const dispute=work.disputes?.reply(person,ctx,kind,said);
+  if(dispute)return dispute;
+  const city=cityReply(work,person,ctx,kind,said);
+  if(city){
+    if(city.sharp)city.result=work.socialReaction?.(person,'taunt',ctx)??city.result;
+    return city;
+  }
+  return tableReply(work,person,ctx,kind,said);
+}
+
 export function quickTurn(work,person,kind,said){
   const ctx=contextFor(work,person);
   if(kind==='greet' && ctx.inRange){
     if(!work.sim.shopping.payOutside())return;
     return rememberExchange(work,person,ctx,spoken(ctx,'Sorry. Here, that covers it.','All settled. Thanks for stopping.','repair'));
   }
-  const table=work.disputes?.reply(person,ctx,kind,said) || tableReply(work,person,ctx,kind,said);
+  const table=specificTurn(work,person,ctx,kind,said);
   if(table)return rememberExchange(work,person,ctx,table);
   if(kind==='greet' && ['tension','bump'].includes(ctx.special))kind='apology';
   const result=work.socialReaction?.(person,kind,ctx);
@@ -309,20 +323,26 @@ export function chatOptions(work,person){
   if(offer)return offer.lines;
   const ctx=contextFor(work,person);
   const options=tableOptions(work,ctx);
-  if(options?.first)return options.all.map(o=>o.line);
+  const beat=currentBeat(ctx);
+  if(beat){
+    const current=options?.all.filter(o=>['menu','ordered','served','tasting','finished','ask'].includes(o.id))||[];
+    return [...beat.lines,...current.map(o=>o.line)];
+  }
+  const extra=otherQuestions(work,person,ctx);
+  if(options?.first)return [...options.all.map(o=>o.line),...extra];
   if(ctx.special==='news')return [checkIn(ctx.entry.news).question];
   if(ctx.special==='story'){
     const {story,beat}=ctx.recent;
     return beat===2?[stories[story][4],storyChoice(story),stories[story][6]]:[stories[story][2]];
   }
   const question=neighborQuestion(ctx);
-  if(ctx.special)return question?[question]:[];
-  return [stories[topicFor(ctx)][0],question].filter(Boolean);
+  if(ctx.special)return [question,...extra].filter(Boolean);
+  return [stories[topicFor(ctx)][0],question,...extra].filter(Boolean);
 }
 
 export function spokenTurn(work,person,text){
   const ctx=contextFor(work,person);
-  const table=work.disputes?.reply(person,ctx,null,text) || tableReply(work,person,ctx,null,text);
+  const table=specificTurn(work,person,ctx,null,text);
   if(table)return rememberExchange(work,person,ctx,table);
   if(ctx.special==='story'){
     const {story,beat}=ctx.recent,words=stories[story];

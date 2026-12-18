@@ -180,8 +180,9 @@ export class VenueDisputes {
     if(d.count<2 || d.heat+friction<limit)return;
     d.staff=bystander(view,p);
     if(hot<.29 || ctx.state.dating || p.limp){
-      turn.text=line(d,objections);
-      if(turn.text===objections[1] && (!ctx.table || ctx.table.counter))turn.text=objections[0];
+      let protest=line(d,objections);
+      if(protest===objections[1] && (!ctx.table || ctx.table.counter))protest=objections[0];
+      turn.text=turn.outcome?turn.text+' I’m leaving.':protest;
       this.staff(view,d.staff,'Hey. They said enough. Let them be.');
       this.history.delete(p);
       leave(view,p);
@@ -190,7 +191,7 @@ export class VenueDisputes {
     }
     d.phase='offer';d.until=now+22;
     this.current=d;
-    turn.text=line(d,offer);
+    turn.text=turn.outcome?turn.text+' Want to take this outside?':line(d,offer);
     this.staff(view,d.staff,line(d,warning));
   }
 
