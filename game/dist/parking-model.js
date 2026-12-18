@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {siteKit,parts} from './site-model.js';
 import {parkingHeight} from './parking-plan.js';
+import {parkingSigns} from './parking-signs.js';
 import {buildDecks} from './parking-decks-view.js';
 import {formatMoney} from './money.js';
 
@@ -10,7 +11,9 @@ const palettes=[
   {color:0x155d68,field:'#075963',stripe:0x39a59a,ink:'#fff5da'},
   {color:0x29437b,field:'#223b68',stripe:0x4a91c8,ink:'#ffffff'},
   {color:0x892722,field:'#932e28',stripe:0xdea950,ink:'#fff4df'},
-  {color:0x21292d,field:'#222d30',stripe:0xe69e25,ink:'#ffd45f'}
+  {color:0x21292d,field:'#222d30',stripe:0xe69e25,ink:'#ffd45f'},
+  {color:0x15191f,field:'#171c23',stripe:0xdd5829,ink:'#f9f2db'},
+  {color:0x1e3764,field:'#14294e',stripe:0xf69418,ink:'#fff7ef'}
 ];
 const positive=Math.PI*.5,negative=-positive;
 const caution={field:'#efb931',ink:'#202327'};
@@ -58,7 +61,7 @@ function forecourt(kit,f,palette){
   const logo=Math.min(.99,panelH);
   box(x,-.471,w-.02,.08,panelH+.043,height+.033,color,5);
   sign(r-logo*.5-.06,-.522,height+.061,logo-.04,panelH-.02,'P',{field:ink,ink:field,large:true});
-  sign(x-logo/2,-.522,height+.05,w-logo-.13,panelH-.016,'PARK  •  24 HRS',{field,ink,large:true});
+  sign(x-logo/2,-.522,height+.05,w-logo-.13,panelH-.016,f.service==='valet'?'VALET   •   24 HRS':'SELF PARK   •   24 HRS',{field,ink,large:true});
   for(let i=0;i<4;i++){
     const a=l+(i+.5)*w/4;
     box(a,-.25,.34,.124,.035,height-.06,0xfff7de,8);
@@ -67,12 +70,7 @@ function forecourt(kit,f,palette){
   box(f.lane,.351,r-arm-.23,.073,.19,height-.065,yellow,5);
   sign(f.lane,.306,height-.053,r-arm-.39,.168,'CLEARANCE   '+feet+' FT  '+inch+' IN',caution);
   sign(f.lane,.437,height+.02,r-arm-.35,.232,'EXIT    •    LOOK BOTH WAYS',{...exit,face:Math.PI});
-  const bladeX=l+.06,bladeY=height-.036;
-  box(bladeX,-.79,.21,1.31,.99,bladeY,color,5);
-  for(const side of [-1,1]){
-    sign(bladeX+side*.111,-.856,bladeY+.166,1.13,.756,'P ↘',{field,ink,face:-side*positive,large:true});
-    sign(bladeX+side*.111,-.856,bladeY+.006,1.13,.156,'OPEN  24 / 7',{field:ink,ink:field,face:-side*positive});
-  }
+  parkingSigns(kit,f,palette);
   const signW=Math.min(1.36,w*.23);
   // A board sits on the inside wall where a driver sees it, clear of
   // the only walking path on a narrow floor.
@@ -289,7 +287,7 @@ function office({m,sign},f,palette){
 }
 
 export function buildParking(site){
-  const f=site.plan,kit=siteKit(f),palette=palettes[f.seed%palettes.length];
+  const f=site.plan,kit=siteKit(f),palette=palettes[f.record?.bin===1078977?4:f.record?.bin===1002969?5:f.seed%palettes.length];
   forecourt(kit,f,palette);
   const move=f.levels>1?buildDecks(kit,f):null;
   if(f.levels===1)concrete(kit,f,palette);

@@ -27,3 +27,13 @@ test('only a small set of licensed sites have sufficient parcel data to use a bu
     if(floors)assert.ok(bin && Number.isInteger(floors) && floors>0 && (year===0 || year>1750));
   }
 });
+
+test('the entry plaque shows licensed capacities, location, operating mode and the active name',async()=>{
+  const {garageNotices}=await import('../dist/parking-signs.js');
+  const place={name:'Wooster Park It',x:-184,z:312,bin:1002969};
+  const record=parkingRecord(place);
+  const lines=garageNotices({place,record,service:record.service});
+  assert.ok(lines.includes('WOOSTER PARK IT') && lines.includes('349 CANAL ST'));
+  assert.ok(lines.includes('VALET SERVICE') && lines.includes('CAPACITY   225 VEHICLES'));
+  assert.ok(lines.includes('BICYCLES   20 SPACES'));
+});

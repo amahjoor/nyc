@@ -130,7 +130,7 @@ export function siteKit(f,lighting=null){
     e[8]+=e[0]*f.skew;e[10]+=e[2]*f.skew;
     group.matrixAutoUpdate=false;
   }
-  const art=lettering(m,f.kind==='school'||f.levels>1?2048:1024);
+  const art=lettering(m,f.kind==='school'||f.levels>1?2048:f.record?1536:1024);
   const owned=new Set();
   if(lighting)owned.add(lighting);
   let plain;
