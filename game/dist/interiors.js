@@ -6,6 +6,7 @@ import {smallRetailer} from './stockroom.js';
 import {hotelLobby} from './hotel-lobby.js';
 import {shopCat} from './shop-cat.js';
 import {createSteam,warmth} from './cup-steam.js';
+import {droppedSetting} from './spill-model.js';
 import {prepareBite} from './serving-models.js';
 import {placeFlatware} from './served-flatware.js';
 import {platePosition,seatLedges} from './dining-place.js';
@@ -465,6 +466,15 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     }
     return foodMaterials.get(printedCup);
   }
+  let dropped;
+  group.userData.dropSetting=spill=>{
+    const art=droppedSetting(room,spill,y);
+    art.group.traverse(m=>{m.layers.mask=mesh.layers.mask;});
+    group.add(art.group);
+    (dropped??=new Set()).add(art);
+    art.update();
+    return {update:art.update,dispose(){art.dispose();dropped.delete(art);}};
+  };
   function showProduct(fixture,shape,visible,item,level=2,setting) {
     let product=serviceMeshes.get(fixture);
     if(product && (product.userData.shape!==shape || fixture.temporary && !visible || shape==='mealPlate' &&
@@ -791,6 +801,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     for(const panel of group.userData.kitchenPanels||[])panel.geometry.dispose();
     furniture?.traverse(part=>{part.geometry.dispose();part.material.dispose();});
     if(artwork){artwork.geometry.dispose();for(const m of artwork.material)m.dispose();}
+    for(const art of dropped||[])art.dispose();
     for(const product of serviceMeshes.values())product.geometry.dispose();
     steam?.dispose();hotCups.clear();
     for(const m of foodMaterials.values())m.dispose();

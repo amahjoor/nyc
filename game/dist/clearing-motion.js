@@ -4,6 +4,7 @@ import {gripOffsetFor} from './body-motion.js';
 import {limbFit} from './limb-fit.js';
 import {reachHand,wrist} from './hand-contact.js';
 import {rimGrip} from './cup-handle.js';
+import {rememberGrip} from './spill-motion.js';
 import {coffeeVessel} from './drink-motion.js';
 
 const ease=v=>v<=0?0:v>=1?1:v*v*(3-2*v);
@@ -39,7 +40,11 @@ export function fitClearing(rig,pose,batch,task,matrix,props){
   const offset=gripOffsetFor(rig,'tray');
   const palm=reachHand(rig,pose,chain,'l','platter',left,support,{offset,pole:new Vector3(.37,-1,-.33)});
   const origin=palm.actual;
-  if(batch.tray)props.add('serviceTray',origin.clone().applyMatrix4(matrix),heading);
+  if(batch.tray){
+    const point=origin.clone().applyMatrix4(matrix);
+    rememberGrip(batch,point,heading);
+    props.add('serviceTray',point,heading);
+  }
   const count=Math.min(batch.entries.length,batch.index+(target?1:0));
   for(let i=0;i<count;i++){
     const entry=batch.entries[i],active=i===batch.index;
@@ -68,6 +73,7 @@ export function fitClearing(rig,pose,batch,task,matrix,props){
       }
     }
     const point=base.applyMatrix4(matrix);
+    rememberGrip(entry,point,angle);
     point.y+=grip;
     const whole=vessel && (vessel.sideDish||vessel.saucer||vessel.bottle);
     props.add(whole?'set-'+entry.key:entry.key,point,angle);

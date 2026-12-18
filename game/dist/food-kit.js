@@ -544,8 +544,16 @@ export function bake(k,{progressive=false}={}){
       if(p.opacity<1 && p.ware===ware)sorted.push(p);
   }
   if(k.sticks)sorted.push(...kept.filter(p=>p.stick));
+  // Preserve contiguous runs of food, separate from crockery and
+  // cutlery. A dropped plate can lose its contents without baking a
+  // second copy of the recipe on the render thread.
+  const portions=[];
   for(const part of sorted){
     const {pos,nor,col,idx,count}=part,step=translucent?4:3;
+    if(progressive && !part.ware && !part.stick && count){
+      if(portions.at(-1)===at)portions[portions.length-1]+=count;
+      else portions.push(at,at+count);
+    }
     for(let i=0;i<count;i++,at++){
       const v=(idx?idx[i]:i)*3;
       position[at*3]=pos[v]*.01;position[at*3+1]=pos[v+1]*.01;position[at*3+2]=pos[v+2]*.01;
@@ -558,6 +566,7 @@ export function bake(k,{progressive=false}={}){
   }
   const g=new T.BufferGeometry();
   if(k.sticks)g.userData.sticks=k.sticks;
+  if(portions.length)g.userData.portions=portions;
   g.setAttribute('position',new T.BufferAttribute(position,3));g.setAttribute('normal',new T.BufferAttribute(normal,3));
   g.setAttribute('color',new T.BufferAttribute(color,translucent?4:3));g.setAttribute('uv',new T.BufferAttribute(uv,2));
   g.setAttribute('foodRelief',new T.BufferAttribute(relief,1));

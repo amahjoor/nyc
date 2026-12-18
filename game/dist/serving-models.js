@@ -28,8 +28,11 @@ export function servingGeometry(key){
 
 // Animation can start while a worker is still building the visible dish.
 // Never cook the same meal synchronously just to measure the rim.
+export function readyServing(key){
+  return cache.get(sharedKey(key));
+}
 export function dishRadius(key){
-  return cache.get(sharedKey(key))?.userData.dishRadius;
+  return readyServing(key)?.userData.dishRadius;
 }
 
 export function makeServing(key){

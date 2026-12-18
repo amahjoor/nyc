@@ -5,7 +5,7 @@ import {roomRayDistance} from './room.js';
 // highlight on its edge as it rolls over, then settles flat.
 let chip;
 const surfaces=new Map(),down=new Vector3(0,-1,0),along=new Vector3(),frame=new Object3D();
-function shard(){
+export function shard(){
   if(chip)return chip;
   const edge=[[-.72,-.49],[.42,-.37],[.66,.06],[-.55,.54]];
   const p=[];

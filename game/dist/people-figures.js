@@ -38,6 +38,8 @@ import {walkingCompany} from './walking-pairs.js';
 import {createConversation,gesture} from './conversation-motion.js';
 import {fitBrace,makeRoom} from './street-balance.js';
 import {frozenGrip} from './frozen-servings.js';
+import {fitCleanup} from './cleanup-pose.js';
+import {crouchAmount,rememberGrip} from './spill-motion.js';
 import {fitClearing} from './clearing-motion.js';
 import {coffeeVessel,drinkRhythm,fitDrink,tableSip,fitTableSip,fitGlassDelivery,sidewalkCoffee,streetCups} from './drink-motion.js';
 // Instanced textured people. Each cast member owns a fitted skeleton, a pose
@@ -705,6 +707,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const ride=!reaction && (clip==='drive' || clip==='sit') && actor?.vehicleSeat;
       const soccerGrip=actor?.soccerGrip, hands=actor?.pickupHands;
       const job=actor?.visit?.task || actor?.serviceOwner?.task;
+      const cleanup=!reaction && actor?.cleaning && actor.cleaning.stage!=='approach' && !actor.escape && distance<NEAR && actor.cleaning;
       const clearing=!reaction && !actor?.escape && distance<NEAR && actor?.serviceOwner?.batch;
       const notes=job?.notes && job.actor===actor && !reaction && !actor.escape && distance<NEAR;
       const paying=job?.payment && job.actor===actor && actor.sitting && sheetSeats[clip] && !reaction && !actor.escape && distance<NEAR;
@@ -798,12 +801,13 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         !eating && !paying && !hurt && cover<0 && !hands && !soccerGrip &&
         seatedRest(actor,dailyTime,distance,check,social);
       if(rest)support.rest=rest;
-      const idle=!responder && entry.rig && distance<8 && !free && !words && !carry && !hands && !passing && !traffic &&
+      const idle=!responder && !cleanup && entry.rig && distance<8 && !free && !words && !carry && !hands && !passing && !traffic &&
         cover<0 && !check && !actor?.onPhone && (clip==='idle' || rest && support?.rest) &&
         idleHabit(actor,look,dailyTime,distance,Boolean(rest));
       let deviceGaze=null,replySmile=0,hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
-      if((response || ride || reaction?.fall || reaction?.brace || clearing || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || paying || delivery || notes || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
+      if((response || ride || reaction?.fall || reaction?.brace || cleanup || clearing || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || paying || delivery || notes || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
         const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || browsing || shelf || examine || exchanging || cutting || delivery && !job.delivery.seated || (wine || receipt) && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
+        if(cleanup)motion.blend(base,motion.sample('kneel',time,transition),crouchAmount(cleanup),base);
         if(working && prep.stage==='carry' && from && fade>0){
           motion.blend(base,motion.sample(from==='walk'?'walk':'idle',fromTime,transition),fade,base);
         }
@@ -834,6 +838,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           fitBrace(entry.rig,pose,reaction,heading,enter);
         }
         else if(response)fitResponseHands(entry.rig,pose,response,(height||entry.height)/entry.height);
+        else if(cleanup)fitCleanup(entry.rig,pose,cleanup,matrix,props);
         else if(clearing){
           fitClearing(entry.rig,pose,clearing,job,matrix,props);
           carry=null;
@@ -932,6 +937,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         }
         else if(delivery){
           const served=fitDelivery(entry.rig,pose,job,matrix,dishRadius(carry));
+          rememberGrip(visit?.load || visit?.lifted && visit,served.point,served.heading);
           props.add(carry,served.point,served.heading);
           counterShade(room,served.point,.144);
           carry=null;
@@ -1153,6 +1159,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         toolFrame.setFromAxisAngle(toolUp,heading).multiply(drink.rotation);
         const grip=(frozen?drink.position:drink.gripCentre).applyMatrix4(matrix);
         const setting=actor.serviceOwner?.table && !actor.serviceOwner.pickupSpot && (vessel.saucer || vessel.sideDish || vessel.bottle);
+        rememberGrip(visit?.load || visit?.lifted && visit,grip,heading,toolFrame,vessel?.height*vessel?.grip||0);
         props.add(setting?'set-'+carry:carry,grip,heading,toolFrame);
         if(room>=0 && (!drinking || !vessel.saucer))counterShade(room,grip,vessel.radius*1.3);
         if(coffee)cups.follow(actor,tick,dailyTime,grip,toolFrame,entry.rig,gripPose,sip);
@@ -1160,6 +1167,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       }
       else if(carry && rowFor(clip,carry).carry){
         const hand=palmAt(entry,sample,matrix);
+        rememberGrip(visit?.load || visit?.lifted && visit,hand,heading);
         if(carry.startsWith('folio-')){
           // Distant figures use the baked flat-palm row.
           hand.y+=.019;

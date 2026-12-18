@@ -77,6 +77,9 @@ export function spillOnFall(view,actor){
     source:{x:actor.x,z:actor.z,heading:actor.heading||0,height:actor.look?.height||1.76},
     shards:items.some(i=>i.material),wet:items.some(i=>i.wet),
     solids:items.some(i=>!i.material || i.full && !i.drink),remake:!!owner.load};
+  const contact=actor.streetContact;
+  if(contact && Math.abs(contact.time-view.lastServiceTime)<.26)contact.setting=spill.shards?'brokenWare':'droppedOrder';
+  spill.art=view.group?.userData.dropSetting?.(spill);
   (view.spills??=[]).push(spill);
   actor.carry=null;
   if(owner.load){
@@ -137,6 +140,9 @@ function claim(view,spill){
   worker.serviceOwner??=spill;
   if(worker.serviceOwner!==spill)worker.serviceOwner.phase=spill.shards?'Clearing broken dishes':'Cleaning up the spill';
   spill.worker=worker;
+  spill.warning??=spill.shards?(spill.items.some(i=>i.material==='glass')?
+    'Watch your step! There’s glass by your feet.':'Be careful. I’m still picking up the pieces.') :
+    spill.wet?'Careful, that’s slippery. I’ll get a towel.':'Let me get this off the floor.';
   change(spill,'approach');
 }
 
@@ -194,6 +200,6 @@ export function stepSpills(view,dt,interrupted){
       spill.complete=true;
       spill.art?.dispose();
       spills.splice(i,1);
-    }
+    }else spill.art?.update();
   }
 }

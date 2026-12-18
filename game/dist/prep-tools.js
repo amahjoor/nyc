@@ -42,7 +42,21 @@ const wineBottle=(glass,foil)=>[
   cylinder(.0156,.0156,.008,0,.172,0,0xc8a762),
   oval(0,-.036,.0373,.011,.013,.0016,foil),
 ];
+// Short upright grips leave the business end at floor level while
+// the employee reaches across the spill with the free hand.
 const tools={
+  prepBrush:()=>[
+    box(.051,.019,.162,0,-.138,0,wood),cylinder(.019,.014,.19,0,-.049,0,0x376355),
+    ...[-1,0,1].map(i=>box(.013,.038,.159,.016*i,-.166,0,i?0xb68252:0x895437))],
+  prepDustpan:()=>[
+    box(.181,.007,.268,.013,-.167,0,0x23535a),
+    box(.012,.046,.268,.097,-.146,0,0x183e43),
+    ...[-1,1].map(i=>box(.168,.027,.008,.016,-.153,.13*i,0x20474a)),
+    cylinder(.017,.011,.216,.029,-.051,0,steel),
+    cylinder(.02,.02,.11,.011,0,0,dark)],
+  prepWiper:()=>[
+    box(.137,.023,.111,0,-.186,0,0x78ada4),box(.107,.013,.083,0,-.172,0,0xb1d6c7),
+    cylinder(.018,.012,.225,0,-.061,0,0x376355)],
   ...orderTools,
   prepClaret:()=>wineBottle(0x1e2e20,0x812439),
   prepChardonnay:()=>wineBottle(0x667848,0xd3ab5e),

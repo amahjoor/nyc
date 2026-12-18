@@ -4,6 +4,7 @@ import {qaxis,qinv,qmul,qrot} from './body.js';
 import {limbFit} from './limb-fit.js';
 import {cupGrip} from './hand-poses.js';
 import {reachHand} from './hand-contact.js';
+import {rememberGrip} from './spill-motion.js';
 import {wineLine} from './stemware.js';
 
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
@@ -57,6 +58,7 @@ export function fitWineService(rig,pose,task,matrix,props){
   const point=hold.actual.clone().applyMatrix4(matrix);
   const rotation=yaw.multiply(new Quaternion().fromArray(tilt));
   const lip=new Vector3(0,.18,0).applyQuaternion(rotation).add(point);
+  rememberGrip(task.wine,point,0,rotation);
   props.add(white?'prepChardonnay':'prepClaret',point,0,rotation);
   if(flow>0){
     const end=new Vector3(target.x,target.y+wineLine(amount),target.z);
