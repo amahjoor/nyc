@@ -1,7 +1,7 @@
 import { nearestPassengerSeat } from './car-seats.js';
 import { entryPath } from './door-clearance.js';
 import { DOOR_TIME,localPoint,stepDoor } from './car-door.js';
-import { busTop,tryBusClimb,sameBus,stepBusClimb } from './bus-roof.js';
+import { busTop,tryBusClimb,sameBus,beginHighClimb,stepHighClimb } from './bus-roof.js';
 import { meleeMoves, nextStrike } from './melee-moves.js';
 import { importedSupport,exteriorSupport } from './vehicle-assets.js';
 import { vehicleTop } from './vehicle-generator.js';
@@ -188,6 +188,22 @@ export function tryVault(sim) {
   if (player.mode !== 'walk' || player.reaction || sim.room || player.move || player.grounded === false) return false;
   const dx = Math.sin(player.angle), dz = Math.cos(player.angle), y = Number.isFinite(player.y) ? player.y : 0;
   if(tryBusClimb(sim))return true;
+  const platforms=sim.streetObjects?.platforms;
+  if(platforms && Math.abs(player.standing?.speed||0)<2.5){
+    const reach=Math.min(3.06,(player.height||1.76)*1.12+1.06);
+    const hold=platforms.handhold(player,reach,(grip,to)=>{
+      const head=player.height||1.76;
+      if(sim.isBlocked(to.x,to.z,.37,{baseHeight:to.y,height:head}) ||
+         sim.isBlocked(grip.x,grip.z,.22,{baseHeight:grip.y,height:1.24}))return false;
+      for(const t of [.25,.52,.79]){
+        const x=player.x+(grip.x-player.x)*t,z=player.z+(grip.z-player.z)*t;
+        if(sim.isBlocked(x,z,.18,{baseHeight:y+.28,height:Math.max(head,grip.y-y)}))return false;
+      }
+      return !(sim.nearbyPeople?.(to,1)??sim.bystanders)?.some(a=>!a.gone &&
+        Math.abs((a.y??to.y)-to.y)<1.65 && Math.hypot(a.x-to.x,a.z-to.z)<.78);
+    });
+    if(hold)return beginHighClimb(player,hold);
+  }
   const car = sim._nearCar(player.x + dx * .85, player.z + dz * .85, RADIUS, null, y);
   const vehicle=car?.car || sim.cars.find(other=>Math.hypot(other.x-player.x,other.z-player.z)<5 &&
     Math.abs((other.y||0)-y)<1 && carTop(other,player.x+dx,player.z+dz,.15)!==null);
@@ -381,8 +397,8 @@ export function stepMove(sim, dt) {
       player.y=from.y+move.launch*seconds-.5*GRAVITY*seconds*seconds;
       player.vy=move.launch-GRAVITY*seconds;
       player.speed=Math.hypot(to.x-from.x,to.z-from.z)/move.T;
-    } else if(move.bus){
-      stepBusClimb(player,move);
+    } else if(move.high){
+      stepHighClimb(player,move);
       player.vy=dt>0?(player.y-y0)/dt:0;
     } else {
       const approach=smooth(t/.27), over=smooth((t-.56)/.40);

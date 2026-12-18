@@ -2935,7 +2935,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
       fitVehicleFeet(playerBody,p,bus.frame);
     }
   }else if(traversing && !p.move.support){
-    const t=p.move.t/p.move.T,grip=p.move.grip;
+    const t=p.move.phase??p.move.t/p.move.T,grip=p.move.grip;
     const w=Math.max(0,Math.min(1,t/.15,(.72-t)/.18));
     const {bones,rig}=playerBody;
     for(const side of (move==='climb'?['l','r']:['l'])){

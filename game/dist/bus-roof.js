@@ -65,15 +65,19 @@ export function tryBusClimb(sim){
     }
   }
   if(!nearest)return false;
-  const {to,grip,frame,angle,cost}=nearest;
+  return beginHighClimb(p,nearest,busStance(nearest.frame));
+}
+
+export function beginHighClimb(p,{to,grip,angle,cost},support=null){
   const from={x:p.x,y:p.y,z:p.z};
   const reach=(p.height||1.76)*1.097;
   const rise=Math.max(.19,grip.y-p.y-reach);
   const leap=Math.sqrt(2*rise/GRAVITY);
   const align=Math.atan2(Math.sin(angle-p.angle),Math.cos(angle-p.angle));
   const T=.14+leap+1.39+Math.max(0,cost-.47)*.22;
-  p.move={kind:'climb',bus:true,t:0,T,from,to,grip,phase:0,support:busStance(frame),
-    leap,rise,align,turned:0,transportId:p.transportId};
+  p.move={kind:'climb',bus:!!support?.bus,high:true,t:0,T,from,to,grip,phase:0,support,
+    leap,rise,align,turned:0,transportId:support?p.transportId:null};
+  if(!support){p.standing=null;p.airCarry=null;}
   p.velocityX=p.velocityZ=p.vy=p.speed=0;
   p.grounded=false;
   return true;
@@ -83,7 +87,7 @@ const ease=n=>{const x=clamp(n,0,1);return x*x*(3-2*x);};
 // Compress, leap to the edge, take weight on both hands, get one knee up
 // and then bring the trailing foot onto the roof. The normalised phase
 // also drives the palm and foot targets and the authored climb pose.
-export function stepBusClimb(player,move){
+export function stepHighClimb(player,move){
   const {t,T,from,to,grip,leap,rise}=move;
   const catchAt=.14+leap,overAt=catchAt+.109;
   const airborne=clamp((t-.14)/leap,0,1);
@@ -97,7 +101,10 @@ export function stepBusClimb(player,move){
   player.z=from.z+(bz-from.z)*approach+(to.z-bz)*over;
   const load=.084*ease((t-catchAt)/.109);
   const atEdge=from.y+rise*airborne*(2-airborne)-load;
-  player.y=atEdge+(grip.y-atEdge)*ease(pull/.606)+(to.y-grip.y)*ease((pull-.523)/.278);
+  // A parapet stands above the platform. Clear it with the trailing
+  // foot before dropping to the planks on the inside.
+  const overRim=to.y<grip.y-.05;
+  player.y=atEdge+(grip.y-atEdge)*ease(pull/.606)+(to.y-grip.y)*ease(overRim?(pull-.742)/.249:(pull-.523)/.278);
   player.speed=0;
 }
 

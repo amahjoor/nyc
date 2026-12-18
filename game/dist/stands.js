@@ -3,6 +3,7 @@
 // already bundled with the other places. A stand is put at the kerb nearest
 // its licensed address, its counter to the sidewalk. What a kiosk or a cart
 // looks like is the common kind, not surveyed.
+import {platform} from './street-platforms.js';
 import * as THREE from './vendor/three.module.min.js';
 import { marketCarts } from './market-carts.js';
 import { blocksApproach } from './door-access.js';
@@ -81,7 +82,7 @@ export function createStandMesh({ scene = null, physics = null, heightAt = () =>
     /** Returns how many stands were drawn whole. */
     update(stands) {
       let n = 0, whole = 0;
-      const bodies=[];
+      const bodies=[],decks=[];
       carts?.begin();
       for (const stand of stands) {
         if (n + (stand.kind==='newsstand'?32:cartParts) > capacity) break;
@@ -92,6 +93,7 @@ export function createStandMesh({ scene = null, physics = null, heightAt = () =>
           mesh.setMatrixAt(n, matrix); mesh.setColorAt(n, colour.setHex(hex)); n++;
         };
         if (stand.kind === 'newsstand') {
+          if(physics)decks.push(platform('newsstand:'+stand.place.id,stand.x-.15*stand.nx,ground+2.62,stand.z-.15*stand.nz,stand.tx,stand.tz,3.3,2));
           // A steel and glass kiosk: back and end walls, a roof that overhangs the counter, and the counter with its papers.
           put(0, .72, 1.25, .06, 2.5, 3.0, STEEL); put(-1.47, 0, 1.25, 1.5, 2.5, .06, GLASS); put(1.47, 0, 1.25, 1.5, 2.5, .06, GLASS);
           put(0, -.15, 2.56, 2.0, .12, 3.3, STEEL); put(0, -.6, .45, .3, .9, 2.9, STEEL); put(0, -.62, .92, .5, .05, 2.9, 0x2a2c30);
@@ -110,8 +112,9 @@ export function createStandMesh({ scene = null, physics = null, heightAt = () =>
       this.stands=stands.slice(0,whole);
       carts?.end();
       physics?.replace('stands',bodies);
+      physics?.platforms?.replace('newsstands',decks);
       return whole;
     },
-    dispose() { physics?.replace('stands',[]);carts?.dispose();box.dispose(); material.dispose(); mesh.dispose(); mesh.removeFromParent(); },
+    dispose() { physics?.replace('stands',[]);physics?.platforms?.replace('newsstands',[]);carts?.dispose();box.dispose(); material.dispose(); mesh.dispose(); mesh.removeFromParent(); },
   };
 }

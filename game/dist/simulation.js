@@ -1136,6 +1136,13 @@ export class Simulation {
     return Boolean(this._contact(x, z, Math.max(0.01, radius), ignoreWater, baseHeight, undefined, height, apertureBuildings, probe));
   }
 
+  _footSurface(x,z,options){
+    const street=this._sampleSurface?.(x,z,options);
+    if(!Number.isFinite(options?.referenceHeight))return street;
+    const roof=this.streetObjects.platforms.floor(x,z,options.referenceHeight);
+    return roof && roof.elevation>(street?.elevation??-Infinity)?roof:street;
+  }
+
   groundHeight(x, z) {
     return finite(this._sampleSurface?.(x, z)?.elevation);
   }
@@ -1255,7 +1262,7 @@ export class Simulation {
     }
     // A jump or a fall owns its height until the feet meet a surface again.
     if (this.player.grounded === false || this.player.standing || this.player.reaction || ['climb','vault'].includes(this.player.move?.kind)) return;
-    const surface = this._sampleSurface?.(this.player.x, this.player.z, options);
+    const surface = this._footSurface(this.player.x, this.player.z, options);
     this.player.y = finite(surface?.elevation);
     this.player.transportId = surface?.transportId || null;
     this.player.grounded = true;
@@ -3009,7 +3016,7 @@ export class Simulation {
         }
       }
       stepImpulse(player,dt,(actor,x,z)=>this._resolvePosition(x,z,PLAYER_RADIUS,null,actor,true),
-        actor=>this.room ? (this.doorway?.floor ?? this.room.floor ?? 0) : Math.max(busUnder(this,actor.x,actor.z,actor.y)?.top ?? -Infinity, carUnder(this,actor.x,actor.z,actor.y)?.top ?? -Infinity, this._sampleSurface?.(actor.x,actor.z,{referenceHeight:actor.y,mode:'walk',transportId:actor.transportId})?.elevation ?? 0));
+        actor=>this.room ? (this.doorway?.floor ?? this.room.floor ?? 0) : Math.max(busUnder(this,actor.x,actor.z,actor.y)?.top ?? -Infinity, carUnder(this,actor.x,actor.z,actor.y)?.top ?? -Infinity, this._footSurface(actor.x,actor.z,{referenceHeight:actor.y,mode:'walk',transportId:actor.transportId})?.elevation ?? 0));
       player.velocityX=reaction.vx;player.velocityZ=reaction.vz;player.vy=reaction.vy;player.grounded=reaction.grounded;
       player.speed=Math.hypot(reaction.vx,reaction.vz);
       if(reaction.fromHeight && reaction.landingSpeed){
@@ -3190,6 +3197,10 @@ export class Simulation {
       }
     }
     let next = this._resolvePosition(player.x + player.velocityX * dt, player.z + player.velocityZ * dt, PLAYER_RADIUS, null, player, true, dt);
+    if(!jumping && player.grounded && !supportCar){
+      const deck=this.streetObjects.platforms.floor(player.x,player.z,player.y)?.deck;
+      if(deck?.guard && Math.abs(deck.y-player.y)<.12)this.streetObjects.platforms.limit(deck,next,player);
+    }
     // On a vehicle, follow the shell beneath the feet. Its side collider spans
     // the entire cabin and would push a walker on the windshield out to the road.
     if (supportCar) {
@@ -3247,11 +3258,17 @@ export class Simulation {
       return;
     }
     this._fall(player, dt, jumping);
+    if(player.vy>0 && player.grounded===false){
+      const limit=this.streetObjects.platforms.ceiling(player.x,player.z,player.y)-(player.height||1.76);
+      if(player.y>limit && limit>=player.y-player.vy*dt-.04){
+        player.y=limit;player.vy=0;
+      }
+    }
   }
 
   /** Jump, step down a curb, or fall off a ledge. Grounded feet are seated by updateGrounding. */
   _fall(player, dt, jumping, roomFloor) {
-    const surface = roomFloor !== undefined ? { elevation: roomFloor } : this._sampleSurface?.(player.x, player.z, {
+    const surface = roomFloor !== undefined ? { elevation: roomFloor } : this._footSurface(player.x, player.z, {
       referenceHeight: Number.isFinite(player.y) ? player.y : 0,
       mode: 'walk',
       transportId: player.transportId || null,
@@ -3277,7 +3294,9 @@ export class Simulation {
       }
       if (jumping) {
         if(stood?.bus)leaveBus(player,stood);
-        player.vy = player.mode === 'skate' ? (player.board.takeoff||3.25) : JUMP_SPEED;
+        const rail=surface?.deck?.guard && ground===surface.elevation ? surface.deck.guard:0;
+        player.vy = player.mode === 'skate' ? (player.board.takeoff||3.25) :
+          rail ? Math.max(JUMP_SPEED,Math.sqrt(2*GRAVITY*(rail+.15))) : JUMP_SPEED;
         player.grounded = false;
         player.y = (Number.isFinite(player.y) ? player.y : ground || 0) + player.vy * dt;
         player.airGap=ground===null?null:player.y-ground;

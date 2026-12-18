@@ -1,3 +1,4 @@
+import {StreetPlatforms} from './street-platforms.js';
 import {furnitureModel,pushFurniture,stepFurniture} from './loose-furniture.js';
 
 // Local contact shapes for streamed street furniture. Dimensions are in metres.
@@ -14,6 +15,7 @@ export const propId = (kind, x, z) => `${kind}:${Math.round(x * 100)}:${Math.rou
 export class StreetObjects {
   constructor() {
     this.groups = new Map();
+    this.platforms = new StreetPlatforms();
     this.byId = new Map();
     this.grid = new Map();
     this.damage = new Map();

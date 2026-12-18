@@ -6,6 +6,7 @@
 // which sides of the building the shed is on or how far it runs, so a shed is
 // put along every wall of the building that faces a street, for its whole
 // length. Its size and colour are the common kind, not surveyed.
+import {platform} from './street-platforms.js';
 import * as THREE from './vendor/three.module.min.js';
 import { shedHardware, shedPaint } from './shed-hardware.js';
 import { wallFinder } from './places.js';
@@ -67,7 +68,7 @@ export function createShedMesh({ scene = null, heightAt = () => 0, capacity = 60
     update(runs,focus) {
       fittings.reset();
       let n = 0, whole = 0;
-      const posts=[];
+      const posts=[],decks=[];
       const put = (x, y, z, angle, w, h, d, tone) => {
         if (n >= capacity) return;
         place.set(x, y, z); turn.setFromAxisAngle(up, angle); size.set(w, h, d); matrix.compose(place, turn, size);
@@ -81,6 +82,7 @@ export function createShedMesh({ scene = null, heightAt = () => 0, capacity = 60
         const grounds = [];
         for (let i = 0; i <= bays; i++) for (const out of [.15, SHED.depth]) { const along = run.length * i / bays, x = run.ax + tx * along + run.nx * out, z = run.az + tz * along + run.nz * out; grounds.push([x, z, heightAt(x, z)]); }
         const top = Math.max(...grounds.map(ground => ground[2])) + SHED.deck;
+        if(physics)decks.push(platform(propId('shed',mx,mz),mx,top+.12,mz,tx,tz,run.length,SHED.depth+.1,SHED.parapet));
         // Boxes are laid with their length along local z, which the turn puts along the wall.
         put(mx, top + .06, mz, angle, SHED.depth + .1, .12, run.length, WOOD);
         put((run.ax + run.bx) / 2 + run.nx * SHED.depth, top + .12 + SHED.parapet / 2, (run.az + run.bz) / 2 + run.nz * SHED.depth, angle, .05, SHED.parapet, run.length, GREEN);
@@ -98,8 +100,9 @@ export function createShedMesh({ scene = null, heightAt = () => 0, capacity = 60
       fittings.finish();
       drawn = mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       physics?.replace('shedPost',posts);
+      physics?.platforms?.replace('sheds',decks);
       return whole;
     },
-    dispose() { fittings.dispose(); physics?.replace('shedPost',[]); box.dispose(); material.dispose(); mesh.dispose(); mesh.removeFromParent(); },
+    dispose() { fittings.dispose(); physics?.platforms?.replace('sheds',[]); physics?.replace('shedPost',[]); box.dispose(); material.dispose(); mesh.dispose(); mesh.removeFromParent(); },
   };
 }

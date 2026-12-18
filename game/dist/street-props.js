@@ -1,3 +1,4 @@
+import {platform} from './street-platforms.js';
 import { streetShadows } from './street-shadows.js';
 import { castIron, catchBasinModel, hydrantModel, curbPointsNear } from './curb-models.js';
 import { basketGeometry, shelterModel, streetPaint, shelterGlass, BENCH_TOP } from './sidewalk-fixtures.js';
@@ -117,7 +118,7 @@ export function createStreetProps({ scene = null, heightAt = () => 0, data = nul
       stale = false; at = { x: focus.x, z: focus.z };
       let baskets = 0, shelters = 0;
       seats.length = 0;
-      const bodies = [], stops = [];
+      const bodies = [], stops = [], roofs=[];
       for (const [x, z] of points.baskets.near(focus.x, focus.z, range)) {
         if (baskets >= capacity) break;
         const kerb = snapToKerb(kerbs, x, z, 9);
@@ -148,6 +149,7 @@ export function createStreetProps({ scene = null, heightAt = () => 0, data = nul
         const px = kerb.x - kerb.nx * SETBACK.shelter, pz = kerb.z - kerb.nz * SETBACK.shelter;
         if(lanes?.overlaps(px,pz,.82,2.2,kerb.tx,kerb.tz))continue;
         place.set(px, heightAt(px, pz), pz); turn.setFromAxisAngle(up, Math.atan2(kerb.nx, kerb.nz)); matrix.compose(place, turn, one);
+        if(physics)roofs.push(platform(propId('shelter',x,z),px,place.y+2.5685,pz,kerb.nz,-kerb.nx,4.51,1.64));
         stops.push({ x:px, z:pz, tx:kerb.tx, tz:kerb.tz, nx:kerb.nx, nz:kerb.nz });
         for (const along of [-1.1, -.1]) {
           seats.push({ y:place.y, x:px + kerb.nz*along - kerb.nx*.42, z:pz - kerb.nx*along - kerb.nz*.42, heading:Math.atan2(kerb.nx,kerb.nz), shelter:true, seatKind:'bench', seatHeight:BENCH_TOP, seatDepth:.38 });
@@ -208,10 +210,12 @@ export function createStreetProps({ scene = null, heightAt = () => 0, data = nul
       bases.length=0;
       bases.push(...bodies);
       physics?.replace('basket', bodies);
+      physics?.platforms?.replace('shelters',roofs);
       return true;
     },
     dispose() {
       physics?.replace('basket', []);
+      physics?.platforms?.replace('shelters',[]);
       physics?.replace('hydrant', []);
       for (const mesh of Object.values(meshes)) { mesh.geometry.dispose(); mesh.dispose(); }
       soil.dispose(); paint.dispose(); iron.dispose(); glass.dispose(); advert.dispose(); group.removeFromParent();
