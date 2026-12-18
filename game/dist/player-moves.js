@@ -187,19 +187,24 @@ function vaultFixture(sim,from,dx,dz,point,surface){
   const distance=exit+.48, to=point(distance), landing=surface(to,from.y);
   to.y=landing?.elevation??from.y;
   if(Math.abs(to.y-from.y)>.38)return false;
-  const apex=Math.max(from.y+.78,top+.24,to.y+.55);
-  const launch=Math.sqrt(2*GRAVITY*(apex-from.y));
-  const rise=launch/GRAVITY,span=Math.sqrt(2*(apex-top)/GRAVITY);
-  const T=rise+Math.sqrt(2*(apex-to.y)/GRAVITY);
   for(let i=1;i<=20;i++){
     const d=i*distance/20,{x,z}=point(d);
     const baseHeight=d<enter?from.y:d>exit?to.y:top+.02;
     if(sim.isBlocked(x,z,.4,{baseHeight}) || sim._nearCar(x,z,.4,null,from.y))return false;
   }
+  return beginVault(sim,from,{to,top,grip,enter:enter/distance,exit:exit/distance},landing?.transportId);
+}
+
+function beginVault(sim,from,{to,top,grip,enter,exit},transportId){
+  const p=sim.player;
+  const apex=Math.max(from.y+.78,top+.24,to.y+.55);
+  const launch=Math.sqrt(2*GRAVITY*(apex-from.y));
+  const rise=launch/GRAVITY,span=Math.sqrt(2*(apex-top)/GRAVITY);
+  const T=rise+Math.sqrt(2*(apex-to.y)/GRAVITY);
   if((sim.nearbyPeople?.(to,1)??sim.bystanders)?.some(a=>!a.gone && !a.dead &&
     Math.abs((a.y??to.y)-to.y)<1.65 && Math.hypot(a.x-to.x,a.z-to.z)<.78))return false;
-  p.move={kind:'vault',t:0,T,from,to,grip,launch,transportId:landing?.transportId,
-    rise:rise-span,descent:rise+span,enter:enter/distance,exit:exit/distance};
+  p.move={kind:'vault',t:0,T,from,to,grip,launch,transportId,
+    rise:rise-span,descent:rise+span,enter,exit};
   p.grounded=false;p.vy=launch;
   return true;
 }
@@ -273,10 +278,23 @@ export function platformGrip(sim,approach){
  * Space, pressed facing something: a car is vaulted, and a ledge up to a little
  * over head height is climbed. Returns whether a move began (if not, it is a jump).
  */
-export function tryVault(sim) {
+export function tryVault(sim,input) {
   const player = sim.player;
   if (player.mode !== 'walk' || player.reaction || sim.room || player.move || player.grounded === false) return false;
   const dx = Math.sin(player.angle), dz = Math.cos(player.angle), y = Number.isFinite(player.y) ? player.y : 0;
+  const inside=sim.sites?.at(player.x,player.z,y);
+  if(inside?.site.vault){
+    // The key and the turn often land on the same tick. Cross the rail
+    // in the requested direction, even if the body is still turning.
+    const d=input && Math.hypot(input.moveX,input.moveZ);
+    const arc=inside.site.vault(inside.a,inside.b,y,d>.3?input.moveX/d:dx,d>.3?input.moveZ/d:dz);
+    if(!arc)return false;
+    const {to}=arc;
+    if(sim.isBlocked(to.x,to.z,.4,{baseHeight:to.y,height:player.height||1.76}))return false;
+    if(!beginVault(sim,{x:player.x,z:player.z,y},arc))return false;
+    player.angle=Math.atan2(to.x-player.x,to.z-player.z);
+    return true;
+  }
   if(tryBusClimb(sim))return true;
   const hold=platformGrip(sim)??roofGrip(sim);
   if(hold)return beginHighClimb(player,hold);

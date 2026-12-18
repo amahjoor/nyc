@@ -76,7 +76,6 @@ export function schoolLayout(f,floor){
   else block((lo+hi)/2,.056,f.width,.416);
   const mid=(S.l+S.r)/2;
   if(f.levels>1){
-    block(mid,(S.turn+S.start)/2,.13,S.turn-S.start+.21);
     if(k===0)block(mid+S.half*.5,S.start,S.half,.19,2.2);
     if(k===f.levels-1)block(mid-S.half*.5,S.start,S.half,.19);
   }else wall(S.l,S.r,S.start,false,null,'display');

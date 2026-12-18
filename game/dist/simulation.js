@@ -3205,7 +3205,7 @@ export class Simulation {
       return;
     }
     if(this.moves && !player.water && !this.subway && !this.busPassenger){
-      if(jumping && tryVault(this))return;
+      if(jumping && tryVault(this,input))return;
       if(!jumping && player.grounded && !this.room && !this.escapeGuide && walkOntoLadder(this,input))return;
       if(input.handbrake && !player.grounded && player.vy>-5.5 && !this.room && !this.ending &&
           !player.reaction && !player.move && !Number.isFinite(input.aimYaw) &&

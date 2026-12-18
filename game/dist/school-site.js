@@ -1,3 +1,4 @@
+import {railContact,overSchoolRail} from './school-rails.js';
 import {isOpen} from './places.js';
 import {roomLocal} from './room.js';
 import {roomContact} from './site-physics.js';
@@ -62,13 +63,15 @@ export function schoolSite(plan){
       this.open=isOpen('school',hours,f.place)||Boolean(this.leaving);
     },
     floorAt:(a,b,y)=>schoolSurface(f,a,b,y),
+    vault:(a,b,y,dx,dz)=>overSchoolRail(f,a,b,y,dx,dz),
     contact(a,b,r,y,h,actor){
       const level=floorFor(f,y);
       const walls=solids[level.k](a,b,r);
       // Vehicles cannot follow a pedestrian through the pivot doors.
       if((actor?.controlled || !this.open) && b<r+.38 && Math.abs(a)<2)
         return {nx:f.nx,nz:f.nz,depth:r+.38-b};
-      return roomContact(f,walls,a,b,r,y+.0001,h);
+      const rail=railContact(f,a,b,r,y+.0001,h??1.76);
+      return (rail && roomContact(f,[rail],a,b,r,y+.0001,h)) || roomContact(f,walls,a,b,r,y+.0001,h);
     },
     nearSeats(a,b,feet){
       const level=floorFor(f,feet-f.floor);

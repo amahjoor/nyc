@@ -192,3 +192,48 @@ test('a visitor pushes individual classroom leaves from either side, on their ow
     assert.ok(leaves.every(l=>l.angle===0));
   }
 });
+
+function atRail(sign,storey,fromTurn){
+  const f=schoolPlan(building(52,29)),site=schoolSite(f),S=f.stair;
+  const a=S.mid-sign*.73,b=S.turn-fromTurn,[x,z]=roomPoint(f,a,b);
+  let sim;
+  sim=new Simulation({bounds:{minX:-90,minZ:-90,maxX:90,maxZ:90},roads:[],buildings:[f.building],
+    spawn:{x,z,angle:0},sampleSurface:(x,z,opts)=>sim?.sites.surfaceAt(x,z,opts)??{elevation:f.street}});
+  sim.sites.set([site]);sim.moves=true;sim.cars=[];
+  const feet=f.floor+(storey+1)*f.rise-.3;
+  const y=site.floorAt(a,b,feet).elevation;
+  Object.assign(sim.player,{x,y,z,grounded:true});
+  return {sim,f,site,a,b,y};
+}
+
+test('jumping across reachable school rails braces on the rail and lands on the opposite tread',()=>{
+  for(const floor of [0,1])for(const [sign,gap] of [[1,.19],[-1,.19],[-1,1.1]]){
+    const {sim,f,site,y}=atRail(sign,floor,gap),p=sim.player;
+    sim.step({moveX:sign,handbrake:true},1/60);
+    assert.equal(p.move?.kind,'vault',JSON.stringify({floor,sign,gap,y}));
+    const {grip,to}=p.move;
+    assert.ok((f.stair.mid-roomLocal(f,grip.x,grip.z).a)*sign>0);
+    let high=y;
+    for(let i=0;i<95;i++){
+      sim.step({},1/60);high=Math.max(high,p.y);
+      const {a,b}=roomLocal(f,p.x,p.z);
+      if(Math.abs(a-f.stair.mid)<.43)assert.ok(!site.contact(a,b,.26,p.y-f.floor,1.3));
+    }
+    assert.ok(high>grip.y && p.grounded);
+    assert.ok((roomLocal(f,p.x,p.z).a-f.stair.mid)*sign>.45);
+    assert.ok(Math.abs(p.y-to.y)<.025);
+  }
+});
+
+test('walking, a high return flight and an occupied landing do not start a rail vault',()=>{
+  const {sim,f}=atRail(1,0,.56);
+  for(let i=0;i<12;i++)sim.step({moveX:1},1/60);
+  assert.ok(roomLocal(f,sim.player.x,sim.player.z).a<f.stair.mid-.47);
+  const low=atRail(1,0,1.62);
+  low.sim.step({moveX:1,handbrake:true},1/60);
+  assert.notEqual(low.sim.player.move?.kind,'vault');
+  const waiting=atRail(1,1,.15);
+  waiting.sim.nearbyPeople=()=>[waiting.site.vault(waiting.a,waiting.b,waiting.y,1,0).to];
+  waiting.sim.step({moveX:1,handbrake:true},1/60);
+  assert.notEqual(waiting.sim.player.move?.kind,'vault');
+});

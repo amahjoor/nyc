@@ -1,3 +1,4 @@
+import {RAIL} from './school-rails.js';
 import {schoolLevels} from './school-plan.js';
 import {siteKit,parts} from './site-model.js';
 import * as THREE from './vendor/three.module.min.js';
@@ -124,12 +125,12 @@ function stairs(kit,f,c,lights){
         box(x,z-d*-.397*s.run,s.half-.03,.042,.04,h-.023,j===0||j===s.count-1?0xf4bb3e:0x424745);
       }
       for(const u of [-1,1]){
-        const a=x+u*(s.half/2-.119);
-        rod([a,s.start,at(0)+.89],[a,s.turn,at(s.count)+.89],.043,oak);
+        const a=x+u*(s.half/2-RAIL.offset);
+        rod([a,s.start,at(0)+RAIL.height],[a,s.turn,at(s.count)+RAIL.height],RAIL.radius,oak);
         rod([a,s.start,at(0)+.43],[a,s.turn,at(s.count)+.43],.021,steel);
         for(let j=0;j<=s.count;j++){
           const z=s.start+j*s.run;
-          rod([a,z,at(j)-.11],[a,z,at(j)+.89],j%4===0?.03:.016,steel);
+          rod([a,z,at(j)-.11],[a,z,at(j)+RAIL.height],j%4===0?.03:.016,steel);
         }
       }
     }
