@@ -3286,22 +3286,22 @@ const skateEuler = new THREE.Euler();
 // its landing spot. Both soles continue sampling the local roof as the gait resumes.
 const vehicleFoot=new THREE.Vector3(), animatedFoot=new THREE.Vector3(), kneeOut=new THREE.Vector3(), toeAt=new THREE.Vector3();
 function plantLadderFeet(body,p){
-  const {rig,bones}=body,{grip,leftRung,rightRung,steps,ladderWeight}=p.move;
+  const {rig,bones}=body,{grip,leftRung,rightRung,lastRung,ladderWeight}=p.move;
   const dx=Math.sin(p.angle),dz=Math.cos(p.angle);
   for(const side of ['l','r']){
     // The opposite hand moves with a foot. Below the last rung the leg
     // hangs loose until a bent knee can bring the toe onto the ladder.
     const index=rig.index.get('foot_'+side),ankle=bones[index];
     const sign=side==='l'?1:-1;
-    const rung=(side==='l'?rightRung:leftRung)+Math.round(rig.height*.86/.285);
-    const weight=ladderWeight*(1-THREE.MathUtils.smoothstep(rung-steps,.05,.75));
+    const rung=(side==='l'?rightRung:leftRung)+Math.round(rig.height*.96/.285);
+    const weight=ladderWeight*(1-THREE.MathUtils.smoothstep(rung-lastRung,.05,.75));
     if(weight<=0)continue;
     const swing=Math.sin(Math.PI*(rung%1));
     const back=.152+.113*swing;
     ankle.getWorldPosition(animatedFoot);
     vehicleFoot.set(grip.x+sign*.135*dz-back*dx,grip.y-rung*.285+rig.world[index].p[1]+.013,
       grip.z-sign*.135*dx-back*dz).lerp(animatedFoot,1-weight);
-    kneeOut.set(sign*dz+.48*dx,.1,-sign*dx+.48*dz).normalize();
+    kneeOut.set(.48*sign*dz+dx,.08,-.48*sign*dx+dz).normalize();
     reachJointChain(bones[rig.index.get('thigh_'+side)],bones[rig.index.get('calf_'+side)],
       ankle,jointOrigin,vehicleFoot,kneeOut,weight);
     body.mesh.getWorldQuaternion(skateRotation).multiply(skateParent.fromArray(rig.world[index].q));
@@ -5337,7 +5337,10 @@ function frame(now) {
     const kitchen=pizzaShift?.prompt();
     if(kitchen && !tripAction(sim))hint='E · '+kitchen.label+(kitchen.op==='clock'?'   G · Order food':'');
     const escape=sim.escapePrompt();
-    if(escape)hint='E · '+escape;
+    if(escape){
+      hint='E · '+escape;
+      if(!sim.escapeGuide && sim.climbPrompt()==='Roof ladder')hint+='    Space · Roof ladder';
+    }
     else if(!hint && onFoot && started && !mapOpen && !cityView){
       const grab=sim.climbPrompt();
       if(grab)hint='Space · '+grab;

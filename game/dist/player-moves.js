@@ -222,9 +222,10 @@ export function platformGrip(sim){
   if(!platforms || Math.abs(player.standing?.speed||0)>2.5 || player.mode!=='walk' || !player.grounded ||
       sim.room || sim.subway || sim.busPassenger || player.reaction || player.move || player.water || sim.seat || sim.ending)return;
   const y=player.y||0,head=player.height||1.76;
-  return platforms.handhold(player,Math.min(3.06,head*1.12+1.06),(grip,to)=>{
-    if(sim.isBlocked(to.x,to.z,.37,{baseHeight:to.y,height:head}) ||
-       sim.isBlocked(grip.x,grip.z,.22,{baseHeight:grip.y,height:1.24}))return false;
+  return platforms.handhold(player,Math.min(3.06,head*1.12+1.06),(grip,to,onRoof=false)=>{
+    if(onRoof && Math.abs((roofSurface(sim.footprints,to.x,to.z,to.y)?.elevation??-Infinity)-to.y)>.16)return false;
+    if(sim.isBlocked(to.x,to.z,.37,{baseHeight:to.y,height:head,onRoof}) ||
+       sim.isBlocked(grip.x,grip.z,.22,{baseHeight:grip.y,height:1.24,onRoof}))return false;
     for(const t of [.25,.52,.79]){
       const x=player.x+(grip.x-player.x)*t,z=player.z+(grip.z-player.z)*t;
       if(sim.isBlocked(x,z,.18,{baseHeight:y+.28,height:Math.max(head,grip.y-y)}))return false;

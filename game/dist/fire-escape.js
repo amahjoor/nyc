@@ -7,7 +7,7 @@ const depth=1.78, pad=.82, lane=.79, gate=.76;
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const normal={x:0,y:1,z:0};
 
-export function fireEscape(wall,left,span,levels){
+export function fireEscape(wall,left,span,levels,cornice=0){
   const {tx,tz}=wall,scale=wall.length/(wall.to-wall.from);
   const mid=(left+span*.5-wall.from)*scale;
   const a=span*scale*.5,b=depth*.5;
@@ -16,7 +16,7 @@ export function fireEscape(wall,left,span,levels){
   const landings=levels.map(h=>h-first);
   // Keep a regular rung pitch with the bottom above foot traffic.
   const rungs=clamp(Math.round((first-2.54)/.285),2,16);
-  return {
+  const deck={
     id:'escape:'+Math.round((wall.x+mid*tx)*100)+':'+Math.round((wall.z+mid*tz)*100),
     kind:'escape',x:wall.x+mid*tx+tz*b,z:wall.z+mid*tz-tx*b,
     tx,tz,a,b,scale,left,rise:first,y:first,landings,guard:1,
@@ -27,6 +27,22 @@ export function fireEscape(wall,left,span,levels){
         b:-sign*lane*.5,run:2*(a-inset)/count,rise:(next-landings[i])/count};
     })
   };
+  // Only fit a roof ladder where the parapet actually meets a flat
+  // landing. A short wall of a courtyard may have open air behind it.
+  const rise=wall.top-levels.at(-1);
+  if(wall.roofHeight && rise>=1.35 && rise<=8.3){
+    const end=landings.length%2?-1:1;
+    const u=end*(a-inset*.48);
+    const top=(along,inset)=>wall.roofHeight(wall.x+tx*(mid+along)-tz*inset,wall.z+tz*(mid+along)+tx*inset);
+    const y=top(u,.73);
+    if(Number.isFinite(y) && Math.abs(y-wall.top)<.18 &&
+        [[0,.12],[0,1.12],[-.4,.73],[.4,.73]].every(([da,v])=>Math.abs(top(u+da,v)-y)<.15)){
+      deck.exit={a:u,h:y-first,lip:Math.max(.3,.32*cornice+.075),
+        steps:Math.max(0,Math.round((y-levels.at(-1)-2)/.285)),
+        lastRung:Math.floor((y-levels.at(-1)-.16)/.285)};
+    }
+  }
+  return deck;
 }
 
 // The visible treads and the foot contact use exactly the same pitch,
@@ -86,6 +102,19 @@ export function fitEscape(d,box,beam,iron){
       const x=x0+f.sign*f.run*k,h=y+f.rise*k;
       slab(x-f.run*.55,x+f.run*.55,h-.037,h,z-lane*.476,z+lane*.476);
     }
+  }
+  if(d.exit){
+    // Wall brackets clear the window trim. The two rails continue above
+    // the last rung so the way back down is visible from the roof.
+    const x=d.exit.a,z=d.exit.lip,bottom=d.rise+d.landings.at(-1),top=d.rise+d.exit.h;
+    for(const side of [-1,1]){
+      const rail=x+.325*side;
+      slab(rail-.023,rail+.023,bottom,top+.94,z-.023,z+.023);
+      for(let h=top-.5;h>bottom;h-=1.9)slab(rail-.021,rail+.021,h,h+.05,0,z);
+      bar(rail,top+.91,z,rail,top+.91,-.32,.044);
+      slab(rail-.023,rail+.023,top,top+.93,-.34,-.296);
+    }
+    for(let h=top;h>=bottom+.16;h-=.285)slab(x-.32,x+.32,h-.03,h,z-.018,z+.018);
   }
   // Down ladder and a break in the front rail above the first step.
   for(const side of [-1,1]){

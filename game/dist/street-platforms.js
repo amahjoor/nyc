@@ -72,6 +72,16 @@ export class StreetPlatforms {
     return base;
   }
 
+  roofLadder(p){
+    const decks=this.near(p.x,p.z);
+    if(!decks)return;
+    for(const d of decks){
+      if(!d.exit || Math.abs(d.y+d.exit.h-p.y)>.19)continue;
+      const a=along(d,p.x,p.z),inset=-d.b-across(d,p.x,p.z);
+      if(Math.abs(a-d.exit.a)<.75 && inset>=0 && inset<1.36)return d;
+    }
+  }
+
   // From the pavement or a parked car, grab the first accessible lip.
   // Only outside faces catch the hands. Jumping under a canopy stays below.
   handhold(p,reach,clear){
@@ -80,9 +90,20 @@ export class StreetPlatforms {
     const dx=Math.sin(p.angle),dz=Math.cos(p.angle);
     let best=null;
     for(const deck of decks){
-      if(deck.y-p.y<.45)continue;
       const a=along(deck,p.x,p.z),b=across(deck,p.x,p.z);
       const da=dx*deck.tx+dz*deck.tz,db=dx*deck.tz-dz*deck.tx;
+      if(deck.exit && Math.abs(p.y-deck.y-deck.landings.at(-1))<.1){
+        const {exit}=deck;
+        if(db>.22 || Math.abs(a-exit.a)>.76 || b<.3-deck.b || b>deck.b)continue;
+        const grip=onPlatform(deck,exit.a,exit.lip-deck.b,exit.h);
+        const to=onPlatform(deck,exit.a,-.73-deck.b,exit.h);
+        const cost=Math.hypot(grip.x-p.x,grip.z-p.z);
+        if(cost<(best?.cost??Infinity) && clear(grip,to,true)){
+          best={grip,to,cost,deck,angle:Math.atan2(-deck.tz,deck.tx),steps:exit.steps,lastRung:exit.lastRung,roof:true};
+        }
+        continue;
+      }
+      if(deck.y-p.y<.45)continue;
       if(deck.kind==='escape'){
         // The ladder can be caught from the kerb or a parked vehicle.
         // Catch the highest reachable rung, not necessarily the first one.
@@ -94,7 +115,7 @@ export class StreetPlatforms {
         if(steps>deck.rungs)continue;
         const to=onPlatform(deck,deck.ladder,-.34);
         if(!clear(grip,to))continue;
-        best={deck,grip,to,cost,angle:Math.atan2(-deck.tz,deck.tx),steps};
+        best={deck,grip,to,cost,angle:Math.atan2(-deck.tz,deck.tx),steps,lastRung:deck.rungs};
         continue;
       }
       if(deck.y+deck.guard>p.y+reach)continue;

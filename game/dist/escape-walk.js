@@ -7,6 +7,8 @@ function support(sim){
      sim.room||sim.subway||sim.busPassenger||sim.seat||p.inPickup)return;
   const hit=sim.streetObjects.platforms.floor(p.x,p.z,p.y);
   if(hit?.kind==='escape' && Math.abs(hit.elevation-p.y)<.27)return hit;
+  const deck=sim.streetObjects.platforms.roofLadder(p);
+  if(deck)return {deck,roof:true};
 }
 
 function direction(hit,p){
@@ -23,6 +25,7 @@ export function escapePrompt(sim){
   const hit=support(sim);
   if(!hit)return;
   if(sim.escapeGuide)return 'Stop following stairs';
+  if(hit.roof)return 'Climb down';
   if(direction(hit,sim.player)>0)return 'Follow stairs up';
   return 'Climb down';
 }
@@ -48,6 +51,17 @@ export function toggleEscape(sim){
   if(sim.escapeGuide){sim.escapeGuide=null;return true;}
   const hit=support(sim);
   if(!hit)return false;
+  if(hit.roof){
+    const d=hit.deck,p=sim.player,{a,h,steps}=d.exit;
+    const grip=onPlatform(d,a,d.exit.lip-d.b,h);
+    const ground=onPlatform(d,a,-.28,d.landings.at(-1));
+    if(sim.isBlocked(ground.x,ground.z,.36,{baseHeight:ground.y})){
+      sim._say('Something is blocking the top landing.',2.5);
+      return true;
+    }
+    const to={x:p.x,y:p.y,z:p.z},cost=Math.hypot(grip.x-p.x,grip.z-p.z);
+    return beginHighClimb(p,{grip,to,ground,steps,lastRung:d.exit.lastRung,cost,angle:Math.atan2(-d.tz,d.tx)});
+  }
   const dir=direction(hit,sim.player);
   sim.escapeGuide={dir,id:hit.deck.id,points:path(hit,dir),time:0};
   return true;

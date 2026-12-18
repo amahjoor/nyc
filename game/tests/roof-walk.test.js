@@ -3,6 +3,8 @@ import test from 'node:test';
 import {Simulation} from '../dist/simulation.js';
 import {indexFootprints} from '../dist/footprints.js';
 import {registerRoofs,roofAt,roofSurface} from '../dist/roof-walk.js';
+import {fireEscape} from '../dist/fire-escape.js';
+import {onPlatform} from '../dist/street-platforms.js';
 import {roofGrip} from '../dist/player-moves.js';
 import {decodeI3S} from '../dist/city-stream.js';
 import {readFileSync} from 'node:fs';
@@ -95,4 +97,42 @@ test('streamed SoHo terraces follow the local survey triangles and terrain rebas
   for(let i=anchor.start;i<anchor.end;i++)data.positions[i*3+1]+=.5;
   anchor.elevation+=.5;
   assert.ok(Math.abs(roofAt(building,x,z)-y-.5)<1e-5);
+});
+
+test('take a parked car, ladder and switchbacks to the roof and climb both ladders back down',()=>{
+  for(const floors of [3,4]){
+    const levels=Array.from({length:floors},(_,i)=>i*3+5),height=levels.at(-1)+5;
+    const building=block(1,0,14,height);
+    const {s,p,tick}=game(building);
+    const wall={x:-3,z:0,tx:1,tz:0,from:0,to:6,length:6,top:height};
+    const d=fireEscape({...wall,roofHeight:(x,z)=>roofAt(building,x,z)},0,6,levels);
+    assert.ok(d.exit && d.exit.steps>4);
+    s.streetObjects.platforms.replace('wall',[d]);
+    Object.assign(p,onPlatform(d,d.ladder,d.b+.7,1.48-d.y),{standing:{id:14}});
+    tick(1,{handbrake:true});
+    assert.equal(p.move?.kind,'climb');
+    assert.ok(p.move.steps<4 && !p.standing);
+    tick(600);
+    assert.equal(p.y,d.y);
+    assert.ok(s.toggleEscape());
+    tick(5250);
+    assert.ok(p.grounded && p.y===levels.at(-1));
+    assert.equal(s.climbPrompt(),'Roof ladder');
+    tick(1,{handbrake:true});
+    assert.equal(p.move?.steps,d.exit.steps);
+    tick(920);
+    assert.ok(p.grounded && p.y===height && p.z>.6);
+    assert.equal(s.escapePrompt(),'Climb down');
+    assert.ok(s.toggleEscape());
+    assert.ok(p.move?.descending);
+    tick(920);
+    assert.ok(p.grounded && p.y===levels.at(-1) && p.z<-.4);
+    assert.ok(s.toggleEscape());
+    tick(5250);
+    assert.ok(p.grounded && !p.move && p.y===0);
+    for(const invalid of [null,-Infinity,height+1.2]){
+      const empty=fireEscape({...wall,roofHeight:(x,z)=>z>1?invalid:height},0,6,levels);
+      assert.equal(empty.exit,undefined);
+    }
+  }
 });

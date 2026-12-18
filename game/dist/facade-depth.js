@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { gradedPanels, gradeShell, storeGrade } from './store-grade.js';
 import { facadeFinish } from './facade-finish.js';
+import { roofAt } from './roof-walk.js';
 import { fireEscape, fitEscape } from './fire-escape.js';
 import { createFoundry } from './foundry.js';
 import { buildStreetBays, frontSegments, lobbyRise, reservedSpans } from './street-bays.js';
@@ -263,7 +264,7 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
     }
   }
   const levels=floors.map(row=>row.base+(sillFraction-.09)*storey);
-  const escapes=spans.map(left=>fireEscape(wall,left,span,levels));
+  const escapes=spans.map(left=>fireEscape(wall,left,span,levels,style.cornice));
   for(const escape of escapes)fitEscape(escape,box,beam,iron);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
@@ -468,7 +469,8 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
               if((anchor.fronts[at+4]>>>24)&FLAG.ESCAPE){
                 const sx=focus.x-p[a],sz=focus.z-p[a+2];
                 const u=Math.max(0,Math.min(1,(sx*dx+sz*dz)/(dx*dx+dz*dz)));
-                occupied=(sx-u*dx)**2+(sz-u*dz)**2<4.5**2 && sx*dz-sz*dx>=-.3;
+                const setback=focus.y>anchor.elevation+5 ? 3.5*Math.hypot(dx,dz):.3;
+                occupied=(sx-u*dx)**2+(sz-u*dz)**2<4.5**2 && sx*dz-sz*dx>=-setback;
               }
               if(!occupied && (distance>48 || x*dz-z*dx < -Math.hypot(dx,dz)*.45))continue;
               const key = node.id+'/'+first;
@@ -487,6 +489,10 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
       if (!next) return;
       const {key,record,anchor,at} = next;
       const wall = describe(record.mesh.geometry.attributes.position.array,anchor,at);
+      if(wall.flags & FLAG.ESCAPE){
+        const building=record.buildings?.find(b=>b.featureId===anchor.featureId);
+        if(building)wall.roofHeight=(x,z)=>(roofAt(building,x,z)??-Infinity)-anchor.elevation;
+      }
       wall.grade=fitted.get(record)?.shell?.entries.get(wall.first)?.grade;
       wall.rise=lobbyRise(wall,anchor.elevation,heightAt);
       wall.customShade=customShade(wall);

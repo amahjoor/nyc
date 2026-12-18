@@ -68,7 +68,7 @@ export function tryBusClimb(sim){
   return beginHighClimb(p,nearest,busStance(nearest.frame));
 }
 
-export function beginHighClimb(p,{to,grip,angle,cost,steps=0,ground},support=null){
+export function beginHighClimb(p,{to,grip,angle,cost,steps=0,lastRung=steps,ground},support=null){
   const from=ground||{x:p.x,y:p.y,z:p.z};
   const reach=(p.height||1.76)*(steps?1.015:1.097);
   const rise=Math.max(.19,grip.y-from.y-reach-steps*.285);
@@ -76,7 +76,7 @@ export function beginHighClimb(p,{to,grip,angle,cost,steps=0,ground},support=nul
   const align=Math.atan2(Math.sin(angle-p.angle),Math.cos(angle-p.angle));
   const T=.14+leap+steps*.245+1.39+Math.max(0,cost-.47)*.22;
   p.move={kind:'climb',bus:!!support?.bus,high:true,descending:!!ground,t:0,T,from,to,grip,phase:0,support,
-    leap,rise,align,steps,turned:0,transportId:support?p.transportId:null};
+    leap,rise,align,steps,lastRung,turned:0,transportId:support?p.transportId:null};
   if(!support){p.standing=null;p.airCarry=null;}
   p.velocityX=p.velocityZ=p.vy=p.speed=0;
   p.grounded=false;

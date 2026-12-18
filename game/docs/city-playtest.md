@@ -32,7 +32,8 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [ ] Find different convertibles in traffic. Check the open roof, glass, seated occupants, doors and camera in each.
 - [ ] Aim and fire from a car while steering. Check the view, bodywork, other occupants, hits and police response.
 - [ ] Witness a crime without getting involved. Follow a report, chase, arrest or escape. Try intervening and see how the people involved respond.
-- [ ] Climb from a parked car to a fire escape. Try the stairs, landings, jumping between surfaces and dropping back to the sidewalk.
+- [x] On Greene Street near x 137, z −90, stand on a parked car facing the low ladder and press **Space**. Walk up the three flights or press **E** to follow them. Press **Space** at the roof ladder. Come back with **E** at the ladder, then **E** again on the landing. Check that a blocked drop leaves you above the street.
+- [x] Run and jump a roof gap. Hold **Space** while moving toward a reachable higher lip to grab it. Check the terrace, raised sections and clearances against the actual roof mesh.
 - [x] Coast downhill on a skateboard, then take the same stretch uphill. Watch the push rhythm and check how rider and board land after a fall.
 - [x] Throw a punch at different distances. Compare a clean hit, a miss and a follow-up. Check when the sound, contact and reaction happen.
 - [x] Strike a car panel and a litter basket. Compare their sounds and how each responds to a harder impact.

@@ -1145,6 +1145,7 @@ export class Simulation {
   climbPrompt(){
     if(!this.moves)return;
     const hold=platformGrip(this);
+    if(hold?.roof)return 'Roof ladder';
     if(hold)return hold.deck.kind==='escape'?'Grab ladder':'Climb';
   }
   escapePrompt(){return escapePrompt(this);}
