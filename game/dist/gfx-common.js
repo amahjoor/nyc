@@ -112,7 +112,7 @@ uniform sampler2D uNycLandNear;
 uniform vec4 uNycLandNearRect;
 uniform sampler2D uNycPlaceMap;
 uniform vec4 uNycPlaceRect;
-uniform sampler2D uNycPlaceTable;
+uniform highp sampler2D uNycPlaceTable;
 uniform sampler2D uNycPlaceAtlas;
 uniform vec4 uNycPlaceGlyphs;
 uniform vec4 uNycRoom;

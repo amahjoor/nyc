@@ -44,6 +44,20 @@ const WINDOW_RANGE = 48, MAX_ROOMS = 14;
 // Kinds of place with something of their own on the front, as the shader numbers them.
 const TRIM = { barber: 1, bar: 2, pub: 2, club: 2 };
 
+// A float holds these 24 bits exactly. Preserve the low four for trim
+// and logos. Every pane can then find the same room axes, in either
+// winding, without a new texture or additional work on a plain facade.
+// Bits 4..5 mark reversed and side, 6..15 index the other face of a
+// corner, 16..23 give the shared display depth in sixteenths of a metre.
+function windowFrame(face,rows,faces){
+  const front=faces[rows[0]-1];
+  const reverse=front.tx*front.nz-front.tz*front.nx<0?16:0;
+  if(rows.length<2)return reverse;
+  const depth=Math.max(6.8,...front.returns.map(edge=>edge.length));
+  const other=face.side?rows[0]:rows[1];
+  return (Math.min(255,Math.ceil(depth*16))<<16)|(other<<6)|(face.side?32:0)|reverse;
+}
+
 // A window may be a full shop depth from the door, around a corner.
 // Project onto the glazed stretch only, in the shop's unscaled wall frame.
 function windowDistanceSq(f,focus){
@@ -154,6 +168,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
   const map = new THREE.DataTexture(mapData, MAP_SPAN, MAP_SPAN, THREE.RGFormat, THREE.UnsignedByteType);
   map.name = 'Whose shop front is where'; map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true;
   const tableData = new Float32Array(ROW_SIZE * TABLE_ROWS);
+  const displays = new Uint16Array(TABLE_ROWS);
   const table = new THREE.DataTexture(tableData, TABLE_WIDTH, TABLE_ROWS, THREE.RGBAFormat, THREE.FloatType);
   table.name = 'Shop signs'; table.magFilter = table.minFilter = THREE.NearestFilter; table.generateMipmaps = false; table.needsUpdate = true;
   const canvas = createCanvas(); canvas.width = ATLAS.width; canvas.height = ATLAS.height;
@@ -303,8 +318,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       // Restore its display model when a room goes out of range.
       const offset=row*ROW_SIZE;
       if(tableData[offset+19]){
-        const {place}=faces[row-1];
-        tableData[offset+18]=tradeWindow(place,roomStyle(place));
+        tableData[offset+18]=displays[row];
         tableData[offset+19]=0;
       }
       // The negative grade slot belongs to a modeled sign. Restore the
@@ -476,8 +490,10 @@ export function createStorefronts({ createCanvas = () => document.createElement(
           tableData[o] = br; tableData[o + 1] = bg; tableData[o + 2] = bb; tableData[o + 3] = 1;
           tableData[o + 4] = lr; tableData[o + 5] = lg; tableData[o + 6] = lb; tableData[o + 7] = { A: 1, B: 2, C: 3 }[front.place.grade] || 0;
           tableData[o + 16] = front.nx; tableData[o + 17] = front.nz;
-          tableData[o + 18] = tradeWindow(front.place,roomStyle(front.place));
-          tableData[o + 12] = front.x; tableData[o + 13] = front.z; tableData[o + 14] = front.width / 2; tableData[o + 15] = (TRIM[front.place.kind] || 0) + (logo || wordmark ? LOGO_TRIM : 0);
+          const rows=faceRows.get(front.place.id);
+          displays[i+1]=front.side?displays[rows[0]]:tradeWindow(front.place,roomStyle(front.place));
+          tableData[o+18]=displays[i+1];
+          tableData[o + 12] = front.x; tableData[o + 13] = front.z; tableData[o + 14] = front.width / 2; tableData[o + 15] = windowFrame(front,rows,faces) | (TRIM[front.place.kind] || 0) | (logo || wordmark ? LOGO_TRIM : 0);
           if (!wanted.has(front.place.id) || !context) return;
           let cell = where.get(front.place.id);
           if (cell === undefined) {

@@ -25,11 +25,7 @@ float nycDisplayShade(int first,vec2 at){
     return mix(ends.x,ends.y,d.y);
 }
 
-vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
-    vec3 o=vec3(uv,0.), ray=vec3(slope,1.);
-    // Flip the layout and its ray together. This also keeps its floor
-    // shadows attached at either orientation along the block.
-    if(variation>.536){o.x=1.-o.x;ray.x=-ray.x;}
+vec3 nycWindowInterior(int row,vec3 o,vec3 ray,float px,float variation){
     vec3 s=step(vec3(0.),ray)*2.-1.;
     vec3 inv=s/max(abs(ray),vec3(.00001));
     vec3 span=(step(vec3(0.),ray)-o)*inv;
@@ -68,6 +64,7 @@ vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
         node+=2;
         int surface=int(hi.w);
         vec3 n=-s*step(vec3(nearT),enter);
+        nearT=max(0.,nearT); // a case can sit flush against the side pane
         if(surface>=8){
             // Work relative to the bounding box entry to retain precision
             // for the small fasteners and thin metal stems.

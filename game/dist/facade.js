@@ -719,6 +719,9 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 	float tenant = 0.0, tenantMiddle = 0.0;
 	bool furnished = false;
 	float tenantWindow = 0.0;
+	int windowInfo = 0;
+	vec2 tenantNormal = vec2( 0.0 ), windowKey = vec2( 0.0 );
+	bool sideGlass = false;
 	#ifdef USE_FOG
 	if ( uNycPlaceRect.w > 0.5 && v < streetStorey ) {
 		vec2 placeAt = ( nycFacadeWorld.xz - uNycPlaceRect.xy ) * uNycPlaceRect.z;
@@ -732,6 +735,11 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 			tenantLabel = texelFetch( uNycPlaceTable, ivec2( 2, row ), 0 ); tenantAt = texelFetch( uNycPlaceTable, ivec2( 3, row ), 0 );
 			vec4 aperture = texelFetch( uNycPlaceTable, ivec2( 4, row ), 0 );
 			vec2 outward = aperture.xy;
+			windowInfo = int( tenantAt.w );
+			tenantAt.w = float( windowInfo & 15 );
+			sideGlass = (windowInfo & 32) != 0;
+			windowKey = sideGlass ? texelFetch( uNycPlaceTable, ivec2( 3, (windowInfo >> 6) & 1023 ), 0 ).xy : tenantAt.xy;
+			tenantNormal = outward;
 			furnished = aperture.w != 0.0;
 			tenantWindow = furnished ? 0.0 : aperture.z;
 			vec2 offset = nycFacadeWorld.xz - tenantAt.xy;
@@ -752,7 +760,7 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 			// Step through the palette by an irrational interval. Consecutive bays
 			// cannot show the same display, even on long runs of a single wall.
 			float offset = nycHash12( vec2( seed * 173.0, wallLength + 0.37 * wallTop ) );
-			float shopSeed = tenanted ? nycHash12( tenantAt.xy ) : fract( offset + shopIndex * 0.381966 );
+			float shopSeed = tenanted ? nycHash12( windowKey ) : fract( offset + shopIndex * 0.381966 );
 			float glazing = nycPulse( cellU, 0.05, 0.9, cellPixel.x ) * nycBox( height, 0.13, 0.74, pixel.y / storeyHeight );
 			float signBand = nycBox( height, 0.77, 0.95, pixel.y / storeyHeight );
 			float mark = floor( shopSeed * 16.0 );
@@ -848,7 +856,7 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 			glass *= ( 1.0 - card ) * ( 1.0 - pole );
 			// The way in: a glazed door in a dark frame where the place's front is, which is where walking into it goes inside.
 			float doorway = 0.0;
-			if ( tenanted ) {
+			if ( tenanted && !sideGlass ) {
 				float doorOff = dot( nycFacadeWorld.xz - tenantAt.xy, along.xz );
 				doorway = step( abs( doorOff ), 0.62 ) * step( v, 2.3 ) * close;
 				float leaf = step( abs( doorOff ), 0.5 ) * step( 0.1, v ) * step( v, 2.16 );
@@ -1022,7 +1030,33 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 			vec2 dim = vec2(displayWidth,roomHeight);
 			vec2 slope = vec2( eyeAlong,-eyeUp ) / (eyeOut * dim);
 			float run = clamp( displayWidth * (street ? 1.15 : 1.45), 3.5, 6.8 );
-			vec3 contents = nycWindowInterior( int(displayTile), clamp(displayAt,.0001,.9999), slope*run, roomPixel, ident );
+			vec3 from = vec3( clamp(displayAt,.0001,.9999), 0.0 );
+			vec3 ray = vec3( slope*run, 1.0 );
+			bool flip = ident > .536;
+			if ( tenanted && street ) {
+				float hand = (windowInfo & 16) == 0 ? 1.0 : -1.0;
+				flip = hand * dot( wallNormal.xz, tenantNormal ) < 0.0;
+				int other = (windowInfo >> 6) & 1023;
+				if ( other > 0 ) {
+					// Both street faces look into a single model. For a return,
+					// enter from x=0 or x=1 and trace along the window's depth.
+					vec2 mate = texelFetch( uNycPlaceTable, ivec2( 4, other ), 0 ).xy;
+					vec2 front = sideGlass ? mate : tenantNormal;
+					vec2 side = sideGlass ? tenantNormal : mate;
+					vec2 tangent = hand * vec2( front.y, -front.x );
+					float skew = dot(side,front) / dot(side,tangent);
+					float width = min( 9., 2.*(sideGlass ? texelFetch( uNycPlaceTable, ivec2( 3, other ), 0 ).z : tenantAt.z) );
+					float depth = float(windowInfo >> 16) / 16.;
+					vec2 delta = nycFacadeWorld.xz - windowKey;
+					from.x = sideGlass ? step(0., dot(side,tangent)) : clamp(.5+dot(delta,tangent)/width,.0001,.9999);
+					from.z = sideGlass ? clamp(-dot(delta,front)/depth,.0001,.9999) : 0.;
+					float alongDepth = dot(toEye.xz,front);
+					ray = vec3( (-dot(toEye.xz,tangent)-skew*alongDepth)/width, -eyeUp/roomHeight, alongDepth/depth ) * (run/eyeOut);
+					flip = false;
+				}
+			}
+			if ( flip ) { from.x=1.-from.x; ray.x=-ray.x; }
+			vec3 contents = nycWindowInterior( int(displayTile), from, ray, roomPixel, ident );
 			// Falloff behind the glazing, with warm pools from local fixtures
 			// during business hours and much dimmer light in homes during the day.
 			float power = street ? mix(0.88,0.42,uNycNight) : mix(0.31,0.56,uNycNight);

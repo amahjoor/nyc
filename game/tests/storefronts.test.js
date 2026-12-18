@@ -216,7 +216,7 @@ test('more fronts than there is lettering for: the nearest are lettered, the res
 });
 
 test('the facade shader asks whose shop front it is drawing', () => {
-  for (const name of ['uNycPlaceMap', 'uNycPlaceRect', 'uNycPlaceTable', 'uNycPlaceAtlas', 'uNycPlaceGlyphs']) { assert.ok(name in shared, name); assert.match(NYC_COMMON_GLSL, new RegExp(`uniform (sampler2D|vec4) ${name};`)); }
+  for (const name of ['uNycPlaceMap', 'uNycPlaceRect', 'uNycPlaceTable', 'uNycPlaceAtlas', 'uNycPlaceGlyphs']) { assert.ok(name in shared, name); assert.match(NYC_COMMON_GLSL, new RegExp(`uniform (?:highp )?(sampler2D|vec4) ${name};`)); }
   assert.match(FACADE_FRAGMENT, /nycFacadeWorld = cameraPosition \+ vNycFogRay;/);
   const start = FACADE_FRAGMENT_PARS.indexOf('// --- Street storey'), end = FACADE_FRAGMENT_PARS.indexOf('// --- Cornice or coping'), storey = FACADE_FRAGMENT_PARS.slice(start, end);
   assert.ok(start > 0 && end > start);
@@ -342,6 +342,44 @@ test('a corner carries one tenant and one room around both street faces', () => 
     store.update([front],{x:front.x+front.nx*2,z:front.z+front.nz*2},23);
     assert.equal(store.get('coffee'),undefined);
     store.dispose();
+  }
+});
+
+test('distant windows share one room around skew corners in either winding, through loading and closing',()=>{
+  assert.match(NYC_COMMON_GLSL,/uniform highp sampler2D uNycPlaceTable/);
+  for(const hand of [-1,1]){
+    const returns=[{side:-1,length:5.33},{side:1,length:9.87}];
+    const face=front('J.Crew','clothes',0,{front:{tx:hand,skew:.23,returns}});
+    const store=createStorefronts({scene:new THREE.Scene(),createCanvas:canvas,roomFor:f=>planRoom(f),floorFor:()=>.25});
+    try{
+      const {data}=store.textures.table.image;
+      for(const near of [false,true,false]){
+        store.update([face],face,12,near);
+        for(const row of [1,2,3]){
+          const start=row*20,frame=data[start+15],isSide=row!==1;
+          assert.equal(frame>>16,Math.ceil(9.87*16));
+          assert.equal((frame>>6)&1023,isSide?1:2);
+          assert.equal(!!(frame&32),isSide);
+          assert.equal(!!(frame&16),hand<0);
+          assert.equal(frame&15,0);
+          if(near){
+            assert.equal(data[start+18],.25);
+            assert.equal(Math.sign(data[start+19]),isSide?-1:1);
+          }else{
+            assert.equal(data[start+18],44);
+            assert.equal(data[start+19],0);
+          }
+          if(!isSide)continue;
+          const [nx,nz]=data.slice(start+16,start+18);
+          const skew=nz/(hand*nx);
+          const {side,length}=returns[row-2];
+          assert.ok(Math.abs(face.skew-skew)<1e-6);
+          assert.equal(Math.sign(nx*hand),side);
+          const [x,z]=roomPoint(face,side*face.width/2,length/2);
+          assert.ok(Math.abs((x*hand+z*skew)/face.width-side*.5)<1e-6);
+        }
+      }
+    }finally{store.dispose();}
   }
 });
 
