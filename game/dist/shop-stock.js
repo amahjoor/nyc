@@ -1,3 +1,4 @@
+import {corePhones} from './core-products.js';
 import { giftsForSale } from './city-gifts.js';
 // Game stock. Garment and haircut options use IDs from the player character
 // catalog, so the fitting mirror and the character on the street wear the same mesh.
@@ -41,7 +42,6 @@ export function recordShop(place){
     /\b(?:records?|vinyls?|tapes?|rough trade|turntable|calypso)\b/i.test(place.registeredName||place.name||'');
 }
 
-import {corePhones} from './core-products.js';
 const phones = [
   { sku:'phone-slate', name:'Handset · Slate', price:199, model:'phone', color:'#6e7d86' },
   { sku:'phone-rose', name:'Handset · Rose', price:249, model:'phone', color:'#aa8277' },
