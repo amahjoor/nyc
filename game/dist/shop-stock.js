@@ -41,6 +41,7 @@ export function recordShop(place){
     /\b(?:records?|vinyls?|tapes?|rough trade|turntable|calypso)\b/i.test(place.registeredName||place.name||'');
 }
 
+import {corePhones} from './core-products.js';
 const phones = [
   { sku:'phone-slate', name:'Handset · Slate', price:199, model:'phone', color:'#6e7d86' },
   { sku:'phone-rose', name:'Handset · Rose', price:249, model:'phone', color:'#aa8277' },
@@ -96,6 +97,7 @@ export const ownedWearables=sim=>Object.keys(sim.purchases||{}).filter(sku=>sim.
 export const wearing=(look,item)=>Boolean(look && item?.design) && Object.entries(item.design).every(([key,value])=>(look[key]??null)===(value??null));
 
 export function fittingStock(place) {
+  if(place.core)return corePhones;
   const kind=typeof place==='string'?place:place.kind, name=place.registeredName ?? place.name ?? '';
   if(kind==='gifts' || kind==='stationery' || kind==='art')return giftsForSale(typeof place==='string'?{kind}:place);
   if(kind==='books')return booksForSale(place);
@@ -133,7 +135,7 @@ export function portableStock(item) {
 // including the exact cover or pressing, without needing to revisit the shop.
 let goods;
 export function ownedStock(sim) {
-  goods??=new Map([...albums,...booksForSale('books'),...phones,...jewels].map(item=>[item.sku,item]));
+  goods??=new Map([...albums,...booksForSale('books'),...phones,...corePhones,...jewels].map(item=>[item.sku,item]));
   return Object.keys(sim.purchases||{}).reverse().filter(sku=>sim.purchases[sku]>0)
     .map(sku=>goods.get(sku)).filter(Boolean);
 }
