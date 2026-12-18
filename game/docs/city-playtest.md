@@ -23,10 +23,10 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Hold and release a shot while moving. Check the timing mark on your character in third person, first person and online.
 - [x] Walk up to a court before a game. Play solo and then with two friends, identify the regulars who fill the other spots, and find the rest watching from the sideline.
 - [x] Pick up a sleeve or book, put it down or carry it to the clerk and pay once. Find it in inventory after reloading and hold it again.
-- [ ] Return to a restaurant immediately after leaving a bill. Check for a real entrance and a local witness before anyone pursues.
-- [ ] Watch a bagel reach the mouth from two angles, including the bite and return to the plate.
+- [x] Leave a diner with an unpaid check and go right back in. Returning before the call lets you settle it. When the server loses you, wait for the phone call and follow the posted officer through the actual door. Repeat without a witness and without a local patrol.
+- [x] Order a bagel with cream cheese at Starborks. Check the hand and mouth from both sides. Take one bite, check the remaining two thirds and finish it. The plate stays put and the bill stays at $4.50.
 - [x] Compare a private fight, a witness calling and one in front of an officer. Check the response to continued attacks after someone falls.
-- [ ] Knock a loaded tray loose. Watch what breaks, what spills, how the server reacts and clears it, and how the original order is replaced.
+- [x] At Crispy Heavinn, interrupt a server bringing coffee or eggs, then one clearing a tray. The tray and paper cup survive. Ceramic and glass break. Check the sweep, wet cleanup and replacement of the interrupted order. Dishes still on the table stay there.
 - [x] Look for visible wounds on responders and other people after a hit. Check the floor and scene cleanup.
 - [x] Watch an officer checking traffic. Their gaze, hands and attention should move with the work.
 - [x] Park next to a post and approach the door. Check for a restricted opening or another safe way in. Try a complete vehicle arrest, from a stop and a chance to comply through getting out and being cuffed.
