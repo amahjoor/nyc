@@ -1,3 +1,5 @@
+import {apparelLine} from './apparel-identity.js';
+import {apparelWindows} from './window-apparel.js';
 import {retailWindows} from './window-retail.js';
 import {serviceWindows} from './window-services.js';
 import {restaurantWindows} from './window-restaurants.js';
@@ -9,7 +11,7 @@ export const baseWalls=[
   0xe3d6bd,0xd0c391,0xc9c7c0,0xb59e89,0xb8c6b8,0xd9b6a0,0xe3e5e3,0xeacbaa
 ];
 
-export const tradeModels=[...restaurantWindows,...serviceWindows,...retailWindows];
+export const tradeModels=[...restaurantWindows,...serviceWindows,...retailWindows,...apparelWindows];
 const styles=new Map(Object.entries({
   clothes:0,bakery:1,books:2,coffee:3,
   florist:4,shoes:5,market:6,aisles:6,hardware:6,pets:6,smoke:6,fishmarket:6,butcher:6,
@@ -18,8 +20,10 @@ const styles=new Map(Object.entries({
 const trades=new Map(Object.entries({
   library:2,furniture:15,housewares:12,carwash:10,school:10,college:10
 }));
-tradeModels.forEach(({kinds,rooms},i)=>{
+const lines=new Map();
+tradeModels.forEach(({kinds,rooms,line},i)=>{
   const id=baseWalls.length+i;
+  if(line)lines.set(line,id);
   for(const kind of kinds||[])trades.set(kind,id);
   for(const style of rooms||[])styles.set(style,id);
 });
@@ -27,5 +31,6 @@ tradeModels.forEach(({kinds,rooms},i)=>{
 // Look up a specific trade first, then the layout used by planRoom.
 // The tenant still has its own name, operating hours and door.
 export function tradeWindow(place,style){
+  if(style==='clothes'&&(place.registeredName||place.name||place.id))return lines.get(apparelLine(place));
   return trades.get(place.kind) ?? styles.get(style) ?? (place.grade ? 3 : 10);
 }

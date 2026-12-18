@@ -386,8 +386,9 @@ test('admission wins over a pending window, and travel drops completed fixtures 
 
 test('a mapped shop keeps its trade in the window before and after the full interior',()=>{
   const kinds=['coffee','books','barber','clothes','bakery','florist','shoes','bodega','pub','hotel'];
-  const displays=[3,2,9,0,1,4,5,34,7,11];
+  const displays=[3,2,9,38,1,4,5,34,7,11];
   const fronts=kinds.map((kind,i)=>front('door'+i,kind,i*9));
+  fronts[3].place.name='UNIQLO';
   const store=createStorefronts({scene:new THREE.Scene(),createCanvas:canvas,
     roomFor:f=>planRoom(f),floorFor:()=>-5.375});
   const table=store.textures.table.image.data;

@@ -171,12 +171,22 @@ test('the street display catalogue has distinct stock, a live trade per row and 
   for(const [a,b] of [['music','books'],['liquor','bar'],['bodega','supermarket'],['sports','clothes']]){
     assert.notEqual(display(a),display(b));
   }
-  tradeModels.forEach(({rooms=[],kinds=[]},i)=>{
+  const labels={basics:'UNIQLO',workroom:"LEVI'S",loft:'J.CREW',resale:'L TRAIN VINTAGE',
+    trail:'THE NORTH FACE',gallery:'ZARA',track:'ADIDAS'};
+  tradeModels.forEach(({rooms=[],kinds=[],line},i)=>{
     const row=baseWalls.length+i;
-    assert.ok(kinds.length || rooms.length);
+    assert.ok(kinds.length || rooms.length || line);
+    if(line){
+      assert.ok(labels[line]);
+      const place={kind:'clothes',name:labels[line],x:43,z:24};
+      assert.equal(tradeWindow(place,roomStyle(place)),row);
+      assert.equal(tradeWindow({...place,registeredName:place.name,name:'Public name'},roomStyle(place)),row);
+      delete labels[line];
+    }
     for(const kind of kinds)assert.equal(display(kind),row);
     for(const room of rooms)assert.equal(tradeWindow({},room),row);
   });
+  assert.deepEqual(labels,{});
   assert.ok(data.byteLength<=452608,'fits inside the previous 16-window texture');
 });
 
