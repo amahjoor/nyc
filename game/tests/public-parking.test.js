@@ -119,3 +119,36 @@ test('the survey still blocks the walls, cars and rooftop, and only marked space
   sim.sites.set([]);
   assert.ok(sim.isBlocked(q.x,q.z,.4,{baseHeight:0}));
 });
+
+test('the camera lowers before the garage lintel and follows the car back out',async()=>{
+  const {chaseVehicle}=await import('../dist/car-camera.js');
+  for(const hz of [15,60,144]){
+    const {sim,f,car,spot}=street(7);
+    const eye={},anchor={height:0};
+    for(const dir of [1,-1]){
+      car.velocityZ=dir*7;
+      for(let i=0;i<4*hz;i++){
+        Object.assign(anchor,spot(f.lane,dir>0?-9+7*i/hz:19-7*i/hz));
+        chaseVehicle(eye,anchor,car,sim,null,()=>0,0,.38,9.3,1/hz,false);
+        const {b}=roomLocal(f,eye.x,eye.z);
+        if(b>.15 && b<f.depth-1)assert.ok(eye.y>=1.7 && eye.y<f.ceiling-.37);
+        if(b>.12 && b<.68)assert.ok(eye.y<f.clearance);
+      }
+    }
+    assert.ok(eye.y>3.5);
+  }
+});
+
+test('stepping into the next bay still leaves F on the door just used',()=>{
+  const {sim,p,car,spot,step,f}=street();
+  step(460,{forward:.5});step(140,{brake:true});
+  assert.ok(sim.interact());step(390);
+  const {a,b}=roomLocal(f,p.x,p.z);
+  const next=spot(a+Math.sign(a-f.lane)*1.32,b);
+  const other=sim._makeCar('neighbor','sedan',next,next.angle);
+  sim.cars.unshift(other);
+  assert.ok(Math.hypot(p.x-car.x,p.z-car.z)>1.32);
+  assert.equal(sim.getNearbyCar(),car);
+  Object.assign(p,spot(a+Math.sign(a-f.lane)*1.05,b));
+  assert.equal(sim.getNearbyCar(),other);
+});

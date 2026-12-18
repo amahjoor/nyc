@@ -51,7 +51,7 @@ export function parkingSite(f){
     floorAt(a,b){return parkingHeight(f,b);},
     contact(a,b,r,y,h,actor){
       const solid=roomContact(f,walls,a,b,r,y,h);
-      return solid || gate.blocks(actor) && roomContact(f,arm,a,b,r,y,h);
+      return solid || (gate.blocks(actor)?roomContact(f,arm,a,b,r,y,h):null);
     }
   };
 }
@@ -116,13 +116,21 @@ export class SitePhysics {
       if(floor!=null)return typeof floor==='number'?{elevation:floor,kind:site.plan.kind,normal:flat}:floor;
     }
   }
+  // Leave a little room above the lens for the entrance lintel, a
+  // folded barrier and the strips below the slab when reversing.
+  headroom(x,z,y){
+    const p=this.at(x,z,y);
+    if(!p?.site.gate)return Infinity;
+    const f=p.site.plan;
+    return Math.min(f.floor+f.ceiling-.48,f.street+f.clearance-.69+p.b*.15)-y;
+  }
   // Reserve the approach even when the kerb's parking survey predates
   // the entrance. Check a car length past each jamb.
-  driveway(p){
+  driveway(p,buffer=2.53){
     for(const {plan:f} of this.active.values()){
       if(!f.spaces || Math.abs(p.x-f.x)+Math.abs(p.z-f.z)>30)continue;
       const {a,b}=roomLocal(f,p.x,p.z);
-      if(a>=f.left-2.53 && a<=f.right+2.53 && b>=-13 && b<1.2)return true;
+      if(a>=f.left-buffer && a<=f.right+buffer && b>=-13 && b<1.2)return true;
     }
     return false;
   }

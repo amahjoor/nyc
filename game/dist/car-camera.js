@@ -5,10 +5,10 @@ const difference=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 
 // At an underpass, keep the lens on the same level as the cab. Include
 // the near approach and start lowering the eye before reaching the slab.
-function overhead(decks,car,x,z,height){
-  if(!decks?.surfacesAt)return Infinity;
+function overhead(decks,car,x,z,height,sites){
+  let top=sites?.headroom(x,z,height)??Infinity;
+  if(!decks?.surfacesAt)return top;
   const levels=decks.surfacesAt(x,z,'walk');
-  let top=Infinity;
   for(const {elevation,triangle} of levels){
     if(elevation<height+2.25 || car?.transportId!=null && triangle.id===car.transportId)continue;
     const slab=triangle.subtype==='pedestrian bridge'?DECK.footSlab:DECK.slab;
@@ -35,12 +35,13 @@ export function chaseVehicle(eye,anchor,car,sim,decks,terrain,angle,pitch,distan
   const roadHeadroom=1.55+distance*ramp;
   const headroom=roadHeadroom+(1.73+.53*ramp-roadHeadroom)*sinking;
   let limit=headroom, entering=headroom;
-  if(decks?.surfacesAt){
+  const sites=sim.sites?.active.size?sim.sites:null;
+  if(decks?.surfacesAt || sites){
     const vx=car?.velocityX||0,vz=car?.velocityZ||0;
     const n=Math.ceil(distance/1.65);
     for(let i=0;i<=n;i++){
       const d=i*distance/n;
-      const cap=overhead(decks,car,x-sx*d,z-sz*d,height);
+      const cap=overhead(decks,car,x-sx*d,z-sz*d,height,sites);
       limit=Math.min(limit,cap);
     }
     // In reverse the lens reaches the bridge before the player. Sample
@@ -48,8 +49,8 @@ export function chaseVehicle(eye,anchor,car,sim,decks,terrain,angle,pitch,distan
     if(Math.hypot(vx,vz)>.1){
       for(const t of [.18,.36,.54,.72]){
         const px=x+vx*t,pz=z+vz*t;
-        entering=Math.min(entering,overhead(decks,car,px,pz,height),
-          overhead(decks,car,px-sx*distance,pz-sz*distance,height));
+        entering=Math.min(entering,overhead(decks,car,px,pz,height,sites),
+          overhead(decks,car,px-sx*distance,pz-sz*distance,height,sites));
       }
     }
   }

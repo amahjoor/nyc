@@ -1683,7 +1683,10 @@ export class Simulation {
       if (car.flood || car.type === 'police' && !car.onlineDriver && !this.police.canDrive(car) || car.hired || car.controlled || car.destroyed || car.burningSince != null) continue;
       if (!trafficAtHeight(car, this.player.y)) continue;
       const d = distance(this.player, car);
-      if (d < best) { nearest = car; best = d; }
+      // A bay can be narrower than the get-out stride. The door just
+      // used takes priority while we are still beside the parked car.
+      const score=car.parkingTicket && car.id===this._parkedHere && d<2.64?d-1.55:d;
+      if (score < best) { nearest = car; best = score; }
     }
     return nearest;
   }
@@ -2057,6 +2060,7 @@ export class Simulation {
       this._say(theirs ? 'You bailed out.' : 'You bailed out. The car is still rolling.');
     } else {
       if (!theirs) { car.parked = true; car._loose = 0; resetVehicleDynamics(car); }
+      this._parkedHere=car.parkingTicket?car.id:null;
       Object.assign(player, { x: spot.x, z: spot.z, mode: 'walk', vehicleId: null, transportId: car.transportId || null, speed: 0, velocityX: 0, velocityZ: 0, vy: 0, grounded: true, slide: 0, swing: 0, reaction:null, standing:null });
       if(throughDoor){
         const move=player.move=parkedExit(this,car,spot,seatSide,passenger);

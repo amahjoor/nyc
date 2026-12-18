@@ -113,7 +113,7 @@ export class ParkingGate {
     const v=this.visit(sim);
     if(!v?.car)return false;
     if(!payFor(sim,v.price,'Parking · '+this.plan.place.name)){
-      sim._say('You need '+formatMoney(v.price)+' for parking.',3);
+      sim._say('Parking costs '+formatMoney(v.price)+'. '+(sim.vehicle?'Press F and walk out beside the gate.':'Come back to pay when you have enough.'),5);
       return true;
     }
     v.car.parkingTicket.paidUntil=this.time+20;
