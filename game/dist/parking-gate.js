@@ -1,0 +1,123 @@
+import {roomLocal} from './room.js';
+import {parkingFee} from './parking-plan.js';
+import {formatMoney,payFor} from './money.js';
+import {plateFor} from './license-plates.js';
+
+const valid=(t,time)=>Number.isFinite(t?.paidUntil) && t.paidUntil>=time;
+const speed=car=>Math.max(Math.abs(car.speed||0),Math.hypot(car.velocityX||0,car.velocityZ||0));
+const amount=(plan,ticket,time)=>parkingFee(plan.rates,time-ticket.entered);
+const ticketOf=(plan,car)=>car?.parkingTicket?.site===plan.id?car.parkingTicket:null;
+const clamp=v=>Math.max(0,Math.min(1,v));
+
+export function savedTicket(t){
+  if(!t || typeof t.site!=='string' || t.site.length>128 || !Number.isFinite(t.entered) || t.entered<0)return;
+  const saved={site:t.site,entered:t.entered};
+  if(typeof t.name==='string')saved.name=t.name.slice(0,100);
+  if(typeof t.bay==='string' && /^[AB]\d\d$/.test(t.bay))saved.bay=t.bay;
+  if(Number.isFinite(t.paidUntil) && t.paidUntil>=t.entered)saved.paidUntil=t.paidUntil;
+  if(t.reported===true)saved.reported=true;
+  return saved;
+}
+
+// The ticket travels with the vehicle, including when the driver gets
+// out. There is one entry beam and a separate exit reader on the island.
+export class ParkingGate {
+  constructor(plan){
+    this.plan=plan;
+    this.open=0;
+    this.broken=0;
+    this.time=0;
+  }
+  step(sim,car,dt,minutes){
+    const f=this.plan;
+    this.time=minutes;
+    this.broken=Math.max(0,this.broken-dt);
+    let raise=false;
+    if(car && Math.abs(car.x-f.x)<f.width+f.depth+10 && Math.abs(car.z-f.z)<f.width+f.depth+10){
+      const {a,b}=roomLocal(f,car.x,car.z);
+      const lane=a>=f.left-.35 && a<=f.right+.35;
+      const close=lane && b> -7 && b<f.gateAt+2.55;
+      const atGate=lane && b>=f.gateAt-2.65 && b<=f.gateAt+2.65;
+      const ticket=ticketOf(f,car);
+      if(!ticket){
+        raise=close;
+        if(b>=f.gateAt+2.55 && b<f.depth && a>=f.lo && a<=f.hi && (b>=f.joint || lane) &&
+            Math.abs((car.y??f.floor)-f.floor)<2.3){
+          car.parkingTicket={site:f.id,entered:minutes,name:f.place.name};
+          sim._say('Ticket · '+plateFor(car).text+'    '+formatMoney(f.rates[0])+' first hour · Pay on exit',4);
+        }
+      }else{
+        if(speed(car)<.42){
+          const space=f.spaces.find(s=>Math.abs(a-s.a)<s.along/2 && Math.abs(b-s.b)<s.deep/2);
+          if(space)ticket.bay=space.label;
+          else delete ticket.bay;
+        }
+        const paid=valid(ticket,minutes);
+        raise=paid && lane && b<f.gateAt+7.2;
+        // An arm must not close on an axle if the exit grace period
+        // expires or the driver stops under it before reaching the street.
+        if(atGate && this.open>.77 && b<f.gateAt+2.36 && Number.isFinite(ticket.paidUntil)){
+          raise=true;
+          if(!paid)ticket.paidUntil=minutes+1;
+        }
+        const outward=(car.velocityX||0)*f.nx+(car.velocityZ||0)*f.nz;
+        if(!paid && !this.broken && atGate && outward>4.35 && b<=f.gateAt+2.54){
+          this.broken=27;
+          this.report(sim,car);
+        }
+        if(b<f.gateAt-2.55){
+          if(!paid && !ticket.reported)this.report(sim,car);
+          delete car.parkingTicket;
+          if(paid)sim._say('Paid · Drive safe.',2);
+        }
+      }
+    }
+    this.open=this.broken?1:clamp(this.open+(raise?1.74:-1.42)*dt);
+  }
+  report(sim,car){
+    if(car.parkingTicket.reported)return;
+    car.parkingTicket.reported=true;
+    const {x,z,street:y}=this.plan;
+    sim.offence('theft',{x,y,z,witnessReport:true,message:'The garage camera reported an unpaid exit · '+plateFor(car).text});
+  }
+  // A car can break a lowered arm. Foot traffic walks past the reader.
+  blocks(actor){return this.open<.72 && actor?.controlled && !this.broken;}
+
+  visit(sim){
+    const f=this.plan,p=sim.player;
+    if(p.move || p.reaction || sim.ending || sim.room || sim.subway || sim.seat ||
+        Math.abs((p.y??f.floor)-f.floor)>2.5)return;
+    const {a,b}=roomLocal(f,p.x,p.z);
+    let car=sim.vehicle;
+    if(car){
+      if(b< -9 || b>f.depth || a<f.lo-.2 || a>f.hi+.2 || (b<Math.max(f.joint,0) && (a<f.left-.7 || a>f.right+.7)))return;
+      const ticket=ticketOf(f,car);
+      if(!ticket)return {hint:'P  ·  '+formatMoney(f.rates[0])+' first hour    '+formatMoney(f.rates[4])+' daily max    Enter slowly'};
+      if(ticket.reported)return {hint:'Unpaid exit reported'};
+      if(valid(ticket,this.time))return {hint:'Paid  ·  Exit through the raised gate'};
+      if(a<f.left || a>f.right || b>f.gateAt+6.8)return {hint:'F · Leave car     Pay at the exit reader'};
+      if(speed(car)>.62)return {hint:'Stop to pay  ·  '+formatMoney(amount(f,ticket,this.time))};
+    }else{
+      if(p.mode!=='walk' || Math.hypot(a-f.arm,b-f.gateAt)>2.25)return;
+      for(const other of sim.cars){
+        const t=ticketOf(f,other);
+        if(!t || t.reported || valid(t,this.time) || other.controlled)continue;
+        if(!car || t.entered>car.parkingTicket.entered)car=other;
+      }
+      if(!car)return {hint:'P  ·  '+formatMoney(f.rates[0])+' first hour    '+formatMoney(f.rates[4])+' daily max'};
+    }
+    const price=amount(f,car.parkingTicket,this.time);
+    return {car,price,hint:'E · Pay '+formatMoney(price)+'    '+plateFor(car).text};
+  }
+  pay(sim){
+    const v=this.visit(sim);
+    if(!v?.car)return false;
+    if(!payFor(sim,v.price,'Parking · '+this.plan.place.name)){
+      sim._say('You need '+formatMoney(v.price)+' for parking.',3);
+      return true;
+    }
+    v.car.parkingTicket.paidUntil=this.time+20;
+    sim._say('Parking paid · '+formatMoney(v.price)+'    Exit within 20 city minutes.',4);
+    return true;
+  }
+}

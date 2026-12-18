@@ -1,0 +1,129 @@
+import {roomLocal} from './room.js';
+import {inSite} from './site-fit.js';
+import {parkingHeight} from './parking-plan.js';
+import {ParkingGate} from './parking-gate.js';
+
+const flat={x:0,y:1,z:0};
+const limit=(n,l,h)=>Math.min(h,Math.max(l,n));
+
+// Walls behind a real, driveable aperture replace only their own surveyed
+// building. Other lots, street furniture and vehicles remain solid.
+export function roomContact(f,boxes,a,b,r,y,height){
+  let hit=null;
+  for(const w of boxes){
+    if(a+r<=w.l || a-r>=w.r || b+r<=w.start || b-r>=w.end ||
+        y+height<w.low || y>=w.high)continue;
+    let u=a-limit(a,w.l,w.r),v=b-limit(b,w.start,w.end);
+    let d=Math.sqrt(u*u+v*v);
+    if(d>=r)continue;
+    if(d<1e-7){
+      d=-Math.min(a-w.l,w.r-a,b-w.start,w.end-b);
+      u=d===w.l-a?-1:d===a-w.r?1:0;
+      v=u?0:d===w.start-b?-1:1;
+    }else {u/=d;v/=d;}
+    if(!hit || r-d>hit.depth)hit={nx:f.tx*u-f.nx*v,nz:f.tz*u-f.nz*v,depth:r-d};
+  }
+  return hit;
+}
+
+function garageWalls(f){
+  const {lo,hi,depth,left,right,joint,arm,gateAt}=f;
+  const walls=[];
+  const add=(l,r,start,end)=>walls.push({l,r,start,end});
+  add(lo-.14,hi+.14,depth-.16,depth+.05);
+  add(lo-.13,lo+.15,joint,depth);
+  add(hi-.15,hi+.13,joint,depth);
+  if(joint){
+    add(lo,left+.15,joint-.11,joint+.11);add(right-.15,hi,joint-.11,joint+.11);
+    add(left-.12,left+.15,0,joint);add(right-.15,right+.12,0,joint);
+  }
+  add(lo,left+.18,-.04,.18);add(right-.18,hi,-.04,.18);
+  add(arm-.19,arm+.19,gateAt-.69,gateAt+.79);
+  if(f.booth)add(f.booth.l,f.booth.r,f.booth.start,f.booth.end);
+  return walls;
+}
+
+export function parkingSite(f){
+  const gate=new ParkingGate(f);
+  const walls=garageWalls(f);
+  const arm=[{l:f.arm,r:f.right-.11,start:f.gateAt-.055,end:f.gateAt+.055}];
+  return {plan:f,gate,
+    floorAt(a,b){return parkingHeight(f,b);},
+    contact(a,b,r,y,h,actor){
+      const solid=roomContact(f,walls,a,b,r,y,h);
+      return solid || gate.blocks(actor) && roomContact(f,arm,a,b,r,y,h);
+    }
+  };
+}
+
+export class SitePhysics {
+  constructor(sim,minutes=()=>sim.elapsed*1440/4020){
+    this.sim=sim;
+    this.minutes=minutes;
+    this.active=new Map();
+    this.spaces=[];
+  }
+  set(sites){
+    this.active.clear();
+    this.spaces=[];
+    for(const site of sites){
+      const f=site.plan;
+      this.active.set(f.building.id??f.building,site);
+      if(f.spaces)this.spaces.push(...f.spaces);
+    }
+  }
+  step(dt){
+    if(!this.active.size)return;
+    const car=this.sim.vehicle,minutes=this.minutes();
+    for(const site of this.active.values())site.gate?.step(this.sim,car,dt,minutes);
+  }
+  visit(){
+    for(const site of this.active.values()){
+      const v=site.gate?.visit(this.sim);
+      if(v)return v;
+    }
+  }
+  interact(){
+    for(const site of this.active.values())if(site.gate?.pay(this.sim))return true;
+    return false;
+  }
+  // Return the original wall for street-only probes (including address
+  // arrival), upper storeys and the far side of this parcel.
+  contact(building,wall,x,z,r,y,h,actor){
+    const site=this.active.get(building.id??building);
+    if(!site || !Number.isFinite(y) && !actor)return wall;
+    const f=site.plan;
+    if(y<f.street-1 || y>f.floor+f.ceiling+.05)return wall;
+    const {a,b}=roomLocal(f,x,z);
+    if(b<0 ? b< -r-.08 || a<f.left || a>f.right : !inSite(f,a,b))return wall;
+    if(Number.isFinite(y) && y>f.floor+f.ceiling-.02)return wall;
+    return site.contact(a,b,r,(y??f.floor)-f.floor,h,actor);
+  }
+  at(x,z,y){
+    for(const site of this.active.values()){
+      const f=site.plan;
+      if(x<f.minX || x>f.maxX || z<f.minZ || z>f.maxZ || y<f.street-1 || y>f.floor+f.ceiling+.3)continue;
+      const {a,b}=roomLocal(f,x,z);
+      if(inSite(f,a,b))return {site,a,b};
+    }
+  }
+  surfaceAt(x,z,options){
+    const y=options?.referenceHeight;
+    const pos=this.at(x,z,y);
+    if(pos){
+      const {site,a,b}=pos;
+      const floor=site.floorAt(a,b,y,options);
+      if(floor!=null)return typeof floor==='number'?{elevation:floor,kind:site.plan.kind,normal:flat}:floor;
+    }
+  }
+  // Reserve the approach even when the kerb's parking survey predates
+  // the entrance. Check a car length past each jamb.
+  driveway(p){
+    for(const {plan:f} of this.active.values()){
+      if(!f.spaces || Math.abs(p.x-f.x)+Math.abs(p.z-f.z)>30)continue;
+      const {a,b}=roomLocal(f,p.x,p.z);
+      if(a>=f.left-2.53 && a<=f.right+2.53 && b>=-13 && b<1.2)return true;
+    }
+    return false;
+  }
+}

@@ -18,6 +18,7 @@ import { Shopping,foodId,pantryItem } from './shopping.js';
 import { leaveMovingCar, stepCarExit } from './car-exit.js';
 import {coreLevel,coreStreetLevel,walkCore} from './core-walk.js';
 import {homeFlight} from './home-stairs.js';
+import {SitePhysics} from './site-physics.js';
 import {roofContact,roofSurface} from './roof-walk.js';
 import {escapePrompt,followEscape,toggleEscape} from './escape-walk.js';
 import {stairSpeed} from './stair-flight.js';
@@ -351,6 +352,7 @@ export class Simulation {
     this.threats = [];
     this.melee = false;
     this.cars = [];
+    this.sites=new SitePhysics(this);
     this._fleet = starterFleet;
     this.ownedCab = this._makeCar('player-taxi','taxi',city.spawn,city.spawn.angle || 0);
     this.rideHoldCents = 0;
@@ -1109,6 +1111,10 @@ export class Simulation {
           let wall=probe?discMeetsBuilding(x,z,radius,building.polygon,building.holes)
             :circlePolygonContact(x,z,radius,building.polygon,building.holes);
           if(!wall)continue;
+          if(this.sites.active.size){
+            wall=this.sites.contact(building,wall,x,z,radius,baseHeight,height,actor);
+            if(!wall)continue;
+          }
           if(Number.isFinite(baseHeight) && (probe?.onRoof || actor===this.player && actor.mode==='walk')){
             wall=roofContact(building,x,z,radius,baseHeight,wall,actor);
             if(!wall)continue;
@@ -1585,6 +1591,7 @@ export class Simulation {
     if (this.cars.some(car=>car.id===id)) return false;
     const car = this._makeCar(id,'sedan',spot,spot.angle);
     const {make,model,year,shape,color,plates,rims,mods,damage,destroyed,brokenGlass,missingDoors}=record;
+    if(record.parkingTicket)car.parkingTicket={...record.parkingTicket};
     Object.assign(car,{personalId:record.id,identity:{make,model,year,shape,asset:designFor(make,model,year,shape)},
       shape,color,plates,rims,mods:{...mods},damage,destroyed,brokenGlass,missingDoors,_driven:true,parked:true});
     this.cars.push(car);this.updateGrounding();
@@ -1659,7 +1666,7 @@ export class Simulation {
       if (reserved.has(space.id) || ids.has(space.id) || !Number.isFinite(space.x) || !Number.isFinite(space.z) || !Number.isFinite(space.angle)) continue;
       // Bumper to bumper is fine; overlapping is not.
       if (distance(space, this.player) < 7 || busOccupies(this._roadBuses,space.x,space.z,space.angle) ||
-          this._carContact(space.x, space.z, space.angle) || this._nearCar(space.x, space.z, 3.6)) continue;
+          this._carContact(space.x,space.z,space.angle,space.garage?space:null) || this._nearCar(space.x,space.z,space.garage?1.26:3.6)) continue;
       const car = this._makeCar(space.id, 'sedan', space, space.angle);
       car._kerb = true; car._kerbSpace=space; this.cars.push(car); ids.add(space.id); present++; changed = true;
     }
@@ -1970,7 +1977,7 @@ export class Simulation {
       // A stopped exit still needs a real surface beside the door. Bailing out
       // of a moving car can leave the deck; the fall that follows is the landing.
       const unsupported = Number.isFinite(car.y) && Math.abs(finite(surface?.elevation) - car.y) > 1.5;
-      const blocked = this.isBlocked(x, z, PLAYER_RADIUS) || this._nearCar(x, z, PLAYER_RADIUS, car.id, car.y);
+      const blocked = this.isBlocked(x, z, PLAYER_RADIUS,{baseHeight:surface?.elevation??car.y}) || this._nearCar(x, z, PLAYER_RADIUS, car.id, car.y);
       if (unsupported && !bailing) continue;
       if (blocked && !bailing) continue;
       let access;
@@ -2256,6 +2263,7 @@ export class Simulation {
         this.moveEvents.push({kind:'punch',clip:p.swingClip,action:this._commitStrike(p.swingClip),x:p.x,y:p.y,z:p.z,angle:p.angle});
     }
     const transfer=p.seatTransfer;
+    this.sites.step(dt);
     if(transfer && (p.mode!=='drive' || this.elapsed-transfer.at>=.72))p.seatTransfer=null;
     if (this.player.mode === 'drive') {
       this._drive(p.seatTransfer?{...input,forward:0,turn:0,brake:true}:input, dt);
