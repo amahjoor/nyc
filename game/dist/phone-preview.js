@@ -1,3 +1,4 @@
+import {rounded,panel} from './rounded-case.js';
 import {localScreen} from './phone-screen.js';
 import {corePhone,cameraPositions} from './core-products.js';
 import * as THREE from './vendor/three.module.min.js';
@@ -117,11 +118,19 @@ export function createHandset(){
   const rim=new THREE.MeshStandardMaterial({color:0x898e93,metalness:.65,roughness:.32});
   const face=new THREE.MeshStandardMaterial({color:0x101215,metalness:.18,roughness:.28});
   const display=new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false});
-  const shell=new THREE.Mesh(new THREE.BoxGeometry(.076,.144,.009),rim);
-  const bezel=new THREE.Mesh(new THREE.BoxGeometry(.074,.142,.0095),face);
-  const glass=new THREE.Mesh(new THREE.PlaneGeometry(.067,.126),display);glass.name='App preview';glass.position.z=.0051;
-  const home=new THREE.Mesh(new THREE.RingGeometry(.005,.0057,20),rim);home.position.set(0,-.067,.005);
-  const speaker=new THREE.Mesh(new THREE.PlaneGeometry(.015,.0014),rim);speaker.position.set(0,.067,.005);
+  const shell=new THREE.Mesh(rounded(.074,.149,.009,.0077,.00085,4),rim);
+  shell.name='Brushed frame';shell.position.z=-.0038;
+  const bezel=new THREE.Mesh(rounded(.073,.148,.0085,.0091,.00025,4),face);
+  bezel.position.z=-.00447;
+  const glass=new THREE.Mesh(panel(.068,.118,.001),display);
+  glass.name='App preview';glass.position.set(0,.0015,.0051);
+  const home=new THREE.Mesh(new THREE.RingGeometry(.00485,.0053,24),rim);
+  home.position.set(0,-.066,.005);
+  const speaker=new THREE.Mesh(panel(.011,.00155,.00072),rim);
+  speaker.position.set(0,.0678,.005);
+  const optic=new THREE.MeshStandardMaterial({color:0x24485b,metalness:.53,roughness:.1});
+  const selfie=new THREE.Mesh(new THREE.CircleGeometry(.00125,12),optic);
+  selfie.position.set(-.0102,.0678,.005);
   // The maker's mark, polished into the back of the case: what everyone but the holder sees.
   const outline=traceOutline(new THREE.Shape(),CORE_MARK.body);
   outline.holes=CORE_MARK.seeds.map(seed=>traceOutline(new THREE.Path(),seed));
@@ -131,7 +140,11 @@ export function createHandset(){
   markShape.translate(-CORE_MARK_BOX.x-CORE_MARK_BOX.width/2,-CORE_MARK_BOX.y-CORE_MARK_BOX.height/2,0).scale(-markScale,-markScale,1);
   const mark=new THREE.Mesh(markShape,new THREE.MeshStandardMaterial({color:0xc3c8cc,metalness:.85,roughness:.24,side:THREE.DoubleSide}));
   mark.name='Core mark';mark.position.set(0,.014,-.00485);
-  phone.add(shell,bezel,glass,home,speaker,mark);
+  phone.add(shell,bezel,glass,home,speaker,mark,selfie);
+  for(const [x,y,h] of [[.038,.017,.015],[-.038,.030,.009],[-.038,.016,.009]]){
+    const key=new THREE.Mesh(new THREE.BoxGeometry(.0014,h,.0029),rim);
+    key.position.set(x,y,0);phone.add(key);
+  }
   // Player-owned finishes only. Most handsets belong to pedestrians and
   // remote players, so keep the extra geometry out of the default model.
   let back,cameras;
@@ -141,14 +154,18 @@ export function createHandset(){
     phone.userData.sku=device?.sku;
     rim.color.set(device?.color??0x898e93);
     if(device && !back){
-      back=new THREE.Mesh(new THREE.BoxGeometry(.074,.142,.0002),rim);
+      back=new THREE.Mesh(panel(.073,.148,.0085).rotateY(Math.PI),rim);
       back.position.z=-.00488;
       mark.position.z=-.0051;
+      back.layers.mask=phone.layers.mask;
       phone.add(back);
       cameras=cameraPositions.map(([x,y])=>{
         const camera=new THREE.Mesh(new THREE.CylinderGeometry(.0066,.0066,.0021,16).rotateX(Math.PI/2),face);
         camera.position.set(x,y,-.00597);camera.name='Rear camera';
-        phone.add(camera);
+        const lens=new THREE.Mesh(new THREE.SphereGeometry(.005,14,7).scale(1,1,.24),optic);
+        lens.position.z=-.00112;
+        lens.layers.mask=camera.layers.mask=phone.layers.mask;
+        camera.add(lens);phone.add(camera);
         return camera;
       });
     }

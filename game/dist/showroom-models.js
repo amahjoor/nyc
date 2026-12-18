@@ -1,3 +1,4 @@
+import {rounded} from './rounded-case.js';
 import {cameraPositions,corePhone} from './core-products.js';
 import {drawDemoScreen} from './core-screens.js';
 import { keepsakeMesh } from './keepsake-models.js';
@@ -39,13 +40,6 @@ function rod(group,start,end,radius,material,sides=12){
   const a=new THREE.Vector3(...start),b=new THREE.Vector3(...end),delta=b.clone().sub(a);
   const mesh=piece(group,new THREE.CylinderGeometry(radius,radius,delta.length(),sides),material);
   mesh.position.copy(a).lerp(b,.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());return mesh;
-}
-function rounded(w,h,r,depth,bevel){
-  const shape=new THREE.Shape(),x=-w/2,y=-h/2;
-  shape.moveTo(x+r,y);shape.lineTo(x+w-r,y);shape.quadraticCurveTo(x+w,y,x+w,y+r);
-  shape.lineTo(x+w,y+h-r);shape.quadraticCurveTo(x+w,y+h,x+w-r,y+h);shape.lineTo(x+r,y+h);
-  shape.quadraticCurveTo(x,y+h,x,y+h-r);shape.lineTo(x,y+r);shape.quadraticCurveTo(x,y,x+r,y);shape.closePath();
-  return new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:bevel>0,bevelThickness:bevel,bevelSize:bevel,bevelSegments:3,curveSegments:10});
 }
 
 function solitaire(group,color){
