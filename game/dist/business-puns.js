@@ -9,34 +9,34 @@ const chains = {
   'mcdonald-s':'McDawdle’s', 't-mobile-us':'Tea Mobile', starbucks:'Starborks',
   subway:'Subpar Way', 'chipotle-mexican-grill':'Chip O’Lay', popeyes:'Pope Fries',
   'bank-of-america':'Bank of A-merry-cash', 'td-bank-n-a':'Tee Dee Posit', citibank:'Sitibucks',
-  'cvs-pharmacy':'Receipt Repeat', walgreens:'Wall of Greens', 'duane-reade':'Duane Receipts',
+  'cvs-pharmacy':'CVYes Pharmacy', walgreens:'Wall of Greens', 'duane-reade':'Duane Receipts',
   'domino-s':'Doughminoes', 'taco-bell':'Taco Decibel', verizon:'Verizone Out',
   'dollar-tree':'Dollar Twig', 'key-food':'Off-Key Food', 'at-t':'Chat & Tea',
-  'burger-king':'Burger Next of Kin', 'wendy-s':'When’s Lunch?', citymd:'City Remedy',
-  'boost-mobile':'Roost Mobile', carvel:'Carve-a-Scoop', 'santander-bank':'Stand & Deliver',
-  wingstop:'Wing Layover', 'capital-one':'Capital Pun', 'citizens-financial-group':'Centsizens',
-  'the-ups-store':'The Oops Store', '7-eleven':'Seven Eventually', 'just-salad':'Just a Leaf',
-  'paris-baguette':'Pardon My Baguette', sweetgreen:'Sweet Greens Are Made of Leaves',
-  'target-corporation':'Near Miss', 'pret-a-manger':'Prêt à Munch', 'family-dollar':'Distant Cousin Dollar',
+  'burger-king':'Burger Bling', 'wendy-s':'Wenzday’s', citymd:'City Remedy',
+  'boost-mobile':'Boast Mobile', carvel:'Carvelvet', 'santander-bank':'Santa Lender',
+  wingstop:'WingPitstop', 'capital-one':'Capital Pun', 'citizens-financial-group':'Centsizens',
+  'the-ups-store':'The Oops Store', '7-eleven':'7-Elevenses', 'just-salad':'Just a Salad?',
+  'paris-baguette':'Paris Bagel', sweetgreen:'Streetgreen',
+  'target-corporation':'Off Target', 'pret-a-manger':'Prêt à Grignoter', 'family-dollar':'Family Dollar-ish',
   'planet-fitness':'Planet Fatness', 'c-town-supermarkets':'Sea Town Market',
-  'charter-spectrum':'Spectator Cable', 'van-leeuwen-ice-cream':'Van Scoopin’', 'fedex-office':'FretEx',
+  'charter-spectrum':'Spectator Cable', 'van-leeuwen-ice-cream':'Van Chewin’', 'fedex-office':'FretEx',
   'shake-shack':'Shake Shanty', 'wells-fargo':'Wells Far Gone', 'golden-krust-caribbean-bakery-grill':'Golden Crumbs',
-  'gong-cha':'Gong Sip', kfc:'Kentucky Fried Maybe', 'papa-john-s':'Papa Yawns',
+  'gong-cha':'Gong Chai', kfc:'Kinda Fried Chicken', 'papa-john-s':'Papa Yawns',
   'joe-the-juice':'Joe & the Squeeze', 'little-caesars':'Little Slicers',
-  'apple-bank-for-savings':'Apple Turnover Bank', 'european-wax-center':'Continental Drift Wax',
-  'chick-fil-a':'Chick Delay', 'flagstar-bank':'Flagship Interest', 'le-pain-quotidien':'No Pain No Grain',
-  ihop:'I Flop', 'pizza-hut':'Pizza Hovel', 'blink-fitness':'Wink Fitness', chopt:'Chop Fiction',
-  'playa-bowls':'Bowl Player', 'kung-fu-tea':'Brew Jitsu', 'luckin-coffee':'Lucky Sip',
-  'panera-bread':'Pan Air-a', 'staples-inc':'Paper Jam', 'blank-street-coffee':'Blank Stare Coffee',
-  'dollar-general':'Major Change', sephora:'Sephorum', 'xi-an-famous-foods':'Fame and Noodles',
-  'cricket-wireless':'Chirp Wireless', marshalls:'Marsh Aisles', 'white-castle':'Off-White Fortress',
-  'insomnia-cookies':'Still Awake Cookies', 'orangetheory-fitness':'Citrus Hypothesis',
-  'panda-express':'Panda Eventually', 'blue-bottle-coffee':'Blew the Budget Coffee',
-  'equinox-fitness':'Equisquats', 'gregorys-coffee':'Gregrounds', 'juice-generation':'Juice Relations',
+  'apple-bank-for-savings':'Apple Turnover Bank', 'european-wax-center':'EuroPeelin’ Wax Center',
+  'chick-fil-a':'Chick Delay', 'flagstar-bank':'Flagstar Interest', 'le-pain-quotidien':'Le Bain Quotidien',
+  ihop:'IFlip', 'pizza-hut':'Pizza Hovel', 'blink-fitness':'Wink Fitness', chopt:'Chop’t Again',
+  'playa-bowls':'Playa Bowled', 'kung-fu-tea':'Kung Brew Tea', 'luckin-coffee':'Luck Inn Coffee',
+  'panera-bread':'Panera Bred', 'staples-inc':'Stapleless', 'blank-street-coffee':'Blank Stare Coffee',
+  'dollar-general':'Dollar Generally', sephora:'Sephorum', 'xi-an-famous-foods':'Xi’an Famished Foods',
+  'cricket-wireless':'Cricket Tireless', marshalls:'Marsh Aisles', 'white-castle':'White Casserole',
+  'insomnia-cookies':'Insomnomnia Cookies', 'orangetheory-fitness':'OrangeTherapy Fitness',
+  'panda-express':'Panda Espresso', 'blue-bottle-coffee':'Brew Bottle Coffee',
+  'equinox-fitness':'Equisquats', 'gregorys-coffee':'Gregrounds Coffee', 'juice-generation':'Juice Relations',
   petco:'Pet Co-Worker', 'whole-foods-market':'Whole Paycheck Market', 'trader-joe-s':'Barter Joe',
-  'nike-inc':'Sike', 'apple-store':'Core', 'h-m':'Hem & Haw', zara:'Hemisphere',
+  'nike-inc':'Sike', 'apple-store':'Core', 'h-m':'Hem & Haw', zara:'ZaRack',
   uniqlo:'Uni Sew', 'best-buy':'Second-Best Buy', 'the-home-depot':'The Gnome Depot',
-  'rite-aid':'Write Aid', 'five-guys':'Five Tries', 'baskin-robbins':'Askin’ for Scoops',
+  'rite-aid':'Write Aid', 'five-guys':'Five Tries', 'baskin-robbins':'Baskin’ Ribbons',
   'tim-hortons':'Tim Shortens', hsbc:'Hold Some Bank Change', 'foot-locker':'Sock Locker', 'gap-inc':'The Gasp',
   'united-states-postal-service':'Post Haste',
 };
@@ -69,8 +69,8 @@ const houses = [
   ['IM MEN','HEM MEN'], ['Kith','Knit & Kin'], ['Dover Street Market','Overstreet Markup'],
   ['The RealReal','The Reel Deal'], ['Saks Fifth Avenue','Slacks Fifth Avenue'],
   ['Old Navy','Old Gravy'], ['TJ Maxx','TJ Maxed Out'], ['Crunch Fitness','Brunch Fitness'],
-  ['Kennedy Fried Chicken','Kennedy Fry Cabinet'], ['Crown Fried Chicken','Crown Fry Jewels'],
-  ['Fine Fare','Fine Print Fare'], ['Bravo Supermarket','Encore Market'],
+  ['Kennedy Fried Chicken','Kennedy Fried Chick-Inn'], ['Crown Fried Chicken','Crown Fried Chick-Inn'],
+  ['Fine Fare','Fine Print Fare'], ['Bravo Supermarket','Bravocado Market'],
 ];
 const fold = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/’/g,"'");
 const houseNames = new Map(houses.map(([name,alias])=>[fold(name),alias]));
@@ -120,11 +120,31 @@ function hash(text) {
   for(const ch of text) h = Math.imul(h ^ ch.charCodeAt(0),16777619);
   return h >>> 0;
 }
+// Some licenses share a counter, others name a carrier alongside the shop.
+// Keep the second business visible without printing concession and gate IDs.
+function branchName(name,kind,brand){
+  if(brand==='best-buy' && kind==='liquor')return 'Best Rye';
+  if(brand==='t-mobile-us' && /^METRO/i.test(name))return 'Metro by '+chains[brand];
+  if(brand==='verizon' && /^TOTAL BY/i.test(name))return 'Total by '+chains[brand];
+  if(brand==='dunkin' && /BASKIN/i.test(name))return chains.dunkin+' & '+chains['baskin-robbins'];
+  if(brand==='kfc' && /TACO BELL/i.test(name))return 'Kinda Fried & '+chains['taco-bell'];
+  if(brand==='taco-bell' && /PIZZA HUT/i.test(name))return chains[brand]+' & '+chains['pizza-hut'];
+  if(brand==='carvel' && /CINNABON/i.test(name))return chains.carvel+' & Cinnabun';
+  if(brand==='capital-one' && /CAFE/i.test(name))return chains[brand]+' Café';
+  if(brand==='starbucks' && /RESERVE/i.test(name))return chains[brand]+' Reserve';
+  return chains[brand];
+}
+const apparel=new Set(['clothes','shoes','department','bags','sports','jewelry']);
 export function businessPun(name, kind, group, x, z, brand) {
   if(group==='public' || !group) return name;
-  if(Object.hasOwn(chains,brand)) return chains[brand];
-  const edited = parodyLabel(name);
-  if(edited !== name) return edited;
+  if(Object.hasOwn(chains,brand)) return branchName(name,kind,brand);
+  // A bagel supreme is not a collaboration with a streetwear label.
+  const house=houseNames.get(fold(name));
+  if(house)return house;
+  if(apparel.has(kind) || /KENNEDY FRIED CHICKEN|CROWN FRIED CHICKEN|FINE FARE|BRAVO SUPERMARKET|LOUIS VUITTON|SAKS FIFTH AVENUE|\bKITH\b/i.test(name)){
+    const edited=parodyLabel(name);
+    if(edited!==name)return edited;
+  }
   if(name.trim()){
     const label=independentName(name,kind,group,hash(fold(name).replace(/[^a-z0-9]/g,'')));
     if(label)return label;

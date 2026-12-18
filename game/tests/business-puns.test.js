@@ -78,3 +78,21 @@ test('rewriting the sign keeps the tenant, floor plan seed and kitchen specials 
     if(choose)for(let i=0;i<17;i++)assert.equal(choose(edited,i*179),style,name);
   }
 });
+
+test('chain spelling, shared counters and independent businesses remain distinguishable',()=>{
+  const sign=(name,k)=>aliasForPlace(name,KIND[k],465,17);
+  for(const [k,a,b] of [
+    ['coffee','Prêt à Manger','PRET A MANGER'],['coffee','Gregory’s Coffee','GREGORYS COFFEE'],
+    ['burgers','McDonald’s','MCDONALDS'],['pizza','Domino’s','DOMINOS PIZZA'],
+    ['sandwiches','CHOP’T','CHOPT CREATIVE SALAD'],['pharmacy','CVS','CVS / PHARMACY'],
+  ])assert.equal(sign(a,k),sign(b,k),a);
+  for(const [k,name,preserve] of [
+    ['bodega','McDonald Ave Deli & Juice Bar',/mcdonald/i],['salon','H&M Pretty Spa',/pretty/i],
+    ['pizza','Zara Pizza',/zara/i],['nails','Wendy’s Star Nail',/wendy/i],
+    ['bodega','Domino Marketplace',/domino/i],['bar','AT&T Sports Lounge',/lounge/i],
+  ])assert.match(sign(name,k),preserve,name);
+  assert.doesNotMatch(sign('Bagel Supreme','bagels'),/subordinate/i);
+  assert.equal(sign("Dunkin' / Baskin Robbins",'donuts'),sign('Dunkin','donuts')+' & '+sign('Baskin Robbins','icecream'));
+  assert.equal(sign('Metro by T-Mobile','phones'),'Metro by '+sign('T-Mobile','phones'));
+  assert.notEqual(sign('Best Buy','liquor'),sign('Best Buy','electronics'));
+});
