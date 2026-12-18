@@ -4407,6 +4407,12 @@ function updateCamera(dt,roomTilt) {
       clearance:conversationClearance,panel:$('interaction').getBoundingClientRect(),width:innerWidth,height:innerHeight,dt});
     return;
   }
+  if(p.reaction?.train && subwayVisit?.journey.impact){
+    const {eye,focus,fov}=subwayVisit.impactView(p);
+    camera.position.set(eye.x,eye.y,eye.z);
+    camera.lookAt(focus.x,focus.y,focus.z);
+    camera.near=.035;camera.fov=fov;camera.updateProjectionMatrix();return;
+  }
   if(firstPerson||interaction?.reading){
     const sensitivity=focusedAim() ? .65 : 1;
     updateFirstPerson(look*sensitivity,vertical*sensitivity,dt,onPitch);return;
@@ -4455,12 +4461,6 @@ function updateCamera(dt,roomTilt) {
     camera.near=.035;camera.fov=60;camera.updateProjectionMatrix();return;
   }
   if(subwayVisit && !sim.room){
-    if(p.reaction?.train && subwayVisit.journey.impact){
-      const {eye,focus,fov}=subwayVisit.impactView(p);
-      camera.position.set(eye.x,eye.y,eye.z);
-      camera.lookAt(focus.x,focus.y,focus.z);
-      camera.near=.035;camera.fov=fov;camera.updateProjectionMatrix();return;
-    }
     const floor=p.y+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height);
     if(subwayVisit.guiding && !subwayVisit.journey.aboard && p.speed>.2){
       const assist=clamp((lookIdle-1.1)/.65,0,1);
