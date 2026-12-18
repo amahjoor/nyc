@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {siteKit,parts} from './site-model.js';
 import {parkingHeight} from './parking-plan.js';
+import {buildDecks} from './parking-decks-view.js';
 import {formatMoney} from './money.js';
 
 const steel=0x626a6c,aluminum=0xafb5b3,black=0x1c2325,dark=0x33383b;
@@ -18,7 +19,7 @@ const depthY=(f,b)=>parkingHeight(f,b)-f.floor;
 
 function forecourt(kit,f,palette){
   const {m,sign}=kit,{box,rod}=m;
-  const {left:l,right:r,ceiling:h,arm,gateAt}=f;
+  const {left:l,right:r,clearHeight:h,arm,gateAt}=f;
   const x=(l+r)*.5,w=r-l,y=f.street-f.floor;
   const {color,field,ink}=palette;
   const height=f.clearance+y,top=h+.012;
@@ -128,8 +129,8 @@ function boom(kit,f){
     const arc=gate.open*1.52;
     // The second section folds under the slab rather than piercing it.
     hub.rotation.z=arc;elbow.rotation.z=-2*arc;
-    hub.scale.x=Math.min(1,(f.ceiling-base-1.13)/half);
-    if(half>f.ceiling-base-1.13)hub.scale.x=1-(1-hub.scale.x)*gate.open;
+    hub.scale.x=Math.min(1,(f.clearHeight-base-1.13)/half);
+    if(half>f.clearHeight-base-1.13)hub.scale.x=1-(1-hub.scale.x)*gate.open;
     mat.color.setHex(gate.broken?0xffae30:gate.open>.72?0x51ff98:0xff3428);
   },dispose(){mat.dispose();lamp.geometry.dispose();}};
 }
@@ -290,8 +291,10 @@ function office({m,sign},f,palette){
 export function buildParking(site){
   const f=site.plan,kit=siteKit(f),palette=palettes[f.seed%palettes.length];
   forecourt(kit,f,palette);
-  concrete(kit,f,palette);
+  const move=f.levels>1?buildDecks(kit,f):null;
+  if(f.levels===1)concrete(kit,f,palette);
+  else if(f.booth)office(kit,f,palette);
   const arm=boom(kit,f);
   const view=kit.finish();
-  return {...view,update:()=>arm.update(site.gate),dispose(){arm.dispose();view.dispose();}};
+  return {...view,update(){arm.update(site.gate);move?.();},dispose(){arm.dispose();view.dispose();}};
 }

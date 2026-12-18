@@ -1589,7 +1589,7 @@ function action(name,event) {
   }
   if(name==='cash'){hud.showStatus(sim.cash,null,phoneBank.checking/100);return;}
   if(name==='interact' && sim.player.mode==='bike' && event?.code==='KeyE' && !tripAction(sim) && !sim.canDropPaper()){action('horn');return;}
-  if(name==='interact' && !tripAction(sim) && sim.sites.interact()){
+  if(name==='interact' && !tripAction(sim) && sim.sites.interact(interaction.openList)){
     saveProgress('Parking');return;
   }
   if(name==='interact' && sim.player.mode==='drive' && event && !tripAction(sim) && !sim.canDropPaper()){action('horn',event);return;}
@@ -2321,15 +2321,18 @@ function refreshParkedCars() {
   const spaces=availableKerbParking(), p=sim.player;
   // Travel and recovery reseed the simulation's cars; notice and park again.
   if(parkedCount&&!sim.cars.some(car=>car._kerb))parkedAt=null;
-  if(spaces===parkedSource&&garageSpaces===sim.sites.spaces&&parkedAt&&Math.hypot(p.x-parkedAt.x,p.z-parkedAt.z)<16)return;
+  if(spaces===parkedSource&&garageSpaces===sim.sites.spaces&&parkedAt&&Math.hypot(p.x-parkedAt.x,p.z-parkedAt.z)<16&&Math.abs(p.y-parkedAt.y)<2.65)return;
   garageSpaces=sim.sites.spaces;
-  parkedSource=spaces;parkedAt={x:p.x,z:p.z};
+  parkedSource=spaces;parkedAt={x:p.x,z:p.z,y:p.y};
   const near=[];
   for(const space of spaces){
     if(space.fill>=PARKED_SHARE || sim.sites.driveway(space))continue;
     const d=Math.hypot(space.x-p.x,space.z-p.z);if(d<PARKED_RANGE)near.push([d,space]);
   }
-  for(const space of garageSpaces)if(space.fill<PARKED_SHARE)near.push([Math.hypot(space.x-p.x,space.z-p.z),space]);
+  for(const space of garageSpaces)if(space.fill<PARKED_SHARE){
+    const rise=Math.abs((space.y??p.y)-p.y);
+    near.push([Math.hypot(space.x-p.x,space.z-p.z,rise*3),space]);
+  }
   near.sort((a,b)=>a[0]-b[0]);
   parkedCount=sim.syncParkedCars(near.slice(0,PARKED_LIMIT).map(entry=>entry[1]));
 }
@@ -4811,7 +4814,9 @@ function interactionPrompt() {
   const interact=touch=>({touch}), vehicle=touch=>({key:'F',touch});
   const incident=sim.police.encounters?.prompt(yaw);
   if(incident)return interact(incident.touch);
-  if(sim.sites.visit()?.car)return interact('PAY');
+  const parking=sim.sites.visit();
+  if(parking?.select!=null || parking?.call!=null)return interact('LIFT');
+  if(parking?.car)return interact('PAY');
   const route=sim.escapePrompt();
   if(route)return interact(sim.escapeGuide?'STOP':route==='Climb down'?'DOWN':'UP');
   const harbor=sim.ferry?.prompt();

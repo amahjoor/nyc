@@ -1,4 +1,5 @@
 import {roomLocal} from './room.js';
+import {deckName,levelAt} from './garage-decks.js';
 import {parkingFee} from './parking-plan.js';
 import {formatMoney,payFor} from './money.js';
 import {plateFor} from './license-plates.js';
@@ -13,8 +14,9 @@ export function savedTicket(t){
   if(!t || typeof t.site!=='string' || t.site.length>128 || !Number.isFinite(t.entered) || t.entered<0)return;
   const saved={site:t.site,entered:t.entered};
   if(typeof t.name==='string')saved.name=t.name.slice(0,100);
-  if(typeof t.bay==='string' && /^[AB]\d\d$/.test(t.bay))saved.bay=t.bay;
+  if(typeof t.bay==='string' && /^(?:[AB]\d{2}|P(?:[1-9]|10)-\d{2})$/.test(t.bay))saved.bay=t.bay;
   if(Number.isFinite(t.paidUntil) && t.paidUntil>=t.entered)saved.paidUntil=t.paidUntil;
+  if(Number.isInteger(t.level) && t.level>0 && t.level<10)saved.level=t.level;
   if(t.reported===true)saved.reported=true;
   return saved;
 }
@@ -35,6 +37,12 @@ export class ParkingGate {
     let raise=false;
     if(car && Math.abs(car.x-f.x)<f.width+f.depth+10 && Math.abs(car.z-f.z)<f.width+f.depth+10){
       const {a,b}=roomLocal(f,car.x,car.z);
+      const level=levelAt(f,car.y);
+      if(level>0){
+        this.markBay(ticketOf(f,car),car,a,b,level);
+        this.open=clamp(this.open-1.42*dt);
+        return;
+      }
       const lane=a>=f.left-.35 && a<=f.right+.35;
       const close=lane && b> -7 && b<f.gateAt+2.55;
       const atGate=lane && b>=f.gateAt-2.65 && b<=f.gateAt+2.65;
@@ -47,11 +55,7 @@ export class ParkingGate {
           sim._say('Ticket · '+plateFor(car).text+'    '+formatMoney(f.rates[0])+' first hour · Pay on exit',4);
         }
       }else{
-        if(speed(car)<.42){
-          const space=f.spaces.find(s=>Math.abs(a-s.a)<s.along/2 && Math.abs(b-s.b)<s.deep/2);
-          if(space)ticket.bay=space.label;
-          else delete ticket.bay;
-        }
+        this.markBay(ticket,car,a,b,level);
         const paid=valid(ticket,minutes);
         raise=paid && lane && b<f.gateAt+7.2;
         // An arm must not close on an axle if the exit grace period
@@ -74,6 +78,15 @@ export class ParkingGate {
     }
     this.open=this.broken?1:clamp(this.open+(raise?1.74:-1.42)*dt);
   }
+  markBay(ticket,car,a,b,level){
+    if(!ticket)return;
+    if(level>0)ticket.level=level;
+    else delete ticket.level;
+    if(speed(car)>=.42){delete ticket.bay;return;}
+    const space=this.plan.spaces.find(s=>(s.level??0)===level && Math.abs(a-s.a)<s.along/2 && Math.abs(b-s.b)<s.deep/2);
+    if(space)ticket.bay=space.label;
+    else delete ticket.bay;
+  }
   report(sim,car){
     if(car.parkingTicket.reported)return;
     car.parkingTicket.reported=true;
@@ -86,9 +99,18 @@ export class ParkingGate {
   visit(sim){
     const f=this.plan,p=sim.player;
     if(p.move || p.reaction || sim.ending || sim.room || sim.subway || sim.seat ||
-        Math.abs((p.y??f.floor)-f.floor)>2.5)return;
+      p.y<f.street-1 || p.y>f.floor+f.ceiling)return;
     const {a,b}=roomLocal(f,p.x,p.z);
     let car=sim.vehicle;
+    const level=levelAt(f,p.y);
+    if(level){
+      if(b<f.joint && (a<f.left || a>f.right))return;
+      if(b<=0 || b>f.depth || a<f.lo || a>f.hi)return;
+      const ticket=ticketOf(f,car);
+      const way=f.lift?'Vehicle lift to P1':'Down ramp to exit';
+      if(ticket?.bay && speed(car)<.42)return {hint:ticket.bay+'   ·   F to park'};
+      return {hint:deckName(level)+' of '+f.levels+'    '+way};
+    }
     if(car){
       if(b< -9 || b>f.depth || a<f.lo-.2 || a>f.hi+.2 || (b<Math.max(f.joint,0) && (a<f.left-.7 || a>f.right+.7)))return;
       const ticket=ticketOf(f,car);

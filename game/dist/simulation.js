@@ -1646,7 +1646,7 @@ export class Simulation {
     if (this.cars.some(car=>car.id===id)) return false;
     const car = this._makeCar(id,'sedan',spot,spot.angle);
     const {make,model,year,shape,color,plates,rims,mods,damage,destroyed,brokenGlass,missingDoors}=record;
-    if(record.parkingTicket)car.parkingTicket={...record.parkingTicket};
+    if(record.parkingTicket){car.parkingTicket={...record.parkingTicket};this.sites.restore(car);}
     Object.assign(car,{personalId:record.id,identity:{make,model,year,shape,asset:designFor(make,model,year,shape)},
       shape,color,plates,rims,mods:{...mods},damage,destroyed,brokenGlass,missingDoors,_driven:true,parked:true});
     this.cars.push(car);this.updateGrounding();
@@ -1709,7 +1709,7 @@ export class Simulation {
           if(!Number.isFinite(space.x+space.z+space.angle) || distance(space,this.player)<7 ||
              busOccupies(this._roadBuses,space.x,space.z,space.angle) ||
              this._carContact(space.x,space.z,space.angle,car) || this._nearCar(space.x,space.z,3.6,car.id,car.y))return false;
-          Object.assign(car,{x:space.x,z:space.z,angle:space.angle,y:undefined});
+          Object.assign(car,{x:space.x,z:space.z,angle:space.angle,y:space.y});
         }
         car._kerbSpace=space;present++;return true;
       }
@@ -1721,8 +1721,9 @@ export class Simulation {
       if (reserved.has(space.id) || ids.has(space.id) || !Number.isFinite(space.x) || !Number.isFinite(space.z) || !Number.isFinite(space.angle)) continue;
       // Bumper to bumper is fine; overlapping is not.
       if (distance(space, this.player) < 7 || busOccupies(this._roadBuses,space.x,space.z,space.angle) ||
-          this._carContact(space.x,space.z,space.angle,space.garage?space:null) || this._nearCar(space.x,space.z,space.garage?1.26:3.6)) continue;
+          this._carContact(space.x,space.z,space.angle,space.garage?space:null) || this._nearCar(space.x,space.z,space.garage?1.26:3.6,null,space.y)) continue;
       const car = this._makeCar(space.id, 'sedan', space, space.angle);
+      if(Number.isFinite(space.y))car.y=space.y;
       car._kerb = true; car._kerbSpace=space; this.cars.push(car); ids.add(space.id); present++; changed = true;
     }
     this._rngState = sequence;
@@ -2067,6 +2068,7 @@ export class Simulation {
   }
 
   interact(targetCar=null) {
+    if(this.sites.riding)return false;
     const player = this.player;
     if (this.ending || player.reaction || player.move?.access || player.move?.kind==='bail') return false;
     if (player.mode === 'skate') return this.toggleSkateboard();
@@ -2349,9 +2351,10 @@ export class Simulation {
       if(p.armed && !this.weaponReady){p.armed=false;p.reloading=0;}
     }
     this.sites.step(dt);
+    if(this.sites.riding){input=STILL;this._footJump=null;}
     if(transfer && (p.mode!=='drive' || this.elapsed-transfer.at>=.72))p.seatTransfer=null;
     if (this.player.mode === 'drive') {
-      this._drive(p.seatTransfer?{...input,forward:0,turn:0,brake:true}:input, dt);
+      this._drive(p.seatTransfer || this.sites.riding?{...input,forward:0,turn:0,brake:true}:input, dt);
       const vehicle = this.cars.find(car => car.id === this.player.vehicleId);
       if (vehicle && !vehicle.flood) { this._watchSignals(vehicle); this._hitPeople(vehicle); }
     } else {
@@ -2359,7 +2362,7 @@ export class Simulation {
       else if (this.player.mode === 'bike') this._cycle(input, dt);
       else if (this.player.mode === 'skate') this._skate(input, dt, jumping);
       // The match advances its own player and projects their feet onto the pitch.
-      else if(this.player.mode==='walk' && !this.player.inPickup)this._walk(input, dt, jumping);
+      else if(this.player.mode==='walk' && !this.player.inPickup)this._walk(input, dt, jumping && !this.sites.riding);
       this._insideJunction = null;
     }
     if(!this.ferry?.ride)this.distanceTravelled += distance(before, this.player);

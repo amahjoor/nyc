@@ -32,10 +32,20 @@ export function chaseVehicle(eye,anchor,car,sim,decks,terrain,angle,pitch,distan
   // reflections completely hide the roof. Preserve the normal land boom.
   const w=car?.flood;
   const sinking=w?.entered ? Math.max(0,Math.min(1,(w.level-height-.74)/1.35)) : 0;
+  // On a climbing ramp the road under the lens may be a full floor
+  // below the axle sample. Ease closer before the first hanging sign.
+  const sites=sim.sites?.active.size?sim.sites:null;
+  const f=sites?.at?.(x,z,height)?.site.plan;
+  const deck=f?.incline;
+  const reachTarget=deck?Math.min(distance,Math.max(4.35,1.39*f.clearHeight)):distance;
+  if(deck || state.garageReach!=null){
+    state.garageReach=snap?reachTarget:ease(state.garageReach??distance,reachTarget,8.4,dt);
+    distance=Math.min(distance,state.garageReach);
+    if(!deck && Math.abs(reachTarget-state.garageReach)<.01)delete state.garageReach;
+  }
   const roadHeadroom=1.55+distance*ramp;
   const headroom=roadHeadroom+(1.73+.53*ramp-roadHeadroom)*sinking;
   let limit=headroom, entering=headroom;
-  const sites=sim.sites?.active.size?sim.sites:null;
   if(decks?.surfacesAt || sites){
     const vx=car?.velocityX||0,vz=car?.velocityZ||0;
     const n=Math.ceil(distance/1.65);

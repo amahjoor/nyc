@@ -1,6 +1,8 @@
 import {fitSite,siteBounds} from './site-fit.js';
 import {roomPoint} from './room.js';
 import {placeSeed} from './places.js';
+import {parkingRecord} from './parking-record.js';
+import {deckSpaces,planDecks} from './garage-decks.js';
 
 // Representative municipal rate bands. The private operators in the city
 // files do not publish a tariff there. Use the borough of the building.
@@ -61,7 +63,17 @@ function stalls(site){
 
 export function garagePlan(front,neighbors=[],ground=()=>0){
   if(front.place.kind!=='parking' || front.building?.height<3.1)return;
-  const site=fitSite(front,neighbors,{minWidth:4.46,maxWidth:34,minDepth:8.9,maxDepth:36,opening:4.46,neck:true});
+  const record=parkingRecord(front.place),broad=record?.floors>1;
+  const options={minWidth:4.46,maxWidth:broad?54:34,minDepth:8.9,
+    maxDepth:broad?58:36,opening:4.46,neck:true};
+  let site=fitSite(front,neighbors,options);
+  // Canal St meets the street grid at a slant. Follow the measured
+  // return wall when it opens a longer hall inside this same footprint.
+  if(broad && Math.abs(front.skew)>.025 && Math.abs(front.skew)<.38){
+    const skew=front.skew*Math.sign(front.nx*front.tz-front.nz*front.tx);
+    const slanted=fitSite(front,neighbors,{...options,skew});
+    if(slanted && (!site || slanted.score>site.score*1.06))site=slanted;
+  }
   if(!site)return;
   const {left,right,depth,lo,hi}=site;
   const width=right-left;
@@ -85,6 +97,8 @@ export function garagePlan(front,neighbors=[],ground=()=>0){
   if(!site.joint && left-lo>2.6){
     site.booth={l:left-2.36,r:left-.24,start:.26,end:3.54};
   }
-  site.spaces=stalls(site);
+  planDecks(site,record);
+  site.spaces=site.levels>1?deckSpaces(site):stalls(site);
+  site.clearance=Math.floor((site.clearHeight-.59)*10)/10;
   return site;
 }
