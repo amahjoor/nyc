@@ -77,6 +77,7 @@ import { createTransportScene } from './transport-models.js';
 import { advanceHours } from './city-clock.js';
 import { createTaxiTalk } from './taxi-talk.js';
 import { FISHING_SPOTS, PierFishing } from './fishing.js';
+import { createGym } from './workout-ui.js';
 import { createFishingGear } from './fishing-gear.js';
 import { fishingCamera, rodButton, showFishing } from './fishing-view.js';
 import { LANDINGS, ferryDestination } from './harbor-route.js';
@@ -311,7 +312,7 @@ let placeSource=null, storefronts=null, footprints=indexFootprints([]), fronts=[
 let doors=[], doorsFor=null;
 // The phone, and where a delivery can be sent: the streets around, and the places with a street front.
 const phoneBank=new PhoneBank();
-let ownership,propertyLife,hotelStays,propertyCatalog,propertyRequest;
+let gym,ownership,propertyLife,hotelStays,propertyCatalog,propertyRequest;
 const marketFiles=new Map();
 function marketFile(file){
   if(!marketFiles.has(file))marketFiles.set(file,loadData(file).catch(error=>{marketFiles.delete(file);throw error;}));
@@ -969,7 +970,7 @@ let grabbedPerson=null, menuGrapple=false, shoulderSide=1;
 let lockedPerson=null, queuedStrike=null, wheelSelection=null, wheelOpened=0, wheelChanged=false;
 function streetControls(allowPhone=false){
   return Boolean(started && bootReady && sim && !paused && !traveling && !cityView && !aerialView && !mapOpen &&
-    !subwayVisit && !sim.busPassenger && !sim.ferry?.ride && !sim.fishing?.active && !pickup?.active && !viewOverride && !switchShot.active && !sim.ending && !atmTerminal?.active && (allowPhone || !phone?.open) && !interaction?.open);
+    !subwayVisit && !sim.busPassenger && !sim.ferry?.ride && !sim.fishing?.active && !sim.workout.active && !pickup?.active && !viewOverride && !switchShot.active && !sim.ending && !atmTerminal?.active && (allowPhone || !phone?.open) && !interaction?.open);
 }
 function activeHeadlightCar() {
   if (streetControls() && sim.player.mode==='drive' && !sim.vehicle?.destroyed) return sim.vehicle;
@@ -1204,6 +1205,12 @@ function action(name,event) {
   if(name==='hornRelease'){audio.releaseHorn();return;}
   if(!sim)return;
   if(account?.open)return;
+  if(sim.workout.active && !paused && !traveling && !mapOpen && !interaction?.open){
+    if(['interact','psInteract','fight','fire'].includes(name)){sim.workout.tap();return;}
+    if(['pause','shop','vehicle'].includes(name)){sim.workout.stop();return;}
+    if(name==='weaponOpen')return false;
+    if(!['nextCamera','perspective','view','camera'].includes(name))return;
+  }
   if(sim.fishing?.active && !paused && !mapOpen && !traveling && !cityView && !interaction?.open && !phone?.open){
     if(name==='interact'||name==='psInteract'){sim.fishing.press();return;}
     if(name==='shop'){sim.fishing.changeBait();return;}
@@ -1391,6 +1398,8 @@ function action(name,event) {
   if((name==='shop'||name==='interact')&&sim.room?.finish?.hotel&&streetControls()&&(!sim.seat||sim.seat.bed)){
     if(hotelStays.interact(name==='shop'))return;
   }
+  if((name==='shop'||name==='interact') && sim.room?.finish?.fitness && streetControls() &&
+    !lockedPerson && gym.interact(name==='shop',name==='interact' && nearestSeat()))return;
   if(name==='shop'&&sim.room?.guestRoom)return;
   if(name==='shop' && streetControls() && phone?.outing?.kind==='home' && phone.joinOuting())return;
   if((name==='shop' || name==='interact' && sim.player.mode==='walk') && !sim.seat &&
@@ -4724,7 +4733,9 @@ function interactionPrompt() {
   if(sim.doorway?.take)return null;
   if(nearbyATM())return interact('ATM');
   if(registerAction(sim))return interact('TAKE');
+  if(sim.workout.active)return interact('REP');
   if(nearestSeat())return interact('SIT');
+  if(sim.room?.finish?.fitness && gym.touch())return interact('TRAIN');
   if(clubDance.available(sim))return interact(clubDance.playing?'STOP':'DANCE');
   if(sim.room)return sim.doorway?.door && Math.hypot(sim.room.a,sim.room.b)<1.6?interact('OPEN'):null;
   if(sim.transport.active || p.mode==='bike' || p.mode==='drive')return vehicle('EXIT');
@@ -5037,6 +5048,7 @@ function frame(now) {
     altitude:playerAltitude,hours:gfx.hours,daylight:gfx.state.sunElevation>-2,throttle:controls.forward||0,braking:Boolean(controls.brake||controls.handbrake),pedaling:controls.forward>.05 && !controls.brake && !controls.handbrake,
     yaw:Math.atan2(trafficAhead.x,trafficAhead.z),pitch:Math.asin(clamp(trafficAhead.y,-1,1)),people:crowd?.people,stepCount:playerBody && animator ? Math.floor(animator.strideCycle * 2) : undefined,shore:audibleShore,footing:audibleFooting,boardSurface:audibleBoardSurface,
   });
+  gym?.draw(started&&!paused&&!traveling&&!cityView&&!mapOpen&&!viewOverride&&!sim.ending);
   hudTime+=dt;const updateHUD=hudTime>.075;
   if(updateHUD){
     const fishingView=started&&!paused&&!traveling&&!cityView&&!mapOpen&&!aerialView&&!viewOverride&&!switchShot.active&&
@@ -5468,11 +5480,13 @@ function frame(now) {
       if(grab)hint='Space · '+grab;
     }
     const incident=sim.police.encounters?.prompt(yaw);
+    if(sim.room?.finish?.fitness && !meetingHere && !nearestSeat())hint=gym.hint(hint);
     if(incident)hint='E · '+incident.label;
     hud.text('place-hint',hint);
     $('place-hint').hidden=!hint;
   }
-  const busAction=(sim.fishing?.active && (sim.fishing.active.stage==='ready'?'BAIT':'PACK')) || sim.ferry?.seatAction() || sim.busPassenger?.seatAction() || (nearbyBusDriver()?'TALK':null);
+  const gymAction=sim.room?.finish?.fitness && (sim.workout.active?'STOP':atShopCounter()?'DESK':'LOG');
+  const busAction=gymAction || (sim.fishing?.active && (sim.fishing.active.stage==='ready'?'BAIT':'PACK')) || sim.ferry?.seatAction() || sim.busPassenger?.seatAction() || (nearbyBusDriver()?'TALK':null);
   $('touch-shop').hidden=!(busAction || propertyLife?.touch || meetingHere || sim.room || standHere || shopHere) || Boolean(interaction?.open);
   hud.text('touch-shop',busAction || (sim.room?.place.kind==='library'&&!meetingHere?'READ':musicHere?'MUSIC':sim.room?.finish?.hotel?hotelStays.touch||'HOTEL':meetingHere?(phone?.outing?.kind==='home'&&!phone.outing.admitted?'BUZZ':phone?.outing?.walk||phone?.outing?.admitted?'TALK':'MEET'):propertyLife?.touch || 'SHOP'));
   gfx.indoors=camera.layers.isEnabled(ROOM_LAYER);
@@ -6201,6 +6215,9 @@ async function boot() {
   work.outsideWeather=()=>({rain:gfx.wetness});
   work.exchangeEnded=(person,turn)=>hud.exchange(sim,person,{...turn,player:null},audio,PLAYER_LOOK);
   work.socialReaction=respondToPlayer;
+  gym=createGym({$,sim,interaction,save:saveProgress,atDesk:atShopCounter,notice:announce,
+    sale:(place,amount,tender)=>work.sale(place,amount,tender),closed:closedAfterIncident,growth:dressPlayer,
+    button:()=>matchMedia('(pointer:coarse)').matches?'REP':input.lastDevice==='pad'?(input.ps5?'△':'→'):'E'});
   sim.sites.minutes=()=>work.record.tradingDay*1440+work.record.businessMinute;
   ownership=new Ownership(sim,{day:()=>work.record.tradingDay,save:saveProgress});
   propertyLife=createPropertyLife({sim,keys:ownership,scene,ground:groundHeight,vehicles:vehicleMeshes,prepareLayer:mesh=>gfx.prepareLayer(mesh),menu:()=>interaction,notice:announce,arrange:arrangeHome,

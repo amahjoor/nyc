@@ -191,6 +191,12 @@
     <div class="pickup-touch"><button id="pickup-pass" type="button">Pass / tackle</button><button id="pickup-lob" type="button">Lob</button><button id="pickup-shoot" type="button">Shoot</button><button id="pickup-guard" type="button">Guard</button><button id="pickup-slide" type="button">Slide tackle</button></div>
     <div class="pickup-menu"><button id="pickup-controls" type="button" aria-controls="pickup-help" aria-expanded="false">Controls · Z</button><button id="pickup-restart" type="button" hidden>Play again</button><button id="pickup-leave" type="button">Leave game</button></div>
   </section>
+  <section id="workout" aria-label="Gym set" hidden>
+    <header><span id="set-stat"></span><strong id="rep-count"></strong></header>
+    <h2 id="set-title"></h2>
+    <div id="rep-meter"><i id="rep-target"></i><b id="rep-needle"></b></div>
+    <footer><kbd id="rep-key"></kbd><span id="rep-call" role="status"></span><span id="rep-note"></span></footer>
+  </section>
   <section id="fishing-status" hidden aria-label="Fishing">
     <strong id="fish-title"></strong>
     <div id="fish-meter" hidden><div id="fish-fill"></div></div>

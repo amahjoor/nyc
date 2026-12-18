@@ -954,3 +954,33 @@ body:has(#home-designer:not([hidden])) #touch-controls{visibility:hidden}
 @media (pointer:coarse),(max-width:650px) {
   #fishing-status { top:4vh; bottom:auto; font-size:.84rem; }
 }
+
+/* The timing strip sits above the street prompt and between the touch controls. */
+#workout:not([hidden]) {
+  position:fixed;z-index:8;left:50%;bottom:max(env(safe-area-inset-bottom),4.1vh);
+  translate:-50% 0;width:min(21.25rem,86vw);padding:.82rem 1.06rem .92rem;
+  pointer-events:none;user-select:none;border-radius:.23rem;overflow:hidden;
+  background:linear-gradient(110deg,#121d1cee,#0f1516eb);color:#fff8e9;
+  box-shadow:0 .45rem 1.5rem #0004,inset 0 .15rem #f5b953;line-height:1.1;
+  font-variant-numeric:tabular-nums;
+}
+#workout header,#workout footer {display:flex;align-items:center;gap:.48rem}
+#workout header {color:#f4c878;font:700 .75rem var(--heading);text-transform:uppercase;letter-spacing:.07em}
+#workout h2 {margin:-.13rem 0 .27rem;font:840 1.34rem/1.2 var(--display)}
+#rep-count {margin-left:auto;font:800 1.08rem var(--display);color:white}
+#rep-meter {height:.65rem;position:relative;margin:1rem .06rem .82rem;background:#ffffff29;border-radius:.08rem}
+#rep-meter>* {position:absolute}
+#rep-target {background:#f2aa3c;inset:0 auto}
+#rep-target::before {content:"";position:absolute;background:#ffdf88;inset:0 32%}
+#rep-needle {width:.26rem;transform:translateX(-50%);top:-.26rem;bottom:-.26rem;background:white;box-shadow:0 0 0 1px #15202099,0 0 .42rem #0009}
+#workout footer {min-height:1.34rem;font:700 .81rem var(--ui);color:#f1ede0}
+#rep-key:not(:empty) {padding:.05rem .27rem;background:#fff6dd;color:#112022;font:bold .76rem var(--ui);border-radius:.195rem}
+#rep-note {margin-left:auto;color:#c6d2ce;font-weight:500;font-size:.72rem}
+#workout[data-result="now"] #rep-key {background:#fcd675}
+#workout[data-result="good"] #rep-call {color:#7aefb1}
+#workout[data-result="miss"] #rep-call {color:#ff967f}
+@media (pointer:coarse),(max-width:680px) {
+  #workout:not([hidden]) {bottom:auto;top:max(3vh,env(safe-area-inset-top));padding:.55rem .8rem}
+  body:has(#workout:not([hidden])) .touch-actions button:not(#touch-enter,#touch-shop) {display:none}
+  #rep-meter {margin:.7rem .06rem .58rem}
+}

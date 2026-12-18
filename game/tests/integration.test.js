@@ -90,6 +90,8 @@ import { TransportFleet } from '../dist/transport.js';
 import { createTransportScene } from '../dist/transport-models.js';
 import { createTaxiTalk } from '../dist/taxi-talk.js';
 import { FISHING_SPOTS, PierFishing } from '../dist/fishing.js';
+import { stationPath } from '../dist/training-stations.js';
+import { createGym } from '../dist/workout-ui.js';
 import { createFishingGear } from '../dist/fishing-gear.js';
 import { fishingCamera, rodButton, showFishing } from '../dist/fishing-view.js';
 import { LANDINGS, ferryDestination } from '../dist/harbor-route.js';
@@ -483,7 +485,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, createStreetSites, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, beforeDrop, fitCarExit, fitFallPose, fitPitchFeet, shared, ROOM_LAYER,
     fitPlayerBite, fitPurchase, fitExchange, carryPizzaBox, fitPlayerReading, fitSubwayTip, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, visitTogether,leaveMeetingSeat, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, outfitMaps, createMotion, createAnimator, fitPose, streetStance, homeFlight, climbStride, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, displayInReach, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
-    createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, OFFICERS, Landscape, RoadPilot, AbortSignal, createGraphics, distantLights, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, createHarborScene, createHarborService, LANDINGS, ferryDestination, createTaxiTalk, PierFishing, FISHING_SPOTS, createFishingGear, fishingCamera, rodButton, showFishing, advanceHours, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, isServiceUnit, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, cycleBalance, fitCyclist, placeCycle, PEDAL_PERIOD, fitBoardRecovery, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
+    createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, OFFICERS, Landscape, RoadPilot, AbortSignal, createGraphics, distantLights, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, createHarborScene, createHarborService, LANDINGS, ferryDestination, createTaxiTalk, PierFishing, FISHING_SPOTS, createGym, createFishingGear, fishingCamera, rodButton, showFishing, advanceHours, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, isServiceUnit, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, cycleBalance, fitCyclist, placeCycle, PEDAL_PERIOD, fitBoardRecovery, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
     // Bundled survey cells only: these tests stay offline.
     createStreetscape:options=>createStreetscape({...options,live:false,now:()=>timestamp}),
     createPhoneLens,createConversationCamera,
@@ -5264,4 +5266,71 @@ test('a passenger firing through a rear window interrupts the correct taxi and d
     assert.equal(p.armed,false);
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
   }finally{app.close();}
+});
+
+test('a free gym set, day pass and training log work with touch and keyboard and persist after a reload',async()=>{
+  const app=await bootHarness({coarsePointer:true});
+  let saved;
+  try{
+    app.click('start-button');app.click('view-button');await finishArrival(app);
+    const sim=app.simulation(),footprints=indexFootprints(sim.city.buildings);
+    let view,front;
+    for(const building of sim.city.buildings){
+      const [x,z]=building.polygon[0],place={id:'gym-test',group:'shop',kind:'gym',name:'Club Pilates',x,z};
+      [front]=solveFrontages([place],footprints,()=>true);
+      if(!front || (planRoom(front,(a,b)=>footprints.at(a,b))?.depth||0)<7)continue;
+      view=app.window.nycGame.storefronts.prepare(front);
+      if(view)break;
+    }
+    assert.ok(view);app.setShopStreet(front);
+    const {plan}=view,p=sim.player;
+    sim.doorway=view;assert.ok(sim.enterRoom(plan,{a:0,b:.4}));
+    const move=(a,b,target)=>{
+      const [x,z]=roomPoint(plan,a,b),[xx,zz]=roomPoint(plan,target.a,target.b);
+      Object.assign(p,{x,z,y:view.floor,speed:0,velocityX:0,velocityZ:0});
+      Object.assign(sim.room,{a,b});app.face(Math.atan2(xx-x,zz-z));app.frames(8);
+    };
+    const choose=name=>{
+      const row=app.elements.get('interaction-options').children.find(b=>b.children[0].textContent===name);
+      assert.ok(row,name);assert.ok(!row.disabled);row.click();
+    };
+    const item=plan.things.filter(t=>t.shape==='reformer').at(-1);
+    const {end}=stationPath(view,item,{a:0,b:.91},p);
+    move(end.a,end.b,item);
+    assert.equal(app.elements.get('touch-enter').textContent,'TRAIN');
+    const cash=sim.cash=100;
+    app.click('touch-enter');choose('Footwork');
+    assert.ok(sim.workout.active);
+    app.frames(4);
+    assert.equal(app.elements.get('workout').hidden,false);
+    for(let i=0;i<200 && sim.workout.active?.stage!=='set';i++)sim.step({},1/30);
+    assert.equal(sim.workout.active?.stage,'set');
+    app.frames(7);
+    assert.equal(app.elements.get('touch-enter').textContent,'REP');
+    for(let i=0;i<800 && sim.workout.active;i++){
+      const a=sim.workout.active;
+      if(a.phase>=.53 && !a.pressed)app.click('touch-enter');
+      sim.step({},1/30);
+    }
+    app.frames(8);
+    assert.equal(sim.workout.active,null);
+    assert.equal(app.elements.get('workout').hidden,true);
+    assert.equal(sim.fitness.reps,6);
+    assert.equal(sim.cash,cash);
+    const till=plan.register;
+    move(till.a-till.da*.86,till.b-till.db*.86,till);
+    app.key('KeyG');app.key('KeyG',false);choose('Day pass');
+    assert.equal(sim.cash,75);
+    app.click('touch-shop');choose('Training log');
+    assert.equal(app.elements.get('interaction-title').textContent,'Training log');
+    saved=app.storage.get('nyc-after-hours-v1');
+    assert.equal(JSON.parse(saved).fitness.stats.strength,7);
+    assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally{app.close();}
+  const next=await bootHarness({stored:saved});
+  try{
+    const f=next.simulation().fitness;
+    assert.equal(f.sets,1);assert.equal(f.reps,6);
+    assert.ok(f.remaining({kind:'gym',id:'gym-test'})>0);
+  }finally{next.close();}
 });
