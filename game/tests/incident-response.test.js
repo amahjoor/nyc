@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {dispatchCost,dispatchSpace} from '../dist/dispatch-lanes.js';
 import {Simulation} from '../dist/simulation.js';
 import {sendResponseCar,atResponseStop,parkResponseCar,leaveResponseStop} from '../dist/incident-vehicles.js';
 import {workPosition,reachPosition} from '../dist/incident-walk.js';
@@ -332,4 +333,48 @@ test('a witness in the shorter aisle can stay put through interviews and a carry
   }
   assert.ok(interviewed && carried && p.transported);
   assert.equal(s.police.responders.teams.length,0);
+});
+
+test('a clear inbound lane alongside a row of parked cars still admits a real van',()=>{
+  const s=longBlock(),e=s._graph.edges.find(e=>e.road.id==='through');
+  const {x}=s._lanePoint(e,.5);
+  for(let z=110;z<410;z+=5.6)s.cars.push({x:x+3.44,z,angle:e.angle,parked:true});
+  const van=sendResponseCar(s,s.player,'recovery');
+  assert.ok(van && van.z>165 && van.z<401);
+  assert.ok(dispatchSpace(s,van,van,van.angle));
+  s.cars.push({x:van.x,z:van.z+5,angle:van.angle,parked:false,speed:11});
+  assert.equal(dispatchSpace(s,van,van,van.angle),false);
+});
+test('dispatch prices a queue several turns ahead without modifying the shared routing tree',()=>{
+  const sim=longBlock(),van=sendResponseCar(sim,sim.player,'medical');
+  const tree=sim._patrolRoutes(sim.player),route=tree.plan(van);
+  assert.ok(route.first.next);
+  const meters=route.meters;
+  const cost=()=>dispatchCost(sim,van)(van._edge,route);
+  const light=cost(),busy=route.first.next.edge;
+  for(let i=0;i<4;i++)sim.cars.push({_edge:busy,speed:0,_jam:9});
+  assert.ok(cost()>light+100);
+  assert.equal(tree.plan(van).meters,meters);
+  sim.cars=[van];
+  assert.equal(cost(),light);
+});
+test('steady progress through successive lights keeps the same car assigned past two minutes',()=>{
+  const s=longBlock(),p=patient(2,0);
+  s.offence('assault',{x:p.x,z:p.z,seen:true,impactTarget:p});
+  s.heat=0;s.police.clear();
+  const r=s.police.responders;
+  s.elapsed=20;r.step(.1);
+  const team=r.teams[0];
+  assert.ok(team);
+  const start=team.car.z;
+  for(let i=1;i<=13;i++){
+    team.car.z=start-i*5;
+    s.elapsed+=11;
+    r.step(11);
+  }
+  assert.equal(r.teams[0],team);
+  assert.ok(team.time>130);
+  for(let i=0;i<10;i++){s.elapsed+=11;r.step(11);}
+  assert.ok(!r.teams.includes(team));
+  assert.equal(needsTransport(p),true);
 });

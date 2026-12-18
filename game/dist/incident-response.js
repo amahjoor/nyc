@@ -336,7 +336,15 @@ export class IncidentResponse {
       team.time+=dt;
       const unsafe=danger(police,file);
       if(team.phase==='driving'){
-        if(team.time>130 || !car._edge){this.stop(team);continue;}
+        // A couple of full light cycles in real traffic can exceed two
+        // minutes. Cancel a stalled approach, not one still making progress.
+        if(!team.progress || gap(team.progress,car)>12){
+          team.progress={x:car.x,z:car.z,at:now};
+        }
+        if(now-team.progress.at>90 || team.time>270 || !car._edge){
+          if(car._edge)car._edge._blockedAt=now;
+          this.stop(team);continue;
+        }
         if(atResponseStop(car,dt) && !unsafe)getOut(police,team);
       }else if(team.phase==='exiting'){
         for(const a of people)if(a.exiting)doorMotion(team,a,dt);

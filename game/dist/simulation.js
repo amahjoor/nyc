@@ -1,3 +1,4 @@
+import {dispatchCost,dispatchSpace} from './dispatch-lanes.js';
 import {noteBlockage,driveDetour,backFromBus} from './traffic-detour.js';
 import {patrolRoutes} from './patrol-routing.js';
 import {addressArrival} from './address-arrival.js';
@@ -897,6 +898,7 @@ export class Simulation {
   _joinTraffic(car,minDistance=0,site=null) {
     const focus = this._trafficFocus(), found = [];
     const routes=site && this._patrolRoutes(site);
+    const price=routes && dispatchCost(this,car);
     let total = 0;
     for (const edge of this._graph.edges) {
       if (edge.length < 16 || this.elapsed - edge._blockedAt < BLOCK_MEMORY) continue;
@@ -909,8 +911,16 @@ export class Simulation {
         // Bring a response vehicle into the simulation upstream of a call.
         // A nearby expressway or a one-way street heading into a dead end
         // can look like an ideal approach until we check the connections.
-        const plan=routes.plan({_edge:edge,...point},720);
-        if(plan)found.push({edge,cost:plan.meters+this._random()*28});
+        // Try the gaps further along a long, parked-up block too. Keep
+        // every candidate outside the player's sight radius.
+        for(let i=0;i<3;i++){
+          const t=clamp(9/edge.length,.15,.75)+i*.245;
+          if(i && (t>.8 || edge.length<48))break;
+          const slot=i?this._lanePoint(edge,t):point;
+          if(i && distance(slot,this.player)<Math.max(minDistance,this._joinDistance(slot))+focus.buffer)continue;
+          const plan=routes.plan({_edge:edge,...slot},720);
+          if(plan)found.push({edge,slot,cost:price(edge,plan)+this._random()*16});
+        }
         continue;
       }
       // An avenue carries several times what a side street does. And traffic is
@@ -920,7 +930,7 @@ export class Simulation {
       found.push(edge, total);
     }
     if(routes)found.sort((a,b)=>a.cost-b.cost);
-    for (let i = 0; i < 12 && found.length; i++) {
+    for (let i = 0; i < (routes?32:12) && found.length; i++) {
       let edge;
       if(routes){
         edge=found[i]?.edge;
@@ -931,9 +941,11 @@ export class Simulation {
         while (k + 2 < found.length && found[k + 1] < pick) k += 2;
         edge=found[k];
       }
-      const lane = car.type === 'police' || routes ? 0 : Math.floor(this._random() * edge.lanes), point = this._lanePoint(edge, clamp(9 / edge.length, 0.15, 0.75), lane);
+      const lane = car.type === 'police' || routes ? 0 : Math.floor(this._random() * edge.lanes);
+      const point=routes?found[i].slot:this._lanePoint(edge,clamp(9/edge.length,.15,.75),lane);
       if (busOccupies(this._roadBuses,point.x,point.z,edge.angle) ||
-          this._carContact(point.x, point.z, edge.angle) || this._nearCar(point.x, point.z, 6, car.id)) continue;
+          this._carContact(point.x, point.z, edge.angle) ||
+          (routes?!dispatchSpace(this,car,point,edge.angle):this._nearCar(point.x, point.z, 6, car.id)))continue;
       Object.assign(car, { x: point.x, z: point.z, y: undefined, transportId: null, angle: edge.angle, speed: car._cruise * 0.6, _edge: edge, _lane: lane, _route: [], _stuckTime: 0, _bypass:null, _jam:0, _contactUntil:0, _retryPass:0, _steering: 0, _shiftHold: 0, _yellowEdge: null, _merge: null, _turn: null, _nextTurn: null, _finishingTurn: null, _tree: null, _treeScan: 0, indicator: 0, _launchDelay: 0, _halted: null, _held: 0 });
       resetVehicleDynamics(car, car.speed);
       // What comes round the corner next need not be what left.
