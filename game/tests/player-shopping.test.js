@@ -424,6 +424,27 @@ test('the bill takes priority over nearby clothing, even when short of cash',()=
   }finally{view.group.userData.dispose();}
 });
 
+test('a cupcake handoff uses one prompt and requires walking back to the counter',()=>{
+  const {bag,sim,view,room,placeOrder,tick,checkout,go}=store('bakery',7,4,'Baked by Melissa');
+  try{
+    const item=menuFor(room.place).find(t=>t.name==='Red velvet mini');
+    checkout();
+    assert.ok(placeOrder(item));
+    const o=bag.order;
+    tick(60,()=>o.ready);
+    assert.ok(o.ready,o.phase);
+    assert.equal(o.hint,'G · Red velvet mini · Ready for pickup');
+    assert.notEqual(sim.notice,o.phase+'.');
+    go(-3,.54);tick(.32);
+    assert.equal(o.hint,'Red velvet mini · Collect at the counter');
+    assert.equal(bag.accept(o),false);
+    checkout();tick(.32);assert.match(o.hint,/^G · /);
+    assert.ok(bag.accept(o));assert.equal(sim.cash,98.25);
+    assert.equal(sim.player.carry,'plate-mini-velvet');
+    assert.equal(bag.inventory['meal-bakery-red-velvet-mini'],1);
+  }finally{view.group.userData.dispose();}
+});
+
 test('a doughnut is handed over in paper and eaten in the hand even at a dining table',()=>{
   const {bag,sim,room,view,tick,go,placeOrder,checkout}=store('donuts',7);
   try{

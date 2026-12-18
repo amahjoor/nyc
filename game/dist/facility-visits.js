@@ -1605,6 +1605,7 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
   }
   function ready(){
     o.ready=true;
+    o.hint=pickupHint(o,o.table||withinOrderReach(sim,o));
     if(o.counterCup){
       // The place hint already occupies the lower middle of the view.
       // A second copy in the notification strip would hide the drink.
@@ -1612,7 +1613,6 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
       return;
     }
     o.phase=o.packed?'Your takeaway is ready':o.table?'Your order is on the table':o.counterOnly?'Your order is up at the counter':'The clerk is holding your order';
-    sim._say(o.phase+'.',5);
   }
   function* prepare(){
     let employee=yield* ask(o);
@@ -1718,6 +1718,14 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
   o.script=prepare();shopping.order=o;shopping.revision++;return true;
 }
 
+// One actionable cue for a ready order. While the player walks away
+// from the handoff, keep its location visible without offering a remote payment.
+function pickupHint(o,near){
+  if(o.table)return 'G · '+o.label+' · Served at your table';
+  if(!near)return o.counterCup?'Your drink is beside the register':o.label+' · Collect at the counter';
+  return 'G · '+o.label+(o.packed?' · Collect takeaway':' · Ready for pickup');
+}
+
 export function stepCounterOrder(sim,view,dt){
   const o=sim.shopping.order;if(o?.view!==view || !dt)return;
   if(o.step){o.step(dt);return;}
@@ -1731,7 +1739,7 @@ export function stepCounterOrder(sim,view,dt){
       if(seat && !view.claims.has(seat)){o.deliverToSeat(seat);return;}
       facePoint(view,o.employee,floorAt(view,sim.player),dt);
       const nearby=withinOrderReach(sim,o);
-      if(o.counterCup)o.hint=nearby?'G · '+o.label+(o.packed?' · Collect takeaway':' · Ready for pickup'):'Your drink is beside the register';
+      o.hint=pickupHint(o,nearby);
       if(!nearby){
         o.away=(o.away||0)+dt;
         if(o.away>45){sim.shopping.cancelOrder();sim._say('Your uncollected order was canceled.');}
