@@ -268,3 +268,56 @@ export function fitCowl(cover,detail){
   cover.matrixWorldNeedsUpdate=true;
   cover.name='Windshield demister';
 }
+
+// With the roof stowed the upholstery is part of the silhouette. The seat
+// backs follow the driver's recline. Keep both rows in the same batch as
+// the floor and dash, including at street distance.
+export function buildOpenSeats(batch,material,style,distant){
+  const part=molds(batch,material),pair=style==='roadster';
+  const hides=style==='canvas'?0xa16e48:pair?0x973f33:0x713b2b;
+  const piping=style==='canvas'?0xcfaa76:0xb5714f;
+  const back=fascia(.506,.527,.105,.105),head=fascia(.268,.189,.064,.114);
+  const cushion=fascia(.507,.485,.078,.122),panel=fascia(.341,.399,.052,.052);
+  const pad=new THREE.SphereGeometry(1,10,6);
+  const hoop=pair && new THREE.TubeGeometry(new THREE.CatmullRomCurve3(
+    [[-.177,.82],[-.168,1.11],[-.104,1.21],[0,1.238],[.104,1.21],[.168,1.11],[.177,.82]]
+      .map(([x,y])=>new THREE.Vector3(x,y,-.335))),16,.023,7,false);
+  if(!pair){
+    part(box,leather,0,.428,-.74,1.49,.204,.536);
+    part(box,graphite,0,.692,-.98,1.45,.456,.155,-.11);
+    part(box,ink,0,.848,-.974,.135,.205,.164);
+    part(box,leather,0,.495,-.695,.178,.205,.487);
+  }
+  for(const side of [-1,1]){
+    const x=side*.39;
+    part(cushion,hides,x,.422,.039,1,1,1,-1.55);
+    part(back,leather,x,.765,-.25,1,1,1,-.173);
+    part(panel,hides,x,.753,-.158,1,1,1,-.173);
+    for(const j of [-1,1]){
+      part(pad,hides,x+j*.212,.724,-.113,.05,.242,.083,-.14);
+      part(pad,leather,x+j*.217,.536,.014,.046,.059,.237);
+      part(box,satin,x+.075*j,1.015,-.231,.013,.134,.013);
+      if(!distant){
+        part(box,piping,x+.154*j,.758,-.101,.004,.344,.004,-.173);
+        part(box,piping,x+.161*j,.546,.069,.004,.003,.328);
+      }
+    }
+    if(!distant){
+      part(box,ink,x-side*.273,.531,-.074,.035,.071,.042,-.16);
+      part(box,0xc54137,x-side*.273,.567,-.08,.031,.008,.031,-.16);
+      for(let i=-1;i<=1;i++){
+        part(box,0x47271f,x,.706+i*.067,-.093-i*.0115,.294,.005,.006,-.173);
+        part(box,0x482a27,x,.544+i*.001,.082+i*.078,.297,.004,.005);
+      }
+    }
+    part(head,hides,x,1.119,-.284,1,1,1,-.064);
+    if(pair){
+      part(hoop,satin,x,0,0,1,1,1);
+      part(box,graphite,x,.84,-.336,.411,.241,.078);
+    }else{
+      part(cushion,hides,x,.41,-.683,1.12,.86,1,-Math.PI/2);
+      part(panel,hides,x,.702,-.922,1.39,1,1,-.13);
+      part(head,hides,x,.962,-1,.95,.83,.9,-.076);
+    }
+  }
+}
