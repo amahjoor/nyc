@@ -88,7 +88,7 @@ const cotton=[
   ['ivory','#f1e5cf'],['apricot','#eb9e71'],['tomato','#bd372b'],['oxblood','#782734'],
   ['oat','#c8b59e'],['ochre','#d39936'],['leaf','#798658'],['pine','#1d5244'],
   ['sky','#a2c6d2'],['lake','#527ea4'],['midnight','#263351'],['ash','#656667'],
-].map(([label,dye])=>dyed(shirts[0],'cotton-'+label,'Cotton crew · '+label,22,dye));
+].map(([label,dye])=>dyed(shirts[0],'cotton-'+label,'Cotton crew · '+label[0].toUpperCase()+label.slice(1),22,dye));
 const denim=[
   ['rinse','#2c3a50'],['washed','#718ca4'],['coal','#45454a'],['natural','#c6b297'],
 ].map(([label,dye])=>({sku:'straight-'+label,name:'Straight jeans · '+label,price:74,slot:'bottom',

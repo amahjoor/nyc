@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {displayInReach} from '../dist/shop-preview.js';
+import {roomPoint} from '../dist/room.js';
 import {planRoom} from '../dist/interiors.js';
 import {shopDetails} from '../dist/shop-detail.js';
 import {counterPath} from '../dist/shop-life.js';
@@ -17,6 +19,22 @@ function plan(trade,w,d,skew=0,tx=1,parody=true){
   return planRoom({place,x:0,z:0,tx,tz:0,nx:0,nz:1,width:w,skew,
     returns:skew?[{side:-1,length:4}]:[]},(_,z)=>z>=-d);
 }
+
+test('the player can choose each colour without taking the closer shirt behind their back',()=>{
+  for(const tx of [-1,1])for(const skew of [0,-.23,.32]){
+    const r=plan('UNIQLO',7,12,skew,tx);
+    const columns=r.things.filter(t=>t.shape==='foldColumn' && t.b<2);
+    assert.equal(columns.length,4);
+    for(const t of columns){
+      const [x,z]=roomPoint(r,t.a,t.b+.97);
+      const [u,v]=roomPoint(r,t.a,t.b);
+      const yaw=Math.atan2(u-x,v-z);
+      assert.equal(displayInReach(r,{x,z},yaw)?.sku,t.more.sku);
+      assert.notEqual(displayInReach(r,{x,z},yaw+Math.PI)?.sku,t.more.sku);
+      assert.equal(displayInReach({ ...r,things:[t] },{x,z},yaw+Math.PI),null);
+    }
+  }
+});
 
 test('store collections have different merchandise, usable displays and finite batched models',()=>{
   const placements=new Set();

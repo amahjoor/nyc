@@ -202,6 +202,26 @@ export function changeClothes({sim,interaction,available,getLook,wear,tryOn=()=>
 }
 
 // `start`, if given, is the number of a piece the customer is standing at: the list opens on its section, on that piece.
+// A folded stack and the rack on the wall behind the shopper can both
+// be within reach. Compare metre distances in the real (possibly skew)
+// room, giving the centre of the player's view priority.
+export function displayInReach(room,player,yaw){
+  const fx=Math.sin(yaw),fz=Math.cos(yaw);
+  let best=null,score=Infinity;
+  for(const thing of room.things){
+    const changing=thing.shape==='fittingRoom',sku=thing.sku??thing.more?.sku;
+    if(!changing && !sku)continue;
+    const a=thing.a+(room.skew||0)*thing.b;
+    const dx=room.x+room.tx*a-room.nx*thing.b-player.x;
+    const dz=room.z+room.tz*a-room.nz*thing.b-player.z;
+    const along=fx*dx+fz*dz,range=Math.hypot(dx,dz);
+    if(along<-.06 || range>(changing?1.9:1.35))continue;
+    const cost=.38*range+Math.abs(fz*dx-fx*dz)+.26*(range-along);
+    if(cost<score){score=cost;best=changing?{changing:true}:{sku};}
+  }
+  return best;
+}
+
 export function browseShop({$,sim,interaction,title,menu,available,order,getLook,applyLook,tryOn=()=>{},fitting=()=>{},grow,moves,sale,save,start=null}) {
   const shop=sim.room.place;
   const worn=menu.filter(item=>item.sku && item.design), samples=menu.filter(item=>item.sku && !item.design);

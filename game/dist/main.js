@@ -87,7 +87,7 @@ import {createCafeQuestions} from './cafe-questions.js';
 import { foodPreviewOptions,openFoodCounter,openInventory } from './food-counter.js';
 import { stepCounterOrder } from './facility-visits.js';
 import { promptTableService } from './table-service.js';
-import { browseShop, changeClothes } from './shop-preview.js';
+import { browseShop, changeClothes, displayInReach } from './shop-preview.js';
 import { createStreetLitter } from './street-litter.js';
 import { createStreetSites } from './street-sites.js';
 import { createStreetScans } from './street-scans.js';
@@ -796,15 +796,7 @@ function shopSpot(){
   const room=sim.room;
   if(!room?.things || (room.core && Math.abs(sim.player.y-room.floor)>.5))return null;
   if(sim.shopping.charges(room.place)>0 && sim.shopping.atRegister(room.place))return null;
-  const at=roomLocal(room,sim.player.x,sim.player.z);
-  let best=null,near=1.35;
-  for(const thing of room.things){
-    const away=Math.hypot(thing.a-at.a,thing.b-at.b);
-    if(thing.shape==='fittingRoom'){if(away<1.9)return {changing:true};continue;}
-    const sku=thing.sku??thing.more?.sku;
-    if(sku&&away<near){near=away;best={sku};}
-  }
-  return best;
+  return displayInReach(room,sim.player,yaw);
 }
 // The clothes a character was made with were never bought, so no shop's list has them. The first time one of them is
 // changed for something else it is noted here, by slot, and a changing room offers it back as "What you came with".
