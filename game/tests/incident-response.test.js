@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {Simulation} from '../dist/simulation.js';
 import {sendResponseCar,atResponseStop,parkResponseCar,leaveResponseStop} from '../dist/incident-vehicles.js';
 import {workPosition,reachPosition} from '../dist/incident-walk.js';
-import {ShopDoor} from '../dist/room.js';
+import {carryAisle,handles,stepLitter,HALF} from '../dist/stretcher.js';
+import {ShopDoor,crossesFixture,DOOR} from '../dist/room.js';
 import {hasDriver} from '../dist/vehicle-damage.js';
 import {needsTransport} from '../dist/incident-reports.js';
 
@@ -147,4 +148,31 @@ test('working positions reach opposite sides of a patient behind a long counter 
     assert.ok(Math.hypot(lead.x-dest.x,lead.z-dest.z)<.21);
     assert.equal(lead.room,room);
   }
+});
+
+test('the entire stretcher clears a tight turn, the counter and the jamb in both straight and skewed rooms',()=>{
+  const v=shopOnBlock(longBlock());
+  for(const skew of [0,-.19,.35]){
+    v.plan.skew=skew;
+    const target={x:15,z:5};
+    const path=carryAisle(v,target);
+    assert.ok(path?.length);
+    const frame=path.shift();
+    assert.ok(Math.hypot(frame.x-target.x,frame.z-target.z)<.3);
+    let pivot=false;
+    for(let i=0;i<900 && path.length;i++){
+      stepLitter(frame,path,1/50);
+      const [p,q]=handles(frame,v);
+      assert.ok(Math.abs(Math.hypot(p.x-q.x,p.z-q.z)-2*HALF)<.001);
+      assert.ok(!crossesFixture(p,q,v.plan.things[0],.27),'clear of the counter throughout the pivot');
+      if(Math.abs(p.a-q.a)>.8)pivot=true;
+      for(let j=0;j<=24;j++){
+        const b=p.b+(q.b-p.b)*j/24,u=p.a+(q.a-p.a)*j/24+skew*b;
+        if(Math.abs(b)<.29)assert.ok(Math.abs(u)<DOOR/2-Math.sqrt(.29**2-b*b),'both ends and middle clear the door jamb');
+      }
+    }
+    assert.ok(pivot && handles(frame,v).every(p=>p.b<0));
+  }
+  v.plan.things[0].w=16;
+  assert.equal(carryAisle(v,{x:15,z:5}),null,'no teleport through a sealed wall');
 });
