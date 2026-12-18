@@ -125,6 +125,26 @@ function streetLinks(a,r,ctx){
   return options.sort((p,q)=>q.score-p.score);
 }
 
+// DOT connects the centre lines at a node, but its painted stripes
+// are offset from those lines. Some endpoints actually lie behind the
+// rider on both axes. Join the tangents before the rider overshoots
+// the corner and keep the turn beyond the marked stop line.
+function cornerJoin(a,edge,r,ctx,heightAt,requireRoad) {
+  const e=r.edge,b=cyclePoint(edge,0),x=b.x-a.x,z=b.z-a.z;
+  const turn=a.dx*b.dz-a.dz*b.dx,dot=a.dx*b.dx+a.dz*b.dz;
+  const crossing=e.reverse?e.lane.entry:e.lane.exit;
+  const round=Math.abs(turn)>.28;
+  const inset=round?(dot<-.35?4.85:2.85):0;
+  const along=round?(x*b.dz-z*b.dx)/turn:x*a.dx+z*a.dz;
+  const beyond=round?(x*a.dz-z*a.dx)/turn:0;
+  const arrive=Math.max(0,Math.min(edge.lane.length*.46,beyond+inset));
+  const cut=Math.max(0,Math.min(crossing>0?crossing-.22:9.8,e.lane.length-r.d-.15,inset-along));
+  const start=e.lane.length-cut;
+  const link=join(cyclePoint(e,start),edge,r,ctx,heightAt,requireRoad,arrive);
+  if(link)link.start=start;
+  return link;
+}
+
 export function cycleExit(r,index,ctx,heightAt){
   const e=r.edge,a=cyclePoint(e,e.lane.length);
   const routes=[],seen=new Set();
@@ -144,7 +164,8 @@ export function cycleExit(r,index,ctx,heightAt){
   function best(requireRoad){
     routes.sort((p,q)=>q.score-p.score);
     for(const {edge,arrive} of routes){
-      const link=join(a,edge,r,ctx,heightAt,requireRoad,arrive);
+      const link=!arrive && e.lane!==edge.lane?cornerJoin(a,edge,r,ctx,heightAt,requireRoad):
+        join(a,edge,r,ctx,heightAt,requireRoad,arrive);
       if(link)return link;
     }
     routes.length=0;
@@ -177,22 +198,9 @@ export function cycleExit(r,index,ctx,heightAt){
   const nearby=best(true);
   if(nearby)return nearby;
   for(const {edge} of streetLinks(a,r,ctx)){
-    // Start the corner before the paint runs out, never behind the
-    // rider. The kerb-side wheel track often starts behind the node.
-    const b=cyclePoint(edge,0),x=b.x-a.x,z=b.z-a.z;
-    const turn=a.dx*b.dz-a.dz*b.dx,dot=a.dx*b.dx+a.dz*b.dz;
-    const crossing=e.reverse?e.lane.entry:e.lane.exit;
-    const round=Math.abs(turn)>.28;
-    const inset=round?(dot<-.35?4.85:2.85):0;
-    const along=round?(x*b.dz-z*b.dx)/turn:x*a.dx+z*a.dz;
-    const beyond=round?(x*a.dz-z*a.dx)/turn:0;
-    const arrive=Math.max(0,Math.min(edge.lane.length*.46,beyond+inset));
-    const cut=Math.max(0,Math.min(crossing>0?crossing-.22:9.8,e.lane.length-r.d-.15,inset-along));
-    const start=e.lane.length-cut;
-    const link=join(cyclePoint(e,start),edge,r,ctx,heightAt,true,arrive);
+    const link=cornerJoin(a,edge,r,ctx,heightAt,true);
     if(!link)continue;
-    link.start=start;
-    const ahead=cyclePoint(edge,Math.min(edge.lane.length,arrive+3.8)),y=heightAt(ahead.x,ahead.z,13);
+    const ahead=cyclePoint(edge,Math.min(edge.lane.length,link.arrive+3.8)),y=heightAt(ahead.x,ahead.z,13);
     if(y==null || Math.abs(y-r.y)>2.5 || !ctx.rideable(ahead.x,ahead.z,y,edge.lane) || ctx.blocked?.(ahead.x,ahead.z,y))continue;
     return link;
   }

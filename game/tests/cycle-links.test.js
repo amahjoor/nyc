@@ -49,6 +49,25 @@ test('a file leaves the end of the paint, follows the one-way cross street and r
   }
 });
 
+test('offset stripes at Bowery and E 2 St round a single corner without looping back in traffic',async()=>{
+  const index=await indexBikeLanes({
+    lines:[['shared',13,7900,-1906,8020,-2352],['lane',13,7988,-2328,9388,-1564]],
+    links:[[1339,1340,1,0,56,77],[1340,6275,2,0,59,95]],streets:['','Bowery','E 2 St']});
+  const [edge]=index.departures.get(1339);
+  const link=cycleExit({id:66,edge,d:23,y:0,cruise:4},index,{},()=>0);
+  assert.ok(link.start>edge.lane.length-edge.lane.exit && link.start<41);
+  assert.ok(link.arrive>4.8);
+  let yaw=Math.atan2(link.a.dx,link.a.dz),total=0;
+  for(let i=1;i<=40;i++){
+    const p=onCycleLink(link,link.length*i/40);
+    const next=Math.atan2(p.dx,p.dz);
+    total+=Math.abs(Math.atan2(Math.sin(next-yaw),Math.cos(next-yaw)));
+    assert.ok(next<=yaw+.001);
+    yaw=next;
+  }
+  assert.ok(total<1.82 && Math.abs(yaw-1.07125)<.001);
+});
+
 test('a severed survey cannot send a bike through a wall, up a ramp, onto the wrong deck or into water',async()=>{
   const {index,ctx,edge,turn}=await corner();
   const r={id:1,edge,y:0,d:0,cruise:4};
