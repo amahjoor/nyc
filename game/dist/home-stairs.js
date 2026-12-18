@@ -1,3 +1,4 @@
+import {coreFlight} from './core-walk.js';
 import { stairFlight } from './stair-flight.js';
 
 // A stacked pair of flights turns through 180 degrees behind the hall.
@@ -50,6 +51,7 @@ export function stairCrossing(s,at,moved){
 // individual tread centres on the very same incline, including the
 // reversed slope of the second run. No extra lift is needed at the hip.
 export function homeFlight(room){
+  if(room?.core)return coreFlight(room);
   const s=room?.stairs;
   if(!s)return null;
   const tread=s.run/s.count,u=(room.b-s.start)/tread-.5;

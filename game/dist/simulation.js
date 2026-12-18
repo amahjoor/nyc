@@ -14,6 +14,7 @@ import { motorist, phoneGlance } from './motorists.js';
 import { woundFrom, partForZone } from './street-wounds.js';
 import { Shopping,foodId,pantryItem } from './shopping.js';
 import { leaveMovingCar, stepCarExit } from './car-exit.js';
+import {coreLevel,coreStreetLevel,walkCore} from './core-walk.js';
 import {homeFlight} from './home-stairs.js';
 import {stairSpeed} from './stair-flight.js';
 import { GRAVITY, WALK_SPEED, JOG_SPEED, RUN_SPEED, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse, beginDrop, startTumble } from './character-physics.js';
@@ -3086,9 +3087,9 @@ export class Simulation {
       const crossing=this.room || at.b> -PLAYER_RADIUS || inward>magnitude*.17;
       const across=a+skew*b;
       const approaching=!this.room && db>0 && inward>magnitude*.8 && b<0 && Math.abs(across)<DOOR/2+.19;
-      const passage = crossing && !view?.privateRoom && (approaching || Math.abs(across) <= DOOR / 2 - .10) && at.b >= -1.1 && b > -1.1 && b < .65;
-      if (this.room || passage && player.grounded !== false && Math.abs(player.y - view.floor) < .34) {
-        let moved = passage ? { a, b } : walkAisle(room,at.a,at.b,da,db);
+      const passage = crossing && !view?.privateRoom && (!room.core||coreStreetLevel(room)) && (approaching || Math.abs(across) <= DOOR / 2 - .10) && at.b >= -1.1 && b > -1.1 && b < .65;
+      if (this.room || passage && player.grounded !== false && Math.abs(player.y - view.floor - (room.core?.entryY||0)) < .34) {
+        let moved = passage ? { a, b } : room.core ? walkCore(room,at,da,db) : walkAisle(room,at.a,at.b,da,db);
         if (view?.privateRoom) moved.b=Math.max(PLAYER_RADIUS,moved.b);
         if (!this.room && view?.closed) moved.b=Math.min(moved.b,-.01);
         // A brush can leave the shoulder just outside the handle.
@@ -3115,7 +3116,7 @@ export class Simulation {
         let [x, z] = roomPoint(room, moved.a, moved.b);
         if(view && (view.plan===room || room.place && view.plan?.place?.id===room.place.id)){
           const contact={};
-          [x,z]=clipRoomWalk(view,player,x,z,contact);
+          if(!room.core || Math.abs(player.y-view.floor)<.78)[x,z]=clipRoomWalk(view,player,x,z,contact);
           if(contact.person){
             if(!contact.person.reservedSpace)this._bumpPerson(contact);
             moved=roomLocal(room,x,z);
@@ -3124,7 +3125,8 @@ export class Simulation {
         }
         player.speed = Math.hypot(x - player.x, z - player.z) / dt;
         Object.assign(player, { x, z });
-        const floor = moved.b >= 0 ? view?.walkFloor?.(at,moved,this) ?? view?.floor ?? this.room?.floor ?? player.y : undefined;
+        const floor = moved.b < 0 ? undefined : room.core ? (view?.floor??room.floor)+coreLevel(room,moved) :
+          view?.walkFloor?.(at,moved,this) ?? view?.floor ?? this.room?.floor ?? player.y;
         if (floor !== undefined && player.grounded !== false) player.y = floor;
         this._fall(player, dt, jumping, floor);
         if (!this.room && moved.b >= 0) this.enterRoom(room, moved);

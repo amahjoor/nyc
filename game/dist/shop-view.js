@@ -57,10 +57,17 @@ export function createRoomCamera(){
     // residential window frame. Keep the near plane on their room side.
     const front=room.style==='residence'?(room.panoramic?.245:.356):pad;
     const lift=onStair?p.y-floor:0;
-    bounds.min.set(-room.width/2+pad,lift+pad,Math.min(b,front));
-    bounds.max.set(room.width/2-pad,lift+(room.ceiling||3.1)-pad,(stairs?.end??room.depth)-pad);
+    const gallery=room.core?.gallery;
+    const upper=room.core?.design==='cube' && !room.downstairs && room.arc==null;
+    const half=upper?room.core.span/2:room.width/2;
+    bounds.min.set(-half+pad,Math.min(lift,room.core?.entryY??lift)+pad,Math.min(b,front));
+    bounds.max.set(half-pad,lift+(room.ceiling||3.1)-pad,(upper?room.core.span:stairs?.end??room.depth)-pad);
     let back=ray.intersectBox(bounds,hit)?Math.min(2.72,hit.distanceTo(ray.origin)/scale,Math.max(.025,gap*1.4)):0;
-    for(const t of stairs?.solids??room.things){
+    if(room.arc!=null)back=Math.min(back,1.69);
+    if(room.downstairs && slope>0)back=Math.min(back,Math.max(0,(room.core.entryY-.46-focus)/slope));
+    if(gallery && !room.onFlight && slope>0)
+      back=Math.min(back,Math.max(0,(((room.deck||0)+1)*gallery.rise-.37-focus)/slope));
+    for(const t of stairs?.solids??(room.core&&room.deck?room.core.upper:room.things)){
       if(!t.solid || t===seat?.fixture)continue;
       const low=t.y||0;
       if(low+t.h+pad<focus+Math.min(0,slope*back)||low-pad>focus+Math.max(0,slope*back))continue;
