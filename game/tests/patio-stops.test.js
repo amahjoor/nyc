@@ -98,9 +98,12 @@ test('the first step into a chair and the last one out keep the incoming pose',(
   }
 });
 
+// With the current phone habits, member 41 takes coffee and leaves the
+// phone in a pocket. Member 220 both carries a drink and writes a message.
+const textingRegular=220;
 test('a walker brings a takeaway to the left half, texts between sips and leaves holding the same cup',()=>{
   for(const rate of [12,30,60])for(const way of [-1,1]){
-    const {actor,crowd,frame,step,sim,chair,stops,seats}=scene({member:41,rate,way,carryingCoffee:()=>true});
+    const {actor,crowd,frame,step,sim,chair,stops,seats}=scene({member:textingRegular,rate,way,carryingCoffee:()=>true});
     try{
       assert.ok(sidewalkCoffee(actor,actor.look,'walk',null,0,-1));
       step();
@@ -344,7 +347,7 @@ test('a customer can set down their purchase, answer about it and leave with the
     ['drink-boba','boba',1.5,1],
     ['drink-togo-iced-coffee@0.5','iced coffee',.5,0]
   ]){
-    const {actor,crowd,chair,step,sim}=scene({member:41,carryingCoffee:p=>p.carry===key});
+    const {actor,crowd,chair,step,sim}=scene({member:textingRegular,carryingCoffee:p=>p.carry===key});
     const cafe=createCafeQuestions();
     try{
       actor.carry=key;step();
