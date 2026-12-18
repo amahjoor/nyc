@@ -36,6 +36,18 @@ function street({queue=1,width=10,at=12,bike=false,hired=false,hurry=false}={}){
   return {sim,cars,actor,lead,edge,opposing,x,step};
 }
 
+test('a driver angled towards a parked car completes a clear sweeping turn without cutting through it',()=>{
+  for(const sign of [-1,1]){
+    const {lead,actor,x,step}=street({at:5.92});
+    lead.x=x-.70*sign;
+    lead.angle=.453*sign;
+    actor.x=lead.x+3.7*sign;
+    actor._kerb=true;
+    step(4,car=>assert.ok(!car._bypass));
+    assert.ok(lead.z>8 && Math.abs(lead.x-x)<.2);
+  }
+});
+
 test('a file of ordinary drivers passes a stranded cyclist or empty car and rejoins its block',()=>{
   for(const bike of [true,false]){
     const {cars,step,x,edge}=street({queue:3,bike});

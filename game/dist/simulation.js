@@ -29,7 +29,7 @@ import { fitTrafficLanes, fittedOffset } from './traffic-lanes.js';
 import { StreetObjects, roadsidePost } from './street-objects.js';
 import { steerHiredCab } from './ride-driving.js';
 import { linkApproaches,junctionSpeed,distanceToEnd } from './traffic-junction.js';
-import { planTrafficTurn,cornerStation,cornerTarget,guideTraffic } from './traffic-steering.js';
+import {clearsKerb, planTrafficTurn,cornerStation,cornerTarget,guideTraffic} from './traffic-steering.js';
 import { closingRoom,crossingLimit,followingSpeed,trafficSpeed } from './traffic-motion.js';
 import { TrafficNeighbours } from './traffic-neighbours.js';
 import { GRADE, isTunnelRoad, measure, roadLevelAt, trafficAtHeight } from './road-level.js';
@@ -3786,6 +3786,10 @@ export class Simulation {
         }
       }
       if (along > 0 && along < sight && across < 1.95) {
+        if(guided && other.parked && car.speed<3.1 && clearsKerb(car,other,edge.angle,curvature)){
+          desiredSpeed=Math.min(desiredSpeed,2.6);
+          continue;
+        }
         if(car._merge?.committed && other.parked){
           // The merge already reserved enough room to pull out. A stopped
           // car cannot pivot away from the old lane without rolling first.

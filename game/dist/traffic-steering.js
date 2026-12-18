@@ -66,6 +66,37 @@ export function guideTraffic(car,target,delta,dt){
   return Math.tan(car._steering)/wheelbase;
 }
 
+// A driver partway around an oblique turn can be looking directly
+// at a parked car in the *next* row. Only release the brake if the
+// steered arc clears the full length of that vehicle on the way past.
+export function clearsKerb(car,other,angle,curvature){
+  const yaw=Math.atan2(Math.sin(angle-car.angle),Math.cos(angle-car.angle));
+  if(yaw*curvature<=0 || Math.abs(yaw)<.065 || Math.abs(curvature)<.02)return false;
+  const sin=Math.sin(angle),cos=Math.cos(angle),dx=other.x-car.x,dz=other.z-car.z;
+  if(Math.abs(dx*cos-dz*sin)<2.2 || Math.abs(dx*sin+dz*cos)>10)return false;
+  const sx=Math.sin(other.angle),sz=Math.cos(other.angle);
+  const halfWidth=c=>(c.identity?.asset?.design?.W??1.94)*.5;
+  const axle=c=>(c.identity?.asset?.design?.L??4.7)*.5-halfWidth(c);
+  const radius=(halfWidth(car)+halfWidth(other)+.19)**2;
+  const ours=axle(car),theirs=axle(other);
+  let x=-dx,z=-dz,heading=car.angle;
+  const settle=yaw/curvature;
+  for(let d=.42;d<=13;d+=.42){
+    const next=car.angle+curvature*Math.min(d,settle);
+    x+=.42*Math.sin((heading+next)*.5);
+    z+=.42*Math.cos((heading+next)*.5);
+    heading=next;
+    const tx=Math.sin(heading)*ours,tz=Math.cos(heading)*ours;
+    for(let i=-1;i<=1;i++){
+      const u=x+tx*i,v=z+tz*i;
+      const k=Math.max(-theirs,Math.min(theirs,u*sx+v*sz));
+      if((u-k*sx)**2+(v-k*sz)**2<radius)return false;
+    }
+    if(x*sin+z*cos>4.5)break;
+  }
+  return true;
+}
+
 function movement(sim,car,edge,lane,steps,guided){
   // Inspecting a booked route must not consume any of it.
   const next=car.hired?car._route[steps]:edge.to.edges.length && sim._pickNextEdge(car,edge,lane);
