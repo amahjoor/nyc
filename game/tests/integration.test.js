@@ -3528,6 +3528,31 @@ test('the player can aim and fire a pistol from both perspectives indoors',async
     assert.ok(officer.health<100);
     assert.equal(sim.police.shots.at(-1).hit,true);
 
+    // Leave the body in this shop and aim downward across it. The
+    // second impact must stop before the floor, without replaying a
+    // death or counting the same person twice. Keep time frozen so
+    // both shots have exactly the same target.
+    if(!officer.dead)sim.police.hitByShot(officer,'head');
+    assert.ok(sim.police.downOfficers.includes(officer));
+    const [baseX,baseZ]=roomPoint(plan,-1,4.8);
+    Object.assign(officer,{x:baseX,z:baseZ,angle:Math.atan2(-plan.tz,plan.tx)});
+    Object.assign(officer.reaction,{grounded:true,angle:Math.PI/2,side:1,forward:0,recover:0});
+    const hits=officer.wounds,fall=officer.reaction;
+    const reports=[],record=sim.offence;
+    sim.offence=function(kind,detail){reports.push(kind);return record.call(this,kind,detail);};
+    const origin=new THREE.Vector3(p.x,p.y+1.47,p.z);
+    const direction=new THREE.Vector3(x,view.floor+.33,z).sub(origin).normalize();
+    p.fireWait=0;
+    assert.ok(sim.fire({origin,direction,muzzle:origin.clone().addScaledVector(direction,.31)}));
+    app.frames(1,0);
+    const follow=sim.police.shots.at(-1);
+    assert.ok(follow.hit && follow.ty>view.floor+.18);
+    assert.equal(officer.wounds,hits);
+    assert.equal(officer.reaction,fall);
+    assert.equal(sim.police.downOfficers.filter(o=>o===officer).length,1);
+    assert.deepEqual(reports,['gunfire']);
+    sim.offence=record;
+
     // With the same active room and loaded city, a visible target outside
     // must remain reachable through the pane, even near the muzzle.
     const paneA=Math.min(1.2,plan.width/2-.36);

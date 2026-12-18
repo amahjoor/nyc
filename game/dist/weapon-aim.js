@@ -41,7 +41,8 @@ function cylinder(origin, ray, base, up, length, radius, range) {
 function actorContact(origin,ray,actor,radius,range) {
   const height=actor.look?.height || actor.height || 1.76;
   const r=actor.reaction, heading=actor.heading ?? actor.angle ?? 0;
-  const angle=r?.fall ? r.angle*(1-Math.min(1,(r.recover || 0)/1.5)) : actor.clip==='lying' ? Math.PI/2 : 0;
+  const angle=r?.fall ? r.angle*(1-Math.min(1,(r.recover || 0)/1.5)) :
+    actor.clip==='lying' || actor.dead && !actor.sitting && !actor.vehicleSeat ? Math.PI/2 : 0;
   const side=r?.side ?? 0, forward=r?.forward ?? -1, lean=Math.sin(angle);
   const up={x:lean*(side*Math.cos(heading)+forward*Math.sin(heading)),y:Math.cos(angle),
     z:lean*(forward*Math.cos(heading)-side*Math.sin(heading))};
@@ -108,7 +109,11 @@ export function nearestShotActor(origin, direction, range, people, officers, pos
   for (const [actors, officer, radius] of [[people, false, .32], [officers, true, .33]]) {
     for (const actor of actors) {
       // A guest (guest-cast.js) is somebody real: a shot passes them by.
-      if (actor.player || actor.guest || actor.gone || actor.dead || actor.health <= 0) continue;
+      if (actor.player || actor.guest || actor.gone) continue;
+      // Health is also zero on hidden/retired actors. Only an actual
+      // body stays solid, for as long as its owner keeps it in the scene.
+      const bodyOnly=Boolean(actor.dead || actor.contactActor?.dead);
+      if (!bodyOnly && actor.health<=0) continue;
       const x=actor.x-origin.x, y=(actor.y || 0)+(actor.rideLift || 0)-origin.y, z=actor.z-origin.z;
       const along=Math.max(0,Math.min(nearest,x*direction.x+y*direction.y+z*direction.z));
       if((x-along*direction.x)**2+(y-along*direction.y)**2+(z-along*direction.z)**2>9)continue;
@@ -122,7 +127,7 @@ export function nearestShotActor(origin, direction, range, people, officers, pos
       }else contact=actorContact(origin, direction, actor, radius, nearest);
       if (!contact || contact.distance >= nearest) continue;
       nearest = contact.distance;
-      hit = { actor, officer, ...contact };
+      hit = { actor, officer, bodyOnly, ...contact };
     }
   }
   return hit;

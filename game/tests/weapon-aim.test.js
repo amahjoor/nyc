@@ -81,7 +81,7 @@ test('glass guards and display cases pass shots through their panes and retain s
   assert.equal(fire(.988,1.3).panes.length,1,'the case post stops the shot after the guard');
 });
 
-test('a living fallen NPC can be hit along the body, with open air above it',()=>{
+test('a fallen NPC stops impacts before and after death, with open air above the body',()=>{
   const npc={x:0,y:2,z:5,heading:0,state:'down',hp:0,look:{height:1.8},
     reaction:{fall:true,side:1,forward:0,angle:Math.PI/2}};
   const ray={x:0,y:0,z:1};
@@ -90,7 +90,12 @@ test('a living fallen NPC can be hit along the body, with open air above it',()=
   assert.equal(fire(1.1,2.32).zone,'torso');
   assert.equal(fire(.32,2.32).zone,'legs');
   assert.equal(fire(0,3.5),null);
+  assert.equal(fire(1.1,2.32).bodyOnly,false);
   npc.dead=true;
+  assert.equal(fire(1.1,2.32).bodyOnly,true);
+  assert.equal(fire(1.1,2.32).zone,'torso');
+  assert.equal(fire(0,3.5),null);
+  npc.gone=true;
   assert.equal(fire(1.1,2.32),null);
 });
 
@@ -105,4 +110,44 @@ test('a shot entering a shop resolves the visible replica and stops at indoor co
   assert.equal(fire(1.65).actor,undefined);
   room.things.push({a:2.8,b:1,w:1,d:.1,h:2,solid:true});
   assert.equal(fire(1.3).actor,undefined);
+});
+
+test('a visible fallen person takes a downward impact before the paving or shop floor from each side',()=>{
+  const plan={x:0,z:0,tx:1,tz:0,nx:0,nz:-1,width:12,depth:10,things:[]};
+  const body={x:-.83,y:5,z:4,angle:0,dead:true,health:0,reaction:{fall:true,side:1,forward:0,angle:Math.PI/2}};
+  for(const indoor of [false,true])for(const police of [false,true]){
+    const view={plan,floor:5,actors:police?[]:[body]};
+    body.room=indoor?view:null;
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      const ray={x:.8*Math.sin(a),y:-.6,z:.8*Math.cos(a)};
+      const eye={x:-2*ray.x,y:6.46,z:4-2*ray.z};
+      const cast=()=>traceShopShot(eye,ray,6,{views:indoor?[view]:[],streetBlocked:(x,y)=>y<=5,
+        people:indoor||police?[]:[body],officers:police?[body]:[]});
+      const hit=cast();
+      assert.equal(hit.actor,body);
+      assert.equal(hit.bodyOnly,true);
+      assert.equal(hit.officer,police);
+      assert.ok(hit.distance<2.2);
+      body.gone=true;
+      const floor=cast();
+      assert.ok(!floor.actor && floor.solid && Math.abs(floor.distance-1.46/.6)<.01);
+      body.gone=false;
+    }
+  }
+});
+
+test('a drawn body uses its submitted bones, including a replica, without casting a standing shadow',()=>{
+  const body={x:0,y:0,z:2,dead:true,sceneId:52,clip:'fallBack'};
+  const other={x:0,y:0,z:4};
+  const low={base:{x:.48,y:.18,z:2},up:{x:1,y:0,z:0},length:.72,radius:.14,bone:'pelvis',span:.62,inset:.05,zone:'torso'};
+  const shoot=(x,y)=>nearestShotActor({x,y,z:0},{x:0,y:0,z:1},5,[other,body],[],p=>p===body?[low]:null);
+  assert.equal(shoot(.87,.18).bodyOnly,true);
+  assert.equal(shoot(0,.18).actor,other);
+  assert.equal(shoot(0,1.43).actor,other);
+  for(const key of ['guest','player','gone']){
+    body[key]=true;
+    assert.equal(shoot(.87,.18),null);
+    delete body[key];
+  }
 });

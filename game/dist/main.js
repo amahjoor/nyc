@@ -2359,8 +2359,8 @@ function shotFired(event) {
   const room=sim.room, view=room ? sim.doorway : null;
   const direction=event.sight?.direction ?? new THREE.Vector3(Math.sin(event.angle),0,Math.cos(event.angle));
   const muzzle=event.sight?.muzzle ?? anchor.clone().addScaledVector(direction,.35);
-  const officers=onlineCity?.replica ? [] : police.officers.concat(police.fieldOfficers);
-  const uniformed=new Set([...officers,...police.downOfficers]);
+  const officers=onlineCity?.replica ? [] : police.officers.concat(police.fieldOfficers,police.downOfficers);
+  const uniformed=new Set(officers);
   const people=[...(crowd?.people || []),...shotFigures].filter(figure=>{
     const actor=figure.contactActor || figure;
     return !figure.player && !uniformed.has(actor) && !actor.abandoned && !(actor.absentUntil>sim.elapsed);
@@ -2459,7 +2459,11 @@ function shotFired(event) {
   }else if(result.distance<GUN.range-.01){
     carSmoke?.impact(impact.x,impact.y,impact.z,ray.x,ray.y,ray.z,result.metal?'metal':'wall');
   }
-  if(result.actor?.onlinePeer){
+  if(result.bodyOnly){
+    // The impact and gunshot still happen. Never reapply damage, reset
+    // a fall, bill a second offence, or send a duplicate multiplayer hit.
+    hitMark.pending=null;hitMark.kill=false;hitMark.down=false;hitMark.until=sim.elapsed+.12;
+  }else if(result.actor?.onlinePeer){
     // Another player takes the round in their own game (lobby.js). The reticle says it landed.
     const rival=result.actor;
     onlineLobby.hit(rival.onlinePeer,'shot',Math.round(ray.x*1000)/1000,Math.round(ray.z*1000)/1000,zone);
