@@ -16,6 +16,8 @@ import {wineMerchant} from './wine-merchants.js';
 import {planNails} from './nail-studios.js';
 import { useRoomShade } from './shop-daylight.js';
 import { buildMenu } from './menu-board.js';
+import {planCore} from './core-layout.js';
+import {buildCore} from './core-room.js';
 import {checkoutScreens,attachTill} from './checkout-display.js';
 import {checkoutAxes} from './checkout-model.js';
 import {cupLabels} from './cup-art.js';
@@ -154,7 +156,7 @@ const STYLES = {
 };
 
 /** Whether a street front has a room to walk into: a kind of place that has one, with four metres of building behind its door. */
-export const hasRoom = (front, inside = () => true) => Boolean(roomKind(front.place)) && roomDepth(front, inside) >= 4;
+export const hasRoom = (front, inside = () => true) => Boolean(front.place.core) || Boolean(roomKind(front.place)) && roomDepth(front, inside) >= 4;
 
 /**
  * Lay out a place's room. `front` is its street front (places.js);
@@ -168,6 +170,7 @@ export const hasRoom = (front, inside = () => true) => Boolean(roomKind(front.pl
  * @returns {null | {name, kind, style, x, z, tx, tz, nx, nz, width, depth, things, staff, seats, wall, floor, light}}
  */
 export function planRoom(front, inside = () => true, neighbors = []) {
+  if(front.place.core)return planCore(front);
   const place = front.place, kind = roomKind(place);
   if (!kind) return null;
   // As deep as the building goes behind the door, within reason.
@@ -288,6 +291,7 @@ function furnishPlan(front,width,depth,seed,kind,venue){
 
 /** Build a room as it stands in the world, its floor at height `y`. Returns a group; dispose() frees it. */
 export function buildRoom(room, y = 0, { streetView = false, furnishings = null } = {}) {
+  if(room.core)return buildCore(room,y,furnishings);
   const releaseShade=useRoomShade(room);
   const group = new THREE.Group(); group.name = `Inside ${room.name}`;
   const position = [], color = [], tone = new THREE.Color();

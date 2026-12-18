@@ -120,7 +120,8 @@ function glassFlight(kit,room,floor){
 
 export function gallery(kit,room){
   const {m,lights}=kit,{design,gallery:g}=room.core;
-  const {width,depth,ceiling}=room,half=width/2;
+  const {width,depth}=room,half=width/2;
+  const ceiling=design==='cube'?room.core.entryY-.43:room.ceiling;
   const wooden=design==='atrium' || design==='garden';
   m.box(0,-.102,-depth/2,width,.204,depth,wooden?0xe3c9a4:0xd0cfc9,wooden?OAK:STONE);
   const flat=design==='canopy',bank=design==='bank',foundry=design==='foundry',hall=design==='warehouse';

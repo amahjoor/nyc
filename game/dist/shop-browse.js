@@ -4,6 +4,7 @@ import {facePoint,floorAt,followRoute,shopAisle} from './room-walk.js';
 // Heights are measured from the store floor. Customers can reach out to
 // inspect a label or just watch something moving behind glass.
 const heights={
+  coreTable:.935,
   stacks:1.362,stockBay:1.36,bookcase:1.274,bookBay:1.25,bookTable:.93,
   trainSet:.979,buildingBlocks:1.007,discountRack:1.092,tableSetting:.947,
   pegboard:1.451,paintChips:1.38,paintBay:1.191,partsDrawers:1.107,hardwareRack:1.172,
@@ -16,6 +17,7 @@ const lookOnly=new Set(['tank','trainSet','showcase','displayBed','dressForm','b
 const feature=new Set(['tank','trainSet','bike','paintChips','bookTable','testerBar','tableSetting','displayBed']);
 
 export function shopDisplays(room){
+  if(room.core)return room.core.entryY===0?room.things.filter(t=>t.shape==='coreTable'):[];
   if(!['library','variety','books','toys','pets','bikes','furniture','housewares','cosmetics','hardware','florist',
        'optician','pharmacy','electronics','pawn','secondhand','tailor','copyshop','postoffice'].includes(room.place.kind))return [];
   return room.things.filter(t=>t.solid && t.face && heights[t.shape] && t.b>1.18);

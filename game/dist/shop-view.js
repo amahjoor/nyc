@@ -164,6 +164,7 @@ function inFrame(ax,az,bx,bz,low,high,bounds,padding){
 export function seesStreet(view,camera,bounds=null) {
   if(view.liftCab)return false;
   const {plan:r,floor}=view, eye=camera.position;
+  if(r.core)return r.core.design!=='cube' || eye.y>floor+r.core.entryY-.49;
   const local=roomLocal(r,eye.x,eye.z), half=r.width/2;
   // Mirrors can see outside even when the eye is turned to the back.
   // Apartments and showrooms can have higher windows than store glass.

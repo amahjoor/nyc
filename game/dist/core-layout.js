@@ -30,6 +30,7 @@ export function planCore(front){
   }
   function table(a,b,across,along,type,index=0){
     const top=fixture('coreTable',a,b,across,along,.838,{type,index});
+    top.face=across>along?[0,-1]:[-1,0];
     if(type!=='phones')return top;
     const wide=across>along;
     const count=Math.max(3,Math.round(Math.max(across,along)/.58));
@@ -99,6 +100,7 @@ export function planCore(front){
     }
     forum(1.42,depth-4.03,6);
     forum(1.42,depth-2.56,6);
+    for(const a of [-5.331,5.331])for(const b of [10.785,19.34])fixture('coreColumn',a,b,.72,.72,4.76);
     // Reserve the central lift on both levels.
     guard(0,HELIX.b,2.26,2.26,0,HELIX.rise+2.55);
   }else if(hasTrees){
@@ -108,6 +110,12 @@ export function planCore(front){
   if(pickup){
     fixture('serviceDesk',-6.5,depth-2.44,5.94,.9,.892);
     staff.push({a:-6.45,b:depth-1.47,da:0,db:-1});
+  }
+  const sideStart=mobile?8.1:fifth?2.98:1.51;
+  const span=depth-1.456-sideStart;
+  for(const s of [-1,1]){
+    const bay=fixture('coreCabinet',s*(half-.189),sideStart+span/2,.378,span,2.99);
+    upper.push({...bay,y:1});
   }
   if(post || wtc){
     const flight=post?POST:OCULUS_STAIR;
@@ -135,7 +143,7 @@ export function planCore(front){
   if(plan.core.gallery){
     const {start,end,half,a=0}=plan.core.gallery;
     const walls=[-1,1].map(s=>({a:a+s*half,b:(start+end)/2,w:.094,d:end-start,h:1.09,solid:true}));
-    plan.core.balcony={width,depth,things:[...upper.filter(t=>t.y===plan.core.gallery.rise),...walls]};
+    plan.core.balcony={width,depth,things:[...upper.filter(t=>t.y===plan.core.gallery.rise || t.shape==='coreCabinet'),...walls]};
   }
   if(fifth)plan.core.lower={width,depth,things:things.filter(t=>t.shape!=='coreRail')};
   if(!pickup){

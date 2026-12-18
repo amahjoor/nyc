@@ -158,7 +158,7 @@ export function roomRayDistance(room, origin, direction, range) {
 }
 
 export function shopWindowPanes(room) {
-  const half = room.width/2;
+  const half = (room.core?.span??room.width)/2;
   return [-1,1].flatMap(side => {
     const panes = [], front = (edge,start,end) => panes.push({
       id:`front:${side}${edge}`,a0:side*start,b0:.04,a1:side*end,b1:.04,
