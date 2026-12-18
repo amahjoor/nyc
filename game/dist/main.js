@@ -3612,6 +3612,17 @@ function drawOfficers(dt,p,extras){
     body.setWound(officer.wound);
     body.pose(fitted);
     if(!r && (officer.grip || officer.cuffing))assistDriver(body,officer);
+    else if(!r && !model.long && !officer.aiming && officer.radio?.start && officer.radio.until>sim.elapsed){
+      // The left hand crosses to the shoulder mic while making the call.
+      const t=sim.elapsed-officer.radio.start;
+      const weight=THREE.MathUtils.smoothstep(Math.min(t,officer.radio.until-sim.elapsed),0,.21);
+      const shoulder=body.bones[rig.index.get('upperarm_r')];
+      const hand=body.bones[rig.index.get('hand_l')];
+      hand.localToWorld(supportPalm.copy(gripOffset));
+      shoulder.getWorldPosition(handGoal);
+      handGoal.x+=Math.sin(officer.angle)*.12;handGoal.z+=Math.cos(officer.angle)*.12;handGoal.y-=.035;
+      reachWithHand(body,'l',gripOffset,supportPalm.lerp(handGoal,weight));
+    }
     if(model.long)continue;
     if(!gun) continue;
     gun.visible=Boolean(officer.aiming && !officer.cuffing && !r);

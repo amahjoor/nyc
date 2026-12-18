@@ -832,6 +832,13 @@ export class WorldSounds {
     }
     for (const officer of sim.police?.officers || []) {
       const d = distance(officer,p),stop=sim.police.roadside;
+      const radio=officer.radio;
+      if(radio?.start && !radio.spoken && radio.until>sim.elapsed && !officer.reaction && !officer.dead && d<24 &&
+          (!enclosed || officer.room && officer.room.plan===sim.room)){
+        radio.spoken=true;
+        this.say(officer,radio.text,true,undefined,undefined,[8]);
+        continue;
+      }
       if(stop?.id===officer.id && stop.stage==='order' && !enclosed && stop!==this.spokenStop){
         this.spokenStop=stop;
         this.say(officer,'Driver, step out of the car. Keep your hands where I can see them.',true,undefined,undefined,[8]);

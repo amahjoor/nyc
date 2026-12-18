@@ -1518,3 +1518,33 @@ test('deliberate surrender lowers the weapon and brings a covering unit to the s
   assert.ok(lead && Math.hypot(lead.x-p.x,lead.z-p.z)<.92);
   assert.equal(sim.health,100);
 });
+
+test('a struck beat officer calls real backup around the corner and moves back in after the impact',()=>{
+  const sim=alone(new Simulation(grid({roads:[]}))),p=sim.player,police=sim.police;
+  sim.moves=true;
+  const patrol={id:'patrol',activity:'patrol',sworn:true};
+  const unit=(id,x,z)=>({id,x,z,y:p.y,heading:Math.PI,unit:'patrol',post:{x,z,unit:patrol,post:'street'}});
+  const beat=unit('beat',p.x,p.z+1.1),other=unit('corner',p.x+56,p.z+4);
+  police.fieldOfficers.push(beat,other);
+  const a=patrolAt(sim,12,-15),b=patrolAt(sim,60,0),c=patrolAt(sim,-100,10);
+  const pos=sim.cars.map(t=>[t.x,t.z]);
+  assert.ok(police.strike(p.x,p.z,0,1,p.y,false,beat));
+  assert.equal(police.calls.length,0);
+  assert.equal(police.stars,2);
+  assert.equal(police.officers.length,2);
+  const [victim,help]=police.officers;
+  assert.ok(victim.radio && help.fieldActor===other && victim.fieldActor===beat);
+  assert.deepEqual([help.x,help.z],[other.x,other.z]);
+  assert.ok(police.responding(a) && police.responding(b) && !police.responding(c));
+  assert.deepEqual(sim.cars.map(t=>[t.x,t.z]),pos);
+  advance(sim,.35);
+  const gap=Math.hypot(victim.x-p.x,victim.z-p.z);
+  advance(sim,.72);
+  assert.ok(victim.radio.start>0 && victim.sees && !victim.returning);
+  assert.ok(Math.hypot(victim.x-p.x,victim.z-p.z)<gap);
+  // A target acquired before a post hands over to pursuit is still an
+  // officer when the second contact frame resolves.
+  const hp=victim.health;
+  assert.ok(police.strike(p.x,p.z,0,.2,p.y,false,beat));
+  assert.ok(victim.health<hp && !beat.fear);
+});

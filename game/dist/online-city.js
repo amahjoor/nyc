@@ -182,8 +182,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       }else if(kind==='shot'){
         applyNpcShot(figure,{x:dx,z:dz},zone);
       }else if(kind==='strike'){
-        if(sim.police.officers.includes(actor) || sim.police.fieldOfficers.includes(actor))sim.police.strike(source.x,source.z,dx,1,source.y,false,actor);
-        else crowd.strike(source.x,source.z,dx,{target:actor,y:source.y,time:sim.elapsed,bystanders:[actor]});
+        if(!sim.police.strike(source.x,source.z,dx,1,source.y,false,actor))crowd.strike(source.x,source.z,dx,{target:actor,y:source.y,time:sim.elapsed,bystanders:[actor]});
       }
     },
     advance(dt) {

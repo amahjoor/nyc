@@ -87,6 +87,7 @@ export class Police {
     this.encounters?.finish();
     this.state = 'clear';
     this.fieldOfficers = [];
+    this.aidUntil=0;
     this.lastKnown = null;
     this.evade = 0; this.evadeTotal = 0; this._travelCredit=0;
     this.searchTime = 0; this.chaseTime = 0; this.fleeTime = 0;
@@ -438,12 +439,43 @@ export class Police {
     // escalates the same call while keeping the actual entrance as its goal.
     const urgent = kind==='hitOfficer' || kind==='officerDown' || kind==='killing' || kind==='gunfire';
     this.report(at,localResponse && !urgent,!spec.minor,known,view);
+    if(kind==='hitOfficer' || kind==='officerDown')this._callBackup(record);
     if(urgent && view){
       this.lastKnown={x:view.plan.x,z:view.plan.z};
       this.searchTime=0;
       this._lookAt=0;
     }
     if (message) sim._say(message);
+  }
+
+  // A patrol officer has a radio. A second assault during the same
+  // incident can reach another car, even if the first is already here.
+  _callBackup({at,view,impactTarget,kind}){
+    const sim=this.sim;
+    if(this.aidUntil>sim.elapsed && kind!=='officerDown')return;
+    this.aidUntil=sim.elapsed+5;
+    this._lookAt=0;
+    this._dispatch(true);
+    // Radio reaches around a corner. Retain the street position and
+    // identity of a real officer instead of creating one at the report.
+    const target=view?.plan??at;
+    let nearby=null,best=82;
+    for(const actor of this.fieldOfficers){
+      if(actor.absentUntil>sim.elapsed || actor.downUntil>sim.elapsed || actor.dead || actor.reaction ||
+          actor.post?.unit?.sworn===false || actor.post?.post==='case' || actor.post?.unit?.activity==='boat' ||
+          Math.abs((actor.y??at.y)-at.y)>4)continue;
+      const d=distance(actor,target);
+      if(d<best){best=d;nearby=actor;}
+    }
+    if(nearby)this._respondFromPost(nearby);
+    let caller=this.officers.includes(impactTarget) && !impactTarget.reaction?.fall ? impactTarget : null;
+    if(!caller)caller=this.officers.find(o=>!o.reaction && !o.exiting && distance(o,at)<25);
+    if(caller){
+      const text=kind==='officerDown'?'Officer down! I need a bus and another unit.':
+        view?'Send me another unit. Inside the store.':
+        this.patrols.size?'Central, send another car to my location.':'Central, I need backup here!';
+      caller.radio={until:sim.elapsed+2.5,text};
+    }
   }
 
   /** Calls that have got through. */
@@ -1038,7 +1070,7 @@ export class Police {
     const exiting = officer.roomExit || this.searchRoom !== view || !this._assigned(officer), away = distance(officer,player);
     const sees = !exiting && officer.sees && this._roomSeesPlayer(officer);
     const shooting = !this.surrendering && chase && sees && (stars>=3 || (stars===2 && (this.armed || player.armed)));
-    officer.aiming = !officer.cuffing && sees && (shooting || speed<3.2 && away<8);
+    officer.aiming = !officer.cuffing && sees && (shooting || !(officer.radio?.until>sim.elapsed) && speed<3.2 && away<8);
     const at = roomLocal(plan,officer.x,officer.z), aisle = shopAisle(view);
     if(exiting)this._planExit(officer,view,at);
     if(officer.landing && (exiting || !shooting || officer.cuffing || sim.elapsed>officer.landing.until ||
@@ -1199,6 +1231,10 @@ export class Police {
       const away = distance(officer, player);
       officer.closing=lead===officer;
       officer.cuffing=officer.closing && away<=1.18;
+      if(officer.radio && !officer.radio.start && officer.radio.until>sim.elapsed){
+        officer.radio.start=sim.elapsed;
+        officer.radio.until=sim.elapsed+1.6;
+      }
       // Left behind with no car to go back to.
       if (away > 150) { this._board(officer, car); continue; }
       if (officer.room) { this._insideOfficer(officer,dt,chase,stars,speed);this._takeKnee(officer,dt,false); continue; }
@@ -1257,7 +1293,7 @@ export class Police {
         target = player;
         if (shooting && officer.sees) { hold = OFFICER.hold; officer.aiming = true; }
         else if (driving) hold = 2.6;
-        if(!officer.cuffing && officer.sees && !driving && speed<3.2 && away<8) officer.aiming=true;
+        if(!officer.cuffing && !(officer.radio?.until>sim.elapsed) && officer.sees && !driving && speed<3.2 && away<8) officer.aiming=true;
         if(officer.closing){hold=.74;officer.aiming=false;}
         else if(!officer.sees && !driving)hold=.65;
       } else if (checking || this.searchTime < 3) { target = this.lastKnown; hold = 1.5; }
@@ -1403,7 +1439,8 @@ export class Police {
 
   strike(x, z, angle, power = 1, y=this.sim.player.y, low=false, target, clip='hitChest') {
     let officer=target===undefined ? this.meleeTarget(x,z,angle,y)
-      : (this.officers.includes(target) || this.fieldOfficers.includes(target)) && !(target.health<=0) ? target : null;
+      : (this.officers.includes(target) || this.fieldOfficers.includes(target)) && !(target.health<=0)
+        ? target : this.officers.find(o=>o.fieldActor && o.fieldActor===target && o.health>0);
     if (officer && (!low || officer.reaction?.fall)) {
       if(this.fieldOfficers.includes(officer))officer=this._respondFromPost(officer);
       const force=power*(this.sim.fitness?.impact??1);
@@ -1414,7 +1451,7 @@ export class Police {
         {fall,rest:officer.health<=0 ? Infinity : .35,clip,lift:fall ? .5 : 0});
       if (target && !reaction.fall) reaction.time=reaction.poseLead=.045;
       if (officer.health <= 0) this._down(officer, 'Officer down. Requesting backup.', 1);
-      else this.offence('hitOfficer', { impactTarget:officer, x: officer.x, z: officer.z, message: 'You hit a police officer.' });
+      else this.offence('hitOfficer', { impactTarget:officer, x: officer.x, z: officer.z, message: 'Officer requesting backup.' });
       return true;
     }
     return false;
@@ -1502,7 +1539,7 @@ export class Police {
     this.warningHeat = 0; this.warningUntil = 0;
     this.localResponse = false;
     this.localResponders = null;
-    this.patrols.clear();
+    this.patrols.clear();this.aidUntil=0;
     this._seen = false;
     for (const car of this.sim.cars) if (car.type === 'police') {
       car._sees = false; car._goal = null;
