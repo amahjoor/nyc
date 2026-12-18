@@ -98,8 +98,9 @@ export function aroundPeople(view,others,start){
     for(const p of obstacles){
       const u=p.x-x,v=p.z-z,t=len?Math.max(0,Math.min(1,(u*dx+v*dz)/len)):0;
       if((u-t*dx)**2+(v-t*dz)**2>=p.r*p.r)continue;
-      // A person already shoulder to shoulder can always step away.
-      if(a===start && t===0 && len>0)continue;
+      // A walk can start inside the planning margin. The first waypoint
+      // must get all the way out or every subsequent edge will be closed.
+      if(a===start && t===0 && len>0 && (u-dx)**2+(v-dz)**2>=p.r*p.r)continue;
       return false;
     }
     return true;

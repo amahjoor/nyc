@@ -1057,8 +1057,21 @@ export class Police {
       if (stairs?.turn) route.push(roomLocal(plan,...stairs.point(0,0)));
       route.push(stairs ? roomLocal(plan,...stairs.point(stairs.toe+.36,0)) : DOOR_APPROACH);
       officer.roomExit = route;
+      // Choose a clear side of the counter before committing to a
+      // narrow aisle. The witness may still be waiting at the other end.
+      if(route[0]===DOOR_INSIDE)officer.roomRoute=this._aisleDetour(officer,view,at,DOOR_INSIDE);
     }
     return officer.roomExit[0];
+  }
+
+  _aisleDetour(officer,view,at,goal) {
+    const {sim}=this,others=peopleInRoom(view,officer);
+    for(const p of [sim.player,...this.officers,...this.responders.people]){
+      if(p!==officer && !canStepOver(p) && Math.abs(p.y-officer.y)<1.5 && !others.includes(p))others.push(p);
+    }
+    if(!others.length)return null;
+    const open=aroundPeople(view,others,at),path=shopAisle(view).route(at,goal,open);
+    return path && {goal,until:sim.elapsed+12,open,path};
   }
 
   // Response crews use the same connected aisles, doors and stairs in
@@ -1072,12 +1085,8 @@ export class Police {
       let route=officer.roomRoute;
       if(blocked){
         officer.retryAisle=sim.elapsed+1.5;
-        const others=peopleInRoom(view,officer);
-        for(const p of [sim.player,...this.officers,...this.responders.people]){
-          if(p!==officer && !canStepOver(p) && Math.abs(p.y-officer.y)<1.5 && !others.includes(p))others.push(p);
-        }
-        const open=aroundPeople(view,others,at),path=aisle.route(at,goal,open);
-        if(path)route=officer.roomRoute={goal,until:sim.elapsed+12,open,path};
+        const alternate=this._aisleDetour(officer,view,at,goal);
+        if(alternate)route=officer.roomRoute=alternate;
       }
       if(!route || route.until<=sim.elapsed || Math.hypot(route.goal.a-goal.a,route.goal.b-goal.b)>.6){
         route=officer.roomRoute={goal,until:sim.elapsed+.5,path:aisle.route(at,goal)};

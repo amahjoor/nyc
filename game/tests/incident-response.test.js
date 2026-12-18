@@ -5,7 +5,7 @@ import {Simulation} from '../dist/simulation.js';
 import {sendResponseCar,atResponseStop,parkResponseCar,leaveResponseStop} from '../dist/incident-vehicles.js';
 import {workPosition,reachPosition} from '../dist/incident-walk.js';
 import {carryAisle,carryStreet,handles,stepLitter,HALF} from '../dist/stretcher.js';
-import {ShopDoor,crossesFixture,DOOR} from '../dist/room.js';
+import {ShopDoor,crossesFixture,roomPoint,roomLocal,DOOR} from '../dist/room.js';
 import {hasDriver} from '../dist/vehicle-damage.js';
 import {needsTransport} from '../dist/incident-reports.js';
 
@@ -309,6 +309,28 @@ test('a folded sling can get behind the Spring Street bakery counter in single f
   assert.ok(phases.has('investigation-examining') && phases.has('recovery-loading'));
   assert.ok(p.transported);
   assert.equal(s.police.responders.teams.length,0);
+});
+
+
+test('investigators take the long exit when a witness is already waiting or moves into a narrow aisle',()=>{
+  for(const dt of [.05,.045,1/30,1/60,.01])for(const arrives of [0,1.1]){
+    const {s,v}=atBakery(-1.5);
+    const place=(a,b)=>{const [x,z]=roomPoint(v.plan,a,b);return {x,y:0,z};};
+    const actor={...place(-.21,2.74),room:v,angle:0,heading:0,phase:0,clip:'idle',time:0};
+    s.police.responders.people=[actor];
+    Object.assign(s.player,place(-1,.48));
+    const dest=place(0,-3);
+    let around=false;
+    while(s.elapsed<11 && actor.room){
+      s.elapsed+=dt;
+      if(s.elapsed>=arrives)Object.assign(s.player,place(-2.68,1.13));
+      reachPosition(s.police,actor,dest,null,1.78,dt,.25);
+      const {a}=roomLocal(v.plan,actor.x,actor.z);
+      if(a>2.8)around=true;
+      assert.ok(Math.hypot(actor.x-s.player.x,actor.z-s.player.z)>.62);
+    }
+    assert.ok(around && !actor.room,`exit at dt ${dt}, arrival ${arrives}`);
+  }
 });
 
 test('a witness in the shorter aisle can stay put through interviews and a carry through the other opening',()=>{
