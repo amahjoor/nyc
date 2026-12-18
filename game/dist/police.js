@@ -970,7 +970,7 @@ export class Police {
   }
 
   /** Let the street path bring the officer to the bottom of the steps first. */
-  _approachRoom(officer, view, dt) {
+  _approachRoom(officer, view, dt, pace=OFFICER.search) {
     const plan = view.plan;
     if (officer.entrance?.view !== view) {
       const stairs = shopStairRoute(plan,view.entry?.stairs,roomLocal(plan,officer.x,officer.z));
@@ -979,7 +979,7 @@ export class Police {
     const entry = officer.entrance, next = entry.path[entry.at];
     const [x,z] = roomPoint(plan,next.a,next.b);
     if (!entry.at && next !== DOOR_INSIDE && distance(officer,{x,z})>.27) return {x,z};
-    if (this._roomStep(officer,view,next,OFFICER.search,dt)) entry.at++;
+    if (this._roomStep(officer,view,next,pace,dt)) entry.at++;
     if (roomLocal(plan,officer.x,officer.z).b>=.17) {
       officer.room = view;
       officer.entrance = null;
@@ -1023,19 +1023,34 @@ export class Police {
     const shooting = chase && sees && (stars>=3 || (stars===2 && (this.armed || player.armed)));
     officer.aiming = !officer.cuffing && sees && (shooting || speed<3.2 && away<8);
     const at = roomLocal(plan,officer.x,officer.z), aisle = shopAisle(view);
-    if (exiting && !officer.roomExit) {
-      const stairs = view.entry?.stairs, route = [];
-      if (at.b>=.65 || Math.abs(at.a)>=.24) route.push(DOOR_INSIDE);
-      if (stairs?.turn) route.push(roomLocal(plan,...stairs.point(0,0)));
-      route.push(stairs ? roomLocal(plan,...stairs.point(stairs.toe+.36,0)) : DOOR_APPROACH);
-      officer.roomExit = route;
-    }
+    if(exiting)this._planExit(officer,view,at);
     if(officer.landing && (exiting || !shooting || officer.cuffing || sim.elapsed>officer.landing.until ||
        Math.hypot(at.a-officer.landing.a,at.b-officer.landing.b)<.18))officer.landing=null;
     const goal = exiting ? officer.roomExit[0] : officer.landing ||
       (sees ? roomLocal(plan,player.x,player.z) : this._searchGoal(officer,view,at,aisle));
     const hold = sees ? (shooting && !officer.cuffing ? 4.3 : 1.05) : 0;
     const pace = sees && !officer.landing ? clamp((away-hold)*3,0,5) : OFFICER.search;
+    if(this._walkInside(officer,view,at,goal,pace,dt) && exiting && !officer.room)return;
+    if (sees && officer.speed<1) officer.angle += turnDelta(officer.angle,Math.atan2(player.x-officer.x,player.z-officer.z))*(1-Math.exp(-12*dt));
+    this._officerFire(officer,dt,shooting,away,false,speed);
+  }
+
+  _planExit(officer,view,at) {
+    const plan=view.plan;
+    if (!officer.roomExit) {
+      const stairs = view.entry?.stairs, route = [];
+      if (at.b>=.65 || Math.abs(at.a)>=.24) route.push(DOOR_INSIDE);
+      if (stairs?.turn) route.push(roomLocal(plan,...stairs.point(0,0)));
+      route.push(stairs ? roomLocal(plan,...stairs.point(stairs.toe+.36,0)) : DOOR_APPROACH);
+      officer.roomExit = route;
+    }
+    return officer.roomExit[0];
+  }
+
+  // Response crews use the same connected aisles, doors and stairs in
+  // both directions, regardless of which task sent them to the address.
+  _walkInside(officer,view,at,goal,pace,dt) {
+    const sim=this.sim,aisle=shopAisle(view);
     let next = goal;
     if (pace>.05 && goal.b>=0 && !aisle.clear(at,goal,.18)) {
       const route = officer.roomRoute;
@@ -1047,19 +1062,15 @@ export class Police {
       next = path?.[0];
     } else officer.roomRoute = null;
     if (next && pace>.05) {
-      const arrived = this._roomStep(officer,view,next,pace,dt);
-      if (exiting && next===goal && arrived) {
+      if(!this._roomStep(officer,view,next,pace,dt) || next!==goal)return false;
+      if(officer.roomExit?.[0]===goal){
         officer.roomExit.shift();
-        if (!officer.roomExit.length) {
-          officer.room = officer.roomExit = officer.roomGoal = officer.roomRoute = officer.checkedRoom = null;
-          return;
-        }
+        if(!officer.roomExit.length)officer.room=officer.roomExit=officer.roomGoal=officer.roomRoute=officer.checkedRoom=null;
       }
-    } else {
-      officer.speed = officer.stride = 0;
+      return true;
     }
-    if (sees && officer.speed<1) officer.angle += turnDelta(officer.angle,Math.atan2(player.x-officer.x,player.z-officer.z))*(1-Math.exp(-12*dt));
-    this._officerFire(officer,dt,shooting,away,false,speed);
+    officer.speed=officer.stride=0;
+    return false;
   }
 
   _streetStep(officer, target, wanted, dt) {
