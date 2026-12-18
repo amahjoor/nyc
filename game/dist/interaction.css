@@ -188,7 +188,7 @@ body:has(.phone:not([hidden])) .interaction {
 }
 /* Keep the last line, reply choices and input together when the phone
    rotates or the on-screen keyboard changes the available height. */
-#street-choices { max-height:min(215px,28dvh); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:2px; }
+#street-choices { flex:none; max-height:min(215px,28dvh); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:2px; }
 #street-compose { flex:none; }
 @media (max-width:720px) and (orientation:portrait) {
   #interaction.conversation:has(#street-talk:not([hidden])) { max-height:min(65dvh,520px); }
