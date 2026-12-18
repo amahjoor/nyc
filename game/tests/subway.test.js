@@ -398,6 +398,70 @@ test('a car wall blocks boarding, open doorways preserve position along the plat
   j.z=39;j.walk(1,0,-1.18);assert.equal(j.onTrack,false);
 });
 
+test('E climbs to a free platform landing and stops there, including at both track ends',()=>{
+  const network=createSubway(data),station=network.stations.find(s=>s.name==='Prince St');
+  const [x,z,kind,stop]=station.entrances.find(e=>e[2]===0);
+  const portal={x,z,y:8,angle:.815,station,kind,stop,open:false};
+  const frame=platformAt(network.table.platforms[stop],portal,8);
+  function make(start,x=TRAIN_X){
+    const sim=new Simulation({roads:[],buildings:[],bounds:{minX:-40000,maxX:40000,minZ:-40000,maxZ:40000},
+      spawn:worldPoint(frame,x,TRACK_FLOOR,start),sampleSurface:()=>({elevation:8})});
+    sim.cars=[];
+    const v=sim.subway=network.visit(portal,43200,{sim,$:()=>({}),interaction:{open:false},turnCamera(){},
+      chime(){},resolveExit:()=>portal,stairSurface:()=>null,exit(){sim.subway=null;}});
+    const j=v.journey;
+    j.enterPaidArea();
+    Object.assign(j,{x,z:start,remaining:56});
+    sim.step({},1/60);
+    return {sim,j,v};
+  }
+  for(const start of [2,3.17,16.7,23.31,39.11,40]){
+    const {sim,j,v}=make(start);
+    assert.ok(j.onTrack);
+    v.interact();
+    let lifted=false,seconds=0;
+    while(seconds<5 && (v.guiding || sim.player.move)){
+      sim.step({},1/60);
+      seconds+=1/60;
+      const p=sim.player;
+      if(p.move?.platformPull && p.y>frame.y-.92 && p.y<frame.y-.17){
+        lifted=true;
+        assert.ok(p.move.grip && !p.grounded);
+        assert.ok(Math.abs(p.move.grip.y-frame.y)<1e-6);
+      }
+    }
+    assert.ok(lifted && seconds<4,'climbed from '+start+' to '+[j.x,j.z]+' in '+seconds);
+    assert.ok(!v.guiding && !j.onTrack && !j.aboard && !sim.player.move && sim.player.grounded);
+    assert.ok(Math.abs(j.z-start)<1.6);
+    assert.ok(Math.abs(frame.y-sim.player.y)<1e-4);
+    assert.equal(j.inside,true);
+    assert.ok(j.remaining<55.3);
+  }
+  {
+    const {sim,j,v}=make(9);
+    const clear=j.clearRiders;
+    j.clearRiders=(x,z,...args)=>(x<-3.48 || Math.abs(z-9)>.66) && clear(x,z,...args);
+    v.interact();
+    for(let i=0;i<340 && v.guiding;i++)sim.step({},1/60);
+    assert.ok(!v.guiding && !j.onTrack && Math.abs(j.z-9)>.66,'sidesteps a crowded landing');
+    const away=frame.angle+Math.PI/2;
+    Object.assign(j,{phase:'dwell',remaining:4,duration:8,x:-2.56,z:10});
+    assert.ok(v.cameraReach(away,0,frame.y+1.4)<1,'keep the lens out of the car');
+    Object.assign(j,{phase:'waiting',remaining:20,x:-5.28});
+    assert.ok(v.cameraReach(away,0,frame.y+1.4)<1.51,'keep the lens clear of trackside cable trays');
+  }
+  const {sim,j,v}=make(16,-3.91);
+  sim.endingSeconds=3;
+  j.select(j.options().find(s=>s.pattern.direction===0 && s.pattern.stops[s.index]===stop));
+  j.remaining=3.3;
+  v.interact();
+  let caught=false;
+  for(let i=0;i<122 && !sim.ending;i++){
+    sim.step({},1/60);caught||=!!sim.player.move?.platformPull;
+  }
+  assert.ok(caught && j.impact && sim.ending && !sim.player.move,'train clock continues under the climb');
+});
+
 test('an elevated platform stays above the street on a drive past more than one staircase',t=>{
   const net=createSubway(data),stairs=createSubwayEntrances();
   t.after(()=>stairs.dispose());
@@ -421,6 +485,7 @@ test('an elevated platform stays above the street on a drive past more than one 
 test('the street guide gets around people and benches, walks out of a train and returns control on movement',()=>{
   const subway=createSubway(data),prince=subway.stations.find(s=>s.name==='Prince St');
   for(const [station,x,z,kind,aboard] of [
+    [prince,-5.26,16.3,0],
     [prince,-3.2,39,0],[prince,2.8,20,0],[prince,-1.44,2.3,0],
     [prince,-.43,-20,0],[prince,-5.36,36,0,true],[prince,-5.15,12,0,true],
     [subway.stations.find(s=>s.entrances.some(e=>e[2]===1 && subway.table.platforms[e[3]].structure==='Subway')),0,-12,1],

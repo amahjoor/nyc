@@ -14,7 +14,7 @@ import {fitCars,openDoors} from './subway-car.js';
 import {fitSubwaySeats} from './subway-furniture.js';
 import { paintSubwaySign } from './subway-signs.js';
 import { LANDING, STAIR_END, LIFT_TRAVEL, platformAt, streetPassage, worldPoint } from './subway-space.js';
-import { PLATFORM_EDGE, platformTrainOffset, TRAIN_X, CAR_CENTRES, GATE_Z, fareStation } from './subway-service.js';
+import { PLATFORM_EDGE, TRACK_LADDERS, platformTrainOffset, TRAIN_X, CAR_CENTRES, GATE_Z, fareStation } from './subway-service.js';
 
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 const landing=LANDING;
@@ -98,8 +98,17 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
   const localRails=new THREE.Group();station.add(localRails);
   for(const x of [-5.81,-4.32])box(localRails,0x8a9293,x,-1.05,14,.095,.16,113);
   for(let z=-41;z<69;z+=1.1)box(localRails,0x4d4640,TRAIN_X,-1.18,z,2.15,.13,.23);
-  for(const z of [38.4,39.85])box(station,steel,PLATFORM_EDGE-.07,-.52,z,.09,1.08,.08);
-  for(const y of [-.92,-.60,-.28])box(station,steel,PLATFORM_EDGE-.12,y,39.12,.13,.075,1.5);
+  for(const rung of TRACK_LADDERS){
+    for(const side of [-1,1]){
+      const z=rung+side*.72;
+      box(station,0xf3b52d,PLATFORM_EDGE-.058,-.52,z,.083,1.092,.086);
+      box(station,0x21251e,PLATFORM_EDGE+.225,.033,z,.453,.004,.086);
+    }
+    for(const y of [-.92,-.60,-.28]){
+      box(station,steel,PLATFORM_EDGE-.092,y,rung,.116,.079,1.5);
+      box(station,0xf3b52d,PLATFORM_EDGE-.158,y,rung,.024,.046,1.405);
+    }
+  }
   box(localRails,0x363838,TRAIN_X,-1.36,15,3.6,.36,112);
   const cutCover=new THREE.Group(),vault=new THREE.Group();
   cutCover.name='Cut-and-cover station';vault.name='Second Avenue station vault';

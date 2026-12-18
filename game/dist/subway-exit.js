@@ -1,4 +1,37 @@
-import {DOORS,PLATFORM_EDGE,TRAIN_X} from './subway-service.js';
+import {DOORS,PLATFORM_EDGE,TRAIN_X,atTrackLadder,platformTrainOffset,trainSpans} from './subway-service.js';
+import {worldPoint} from './subway-space.js';
+
+function freeLip(j,z){
+  return z>=2.28 && z<=39.88 && !trainSpans(z,platformTrainOffset(j)) &&
+    j.platformClear(PLATFORM_EDGE+.22,z,.08) && j.platformClear(PLATFORM_EDGE+.73,z,.16);
+}
+
+function trackExit(j){
+  // The platform itself is within reach. A busy landing only calls for
+  // a short walk along the edge, never a trip to the far end of the line.
+  const z=Math.max(2.34,Math.min(39.8,j.z));
+  if(freeLip(j,z))return {x:PLATFORM_EDGE+.65,z};
+  // Check each side of the crowd. Take the first reachable shoulder.
+  for(let i=1;i<=24;i++)for(const side of [-1,1]){
+    const next=z+i*.36*side;
+    if(freeLip(j,next))return {x:PLATFORM_EDGE-.52,z:next};
+  }
+  return null;
+}
+
+export function catchPlatform(j,p,frame,dx,automatic){
+  if(!j.onTrack || !p.grounded || p.move || p.reaction || dx<=0 || j.x<PLATFORM_EDGE-.51)return false;
+  const z=Math.max(2.34,Math.min(39.8,j.z));
+  if(!freeLip(j,z))return false;
+  const ladder=atTrackLadder(j.z);
+  if(!ladder && !automatic && Math.sin(p.angle-frame.angle)<.68)return false;
+  const from={x:p.x,y:p.y,z:p.z},grip=worldPoint(frame,PLATFORM_EDGE+.034,0,z);
+  const to=worldPoint(frame,PLATFORM_EDGE+.73,0,z);
+  p.move={kind:'climb',platformPull:true,t:0,T:ladder?.86:1.14,from,grip,to};
+  p.angle=frame.angle+Math.PI/2;
+  p.speed=p.velocityX=p.velocityZ=p.vy=0;
+  return true;
+}
 
 // Only the platform needs a route around benches and moving passengers.
 // The passage and the train already have continuous local coordinates.
@@ -42,12 +75,13 @@ export function exitPath(j){
 }
 
 export function streetGuide(j){
+  let platformOnly=false;
   let active=false,route=null,door=null,progress=0,last=null;
   function stop(){
-    active=false;route=door=last=null;progress=0;
+    active=platformOnly=false;route=door=last=null;progress=0;
   }
-  function start(){
-    stop();active=true;
+  function start(toPlatform=false){
+    stop();active=true;platformOnly=toPlatform;
     if(j.aboard){
       door=DOORS.filter(z=>z>=2 && z<=40)
         .reduce((a,b)=>Math.abs(a-j.z)<Math.abs(b-j.z)?a:b);
@@ -61,7 +95,7 @@ export function streetGuide(j){
       return {x:j.doorsOpen?PLATFORM_EDGE+.7:TRAIN_X+.5,z:door};
     }
     if(passing || j.z<2)return {x:0,z:j.z-1.8};
-    if(j.onTrack)return {x:j.z<38.6?PLATFORM_EDGE-.5:PLATFORM_EDGE+.7,z:39.25};
+    if(j.onTrack)return trackExit(j);
     if(!last || Math.hypot(last.x-j.x,last.z-j.z)>.12){
       last={x:j.x,z:j.z};progress=0;
     }else if((progress+=dt)>.55){
@@ -82,5 +116,5 @@ export function streetGuide(j){
     const c=Math.cos(angle),s=Math.sin(angle);
     return {...input,moveX:(dx*c+dz*s)*scale,moveZ:(dz*c-dx*s)*scale,run:false,jog:false};
   }
-  return {get active(){return active;},start,stop,steer};
+  return {get active(){return active;},get platformOnly(){return platformOnly;},start,stop,steer};
 }

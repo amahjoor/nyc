@@ -101,8 +101,8 @@ The [city fleet overview](https://home4.nyc.gov/assets/dcas/downloads/pdf/fleet/
 ## Subway and street recoveries
 
 - [x] Turn back on the stairs, at the fare gate and from the far end of the platform. Reach the street again on foot at underground, elevated and lift entrances. Try a transfer and the final stop too.
-- [ ] Get back onto the platform from track level. Check that the hint works from either end and that a stopped train stays solid.
-- [ ] Check a train impact from each direction. Watch for contact, a fall and the player on the ground during the end screen.
+- [x] Press **E** at track level to climb back onto the platform. Try walking into the ledge and the yellow rungs at both ends. Check that **G** continues toward the street and a stopped train stays solid.
+- [x] In first and third person, watch a train arrive from either direction at Prince Street. Look for a route marker, white headlights and red tail lights. On impact the camera pulls back for the roll and keeps the player in frame on the ground. The cab takes inspiration from [Antenna Design’s R211](https://www.antennadesign.com/work/transit/r211-subway-car).
 - [x] Listen for acceleration, coasting, braking and doors. Browser audio check with a shortened PATH approach, one leg and terminal hold, plus tests for both announcement banks, pauses, late loads and missing audio. Try longer rides to check station pronunciation.
 - [ ] Visit several stations and ride a few lines. Look for musicians, short performances and people asking for change. Try tipping and walking past.
 - [ ] Bail from a skateboard. Walk up to the loose board and recover it without accidentally getting back on.

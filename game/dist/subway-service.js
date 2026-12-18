@@ -92,6 +92,8 @@ const laneHalf=z=>clamp(.175+.76*(Math.abs(z-GATE_Z)-.88),.175,1.4);
 export const WAITING_RIDERS=[[-1.15,8.6],[.9,17.4],[-1.6,23.1],[1.25,31.4],[-.55,37.5]];
 export const DOORS=CAR_CENTRES.flatMap(z=>[-6,0,6].map(offset=>z+offset));
 export const TRACK_FLOOR=-1.18, CAR_HALF_LENGTH=9.9;
+export const TRACK_LADDERS=[3.18,39.12];
+export const atTrackLadder=z=>TRACK_LADDERS.some(rung=>Math.abs(z-rung)<=.72);
 const doorAt=z=>z>=2 && z<=40 && DOORS.some(door=>Math.abs(z-door)<=.55);
 export function platformTrainOffset(j){
   if(j.impact)return j.impact.offset;
@@ -100,7 +102,7 @@ export function platformTrainOffset(j){
   if(j.phase==='departing')return sign*74*(1-j.remaining/j.duration)**2;
   return j.phase==='dwell' || j.aboard ? 0 : null;
 }
-function trainSpans(z,offset){
+export function trainSpans(z,offset){
   return offset!==null && z>=CAR_CENTRES[0]-CAR_HALF_LENGTH+offset-.18 &&
     z<=CAR_CENTRES.at(-1)+CAR_HALF_LENGTH+offset+.18;
 }
@@ -176,12 +178,21 @@ export function createSubwayJourney(table,entrance,now) {
         }
         if(!open)nextX=Math.max(PLATFORM_EDGE+.19,nextX);
       }
-      if(this.onTrack && dx>0 && feet<-.22 && this.z<38.4)nextX=Math.min(nextX,PLATFORM_EDGE-.05);
+      const onTrack=this.onTrack,offset=onTrack?platformTrainOffset(this):null;
+      if(onTrack && dx>0 && (trainSpans(this.z,offset) || feet<-.22 && !atTrackLadder(this.z))){
+        nextX=Math.min(nextX,PLATFORM_EDGE-.32);
+      }
       const blocked=this.z>=2 && Math.abs(this.x)>1.4;
       // The mapped city ends at the river. New Jersey has playable
       // transfers behind the fare line and a closed street shutter.
       const limit=this.station.transferOnly?GATE_Z+GATE_CONTACT:-26;
       let nextZ=clamp(this.z+dz,blocked?2:limit,40);
+      // After the last car passes, the newly cleared stretch of track
+      // can be reached on foot. Do not let a runner enter its rear face.
+      if(onTrack && trainSpans(nextZ,offset) && !trainSpans(this.z,offset)){
+        const sign=this.service?.pattern.direction===1?-1:1;
+        if(dz*sign>0)nextZ=this.z;
+      }
       if(Math.min(this.z,nextZ)<=GATE_Z+2.6 && Math.max(this.z,nextZ)>=GATE_Z-2.6 && fareStation(this.station)){
         // The entrance narrows to the gap between the two cabinets. Slide
         // along the edge of the lane without gaining speed or snapping across.

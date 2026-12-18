@@ -1,6 +1,6 @@
 import {trainImpact,stepTrainImpact,impactView} from './subway-impact.js';
 import { payFor, paymentMethod } from './money.js';
-import { FARE, advanceTap, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trackContact, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
+import { FARE, advanceTap, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trainSpans, trackContact, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
 import { JOIN, HALL, LIFT_TRAVEL, localFloor, localPoint, worldPoint, stationFrame, platformFlight, passageStep, platformAt, streetPassage, passage, cabinCamera, trainLeg, turnBetween, clamp } from './subway-space.js';
 import {entranceFlight,raisedFollowDistance,raisedFollowDip,RAISED_EYE} from './subway-entrance.js';
 import {climbStride} from './stair-flight.js';
@@ -8,7 +8,7 @@ import { boardingSeat } from './subway-sitting.js';
 import { takeTransitSeat, rideSeated } from './transit-seat.js';
 import {hallPlan,hallConnection,HALL_GATES} from './oculus-plan.js';
 import {createOculusWalk} from './oculus-walk.js';
-import {streetGuide} from './subway-exit.js';
+import {streetGuide,catchPlatform} from './subway-exit.js';
 import { createSubwayRiders } from './subway-riders.js';
 
 export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit,chime,tapped,view,resolveExit,hubSite=entrance.site,heightAt=()=>entrance.y,stairSurface,turnCamera},tracks) {
@@ -174,6 +174,8 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   function interact(){
     if(hall)return hall.interact();
     if(towardFare || guide.active || transfer?.walking){walkOut();return;}
+    if(sim.player.move?.platformPull)return;
+    if(j.onTrack){guide.start(true);return;}
     if(sim.seat?.subway){sim.stand();return;}
     const seat=seatHere();
     if(seat){takeTransitSeat(sim,j,j.aboard?carFrame:platformFrame,seat,'subway');return;}
@@ -191,7 +193,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   }
   // The fixed-step walker supplies its normal acceleration, facing and jump.
   // Only its supporting floor and the horizontal contact bounds change here.
-  function walk(p,dt){
+  function walk(p,dt,pulling=false){
     if(hall){
       j.update(dt);
       const {floor,out}=hall.walk(p,dt);
@@ -249,7 +251,13 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     // Keep a jump that already cleared the leading arm through its descent.
     const jumpingGate=!p.grounded && (j.hopping || p.y-gateFloor>.76);
     const portal=platformFrame.portal;
-    if(!j.inside && portal.kind!==0 && j.z<JOIN){
+    if(pulling){
+      // The same climb and grip animation used on the street owns the
+      // body. Keep the train and the contact sweep running underneath it.
+      const point=localPoint(platformFrame,p);
+      j.x=point.x;j.z=point.z;
+      if(!p.move && guide.platformOnly)guide.stop();
+    }else if(!j.inside && portal.kind!==0 && j.z<JOIN){
       if(lift===1 && dz<0 && j.z<JOIN-.5)liftTarget=0;
       if(lift===0 && dz>0)liftTarget=1;
       if(lift!==liftTarget){
@@ -267,7 +275,8 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       }
     }else{
       const step=j.aboard?dz:passageStep(j.z,dz,access.length);
-      const hopped=j.walk(dx,step,p.y-platformFrame.y,jumpingGate);
+      const climbing=catchPlatform(j,p,platformFrame,dx,guide.active);
+      const hopped=!climbing && j.walk(dx,step,p.y-platformFrame.y,jumpingGate);
       if(hopped)sim.offence('fare',{x:p.x,y:p.y,z:p.z});
       if(transfer && beforeZ>=2 && j.z<2){
         transfer.walking=true;transfer.d=0;j.x=-j.x;j.z=2;
@@ -279,6 +288,8 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       trainImpact(sim,j,platformFrame,hit);
       return lastFloor=platformFrame.y+TRACK_FLOOR;
     }
+    if(pulling || p.move?.platformPull)return lastFloor=p.y;
+    if(guide.platformOnly && !j.onTrack)guide.stop();
     if(portal.hallGate && !j.inside && dz<0 && j.z<JOIN){
       openHall(portal);
       return lastFloor=portal.hall.y;
@@ -324,8 +335,11 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       prompt.textContent='Walking to fare control · Move or E to stop';
       return;
     }
+    if(sim.player.move?.platformPull){
+      prompt.textContent='Climbing onto the platform';return;
+    }
     if(guide.active){
-      const target=j.aboard?'Exit at the next open doors':j.onTrack?'Walking to the track steps':
+      const target=j.aboard?'Exit at the next open doors':j.onTrack?'Reaching the platform edge':
         transfer?.walking?'Returning to the platform':j.inside?'Walking to fare control':'Walking to the street';
       prompt.textContent=target+' · Move or press E to stop';
       return;
@@ -337,6 +351,9 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       prompt.textContent=j.tap.reach?'Tapping pass':'Fare paid · Walk up to the reader';
       return;
     }
+    if(j.onTrack){
+      prompt.textContent='Tracks · E to climb onto the platform   /   G · Street exit';return;
+    }
     if(transfer){prompt.textContent=(transfer.walking?'Follow the passage to the '+transfer.service.route.name+' platform':'Transfer to '+transfer.service.route.name+' · Walk to the stairs at the end of this platform')+'   /   G · Street exit';return;}
     if(j.station.transferOnly && !j.aboard && !j.onTrack){
       const action=sim.seat?.subway?'Stand':seatHere()?'Sit':'Choose a train';
@@ -344,8 +361,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     }
     const seat=seatAction();
     if(seat && seat!=='EXIT'){
-      prompt.textContent=({SIT:'E · Sit down   /   G · Street exit',STAND:j.aboard && !j.nextPlatform?'Last stop · E to stand':'E · Stand up',
-        STEPS:'Tracks · E to walk to the steps and exit'})[seat]||'E · Walk to street exit';
+      prompt.textContent=({SIT:'E · Sit down   /   G · Street exit',STAND:j.aboard && !j.nextPlatform?'Last stop · E to stand':'E · Stand up'})[seat]||'E · Walk to street exit';
       return;
     }
     const hint=j.notice||hints[j.action]||(j.aboard?'Stay aboard for the next stop':
@@ -361,6 +377,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     const path=transfer?.walking?transfer.path:j.z>=JOIN && j.z<HALL?access:null;
     const along=transfer?.walking?transfer.d:(j.z-JOIN)*access.length/(HALL-JOIN);
     const up=portal.kind===0 && portal.open;
+    const cars=j.aboard?null:platformTrainOffset(j);
     const reach=street?(up?raisedFollowDistance(j.z-JOIN+4.3,pitch):3.5+3*clamp((JOIN-j.z)/4.3,0,1)):3.5;
     for(let d=.08;d<=reach;d+=.08){
       const x=j.x+backX*d,z=j.z+backZ*d;
@@ -375,7 +392,10 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       }else{
         if(street && z<JOIN && eye+Math.sin(pitch)*d>portal.y+1.1)continue;
         const half=z<JOIN?.69:z < -14?1.42:1.77;
-        if(z<2 && Math.abs(x)>half || z>=2 && (x>3.38||x< -7.1||z>40.5))return d-.08;
+        // Allow for the projecting cable banks, signal lamps and the
+        // occupied train envelope, including when looking away from a car.
+        if(z<2 && Math.abs(x)>half || z>=2 && (x>3.38||x< -6.74||z>40.5))return d-.08;
+        if(x<PLATFORM_EDGE+.035 && trainSpans(z,cars))return d-.08;
         const height=eye+Math.sin(pitch)*d-frame.y-localFloor(z,frame.belowGrade===undefined?frame.open:!frame.belowGrade);
         if(!frame.open && z>=JOIN && height>(z< -14?2.02:z<2?3.35:3.85))return d-.08;
       }

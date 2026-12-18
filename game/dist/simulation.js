@@ -3175,6 +3175,10 @@ export class Simulation {
         else {player.cover.x=player.x;player.cover.z=player.z;}
       }
     }
+    if(player.move?.platformPull && this.subway){
+      stepMove(this,dt);
+      return this.subway.walk(player,dt,true);
+    }
     if (stepMove(this, dt) || player.mode !== 'walk') return;
     if(this.subway?.guiding)input=this.subway.steer(input,dt,jumping);
     if (jumping && !player.armed && Number.isFinite(input.aimYaw)) {
@@ -3226,7 +3230,7 @@ export class Simulation {
     if(this.busPassenger){this.busPassenger.walk(player,dt);return;}
     if(this.subway && !this.room){
       const subway=this.subway,floor=subway.walk(player,dt);
-      if(player.reaction?.train)return;
+      if(player.reaction?.train || player.move?.platformPull)return;
       this._fall(player,dt,jumping,floor);
       const headroom=subway.ceiling(floor)-(player.height||1.76);
       if(player.y>headroom && player.vy>0){player.y=headroom;player.vy=0;}
