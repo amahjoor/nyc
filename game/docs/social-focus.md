@@ -21,6 +21,14 @@ Hold the right mouse button (the focus button) with nothing in hand, facing some
 
 The fists no longer come up as soon as somebody is focused. They come up when blows have been thrown in the last four seconds, when the other person has squared up, against another player, and against the police from two stars.
 
+### Joining a table
+
+Focus an occupied table with a free neighboring chair. **E** asks whether you can join. You can also sit down without asking. A busy person can decline. Ignoring a refusal can make things worse. Counter stools are public seats. Look for **G** to answer a guest's opening question or to change the subject. If their food arrives while you're talking, the choices reflect what's actually in front of them. Suggesting a dish before they order can change what the server brings.
+
+In the longer menu, choose a question tied to the person's day or surroundings. For instance, a guest working on a laptop might be subtitling a documentary. Ask about a sound, joke about the job, or dismiss it. You can still apologize after a dig. Check in when you meet again to hear how it turned out. The game saves the outcome under that person's identity. These conversations use authored lines and run locally.
+
+In a restaurant or bar, repeated insults can send someone away or provoke a challenge. **E** backs down. **T** takes the argument outside. Follow through the door and decide whether to fight, defuse it or leave. **G** offers other choices including fighting inside. In the dining room, expect furniture in the way, staff intervention and a possible witness call. Staff can refuse new orders for a minute. The original check still stands.
+
 ### What people do about it
 
 It follows each person's temperament, as their reaction to a gun does (`street-threat.js`).
@@ -54,15 +62,15 @@ It follows each person's temperament, as their reaction to a gun does (`street-t
 - [x] The over-the-shoulder view while focused
 - [x] The longer menu stays reachable with G; E away from focus still opens it
 
+- [x] In a running browser at East Coffee, follow a story, reload the social save, ask for news and test both routes through an argument.
+- [x] Respond to a guest, discuss the meal and use table-specific taunts.
+
 ## Left
 
-- [ ] Nothing here has been looked at in a real browser: the graphics card was in use while it was built. The camera change most needs a look.
 - [ ] A gamepad: the left trigger focuses, but the prompts have no buttons yet
 - [ ] Touch
 - [ ] The player says nothing aloud and makes no gesture
-- [ ] People inside shops
 - [ ] From a vehicle (GTA 6 locks on to pedestrians from the driver's seat)
-- [ ] A taunt has no line of its own for the person taunted: they use the lines they already have for being pestered
 
 ## Sources
 
