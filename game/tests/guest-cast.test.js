@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {GUESTS,guestVenue,guestBill} from '../dist/guest-cast.js';
 import {createHuman} from '../dist/human.js';
 import {lookOf} from '../dist/human-looks.js';
-import {KIT,GUEST_MEMBERS,MEMBERS,OFFICERS,memberInfo,designOf,castAge,guestLook,guestFor,chooseVariant,clothesFor} from '../dist/human-cast.js';
+import {KIT,GUEST_MEMBERS,MEMBERS,OFFICERS,responseAppearance,memberInfo,designOf,castAge,guestLook,guestFor,chooseVariant,clothesFor} from '../dist/human-cast.js';
 import {barberCuts} from '../dist/barber-cuts.js';
 import {nightRoom} from '../dist/nightlife.js';
 import {nearestShotActor} from '../dist/weapon-aim.js';
@@ -17,7 +17,8 @@ const has=(kind,id)=>parts.some(part=>part.kind===kind && part.id===id) || (kind
 
 test('each guest has a number of their own after the uniforms and is drawn as they were made',()=>{
   assert.equal(GUEST_MEMBERS.length,GUESTS.length);
-  assert.ok(GUEST_MEMBERS[0]>OFFICERS.at(-1) && GUEST_MEMBERS.at(-1)===MEMBERS-1);
+  assert.ok(GUEST_MEMBERS[0]>OFFICERS.at(-1) && GUEST_MEMBERS.at(-1)<MEMBERS);
+  assert.deepEqual(GUEST_MEMBERS,[148,149,150,151],'guest contacts retain their saved IDs');
   GUESTS.forEach((guest,i)=>{
     const id=GUEST_MEMBERS[i],info=memberInfo(id);
     assert.equal(info.guest,i);
@@ -127,4 +128,18 @@ test('a shot passes a guest by and stops at the next person',()=>{
   const guest={x:0,y:0,z:3,guest:'che',look:{height:1.78}},other={x:0,y:0,z:6,look:{height:1.7}};
   assert.equal(nearestShotActor(origin,direction,30,[guest],[],null),null);
   assert.equal(nearestShotActor(origin,direction,30,[guest,other],[],null).actor,other);
+});
+
+test('medical and recovery pairs have fitted civilian jackets without inheriting a guest or police role',()=>{
+  const ids=new Set();
+  for(const role of ['medical','examiner','recovery'])for(const seat of [0,1]){
+    const look=responseAppearance('response-23',seat,role);
+    const info=memberInfo(look.member);
+    assert.ok(look.member>GUEST_MEMBERS.at(-1) && look.member<MEMBERS);
+    assert.equal(info.wardrobe,role);assert.equal(info.officer,false);
+    assert.equal(guestFor(look),null);assert.equal(look.outfit,'service');
+    assert.equal(look.member,responseAppearance('response-23',seat,role).member);
+    ids.add(look.member);
+  }
+  assert.equal(ids.size,6);
 });

@@ -23,6 +23,11 @@ export const UNIFORMS = {
   crossing:  {label:'CROSSING GUARD', coat:'#b6ca49', cap:'soft', reflective:true, lightBelt:true},
   academy:   {label:'POLICE ACADEMY', coat:'#51657a', cap:'soft', lightBelt:true},
   services:  {label:'SUPPORT SERVICES', coat:'#525d67', cap:'soft', lightBelt:true},
+  // Civilian jackets share the tailoring and UVs but have their own
+  // insignia and roster. Wearing one does not confer police powers.
+  medical:   {label:'PARAMEDIC', coat:'#116269', cap:'none', lightBelt:true, civilian:true, reflective:true},
+  examiner:  {label:'EXAMINER', coat:'#3c5770', cap:'none', lightBelt:true, civilian:true},
+  recovery:  {label:'RECOVERY', coat:'#374252', cap:'none', lightBelt:true, civilian:true, reflective:true},
 };
 const root='https://www.nyc.gov/site/nypd/bureaus/';
 export const UNIT_SOURCES = {
