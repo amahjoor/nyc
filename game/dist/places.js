@@ -431,7 +431,7 @@ const SQUARE_FOOT = .0929;
 export function frontWidth(place) {
   if (place.area > 0 && ['bodega', 'grocery', 'supermarket', 'pharmacy', 'variety', 'butcher', 'fishmarket', 'produce', 'bakery'].includes(place.kind)) return Math.max(7, Math.min(26, Math.sqrt(place.area * SQUARE_FOOT) * .7));
   if (place.kind === 'supermarket') return 16;
-  if (place.kind === 'club') return 9;
+  if (place.kind === 'club' || place.kind === 'gym') return 9;
   if (['hotel', 'theatre', 'museum', 'hospital', 'courthouse', 'college', 'department', 'cinema'].includes(place.kind)) return 12;
   if (place.group === 'public') return 10;
   return 7;

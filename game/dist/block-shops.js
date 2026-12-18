@@ -2,7 +2,7 @@
 // enter the business register. The survey determines the whole lease, down
 // to the position of the entrance and the back wall.
 import { KIND, roomKind, wallFinder, placeSeed } from './places.js';
-import { roomDepth, builtDepth, fitsOutline, roomsOverlap } from './room-fit.js';
+import { roomDepth, builtDepth, surveyLimit, fitsOutline, roomsOverlap } from './room-fit.js';
 import { frontSegments, reservedSpans } from './street-bays.js';
 
 const trades=[
@@ -69,7 +69,7 @@ export function neighborhoodShops(mapped,footprints,isStreet,focus,homes=null){
     if(existing.some(f=>f.place.fictional))continue;
     const inside=(x,z)=>footprints.at(x,z)===building;
     const reserved=frontSegments(existing);
-    const rooms=existing.filter(f=>f.width>=4).map(f=>({...f,depth:builtDepth(f.maxDepth??13)}));
+    const rooms=existing.filter(f=>f.width>=4).map(f=>({...f,depth:builtDepth(surveyLimit(f))}));
     let previous=null;
     for(const wall of walls(building)){
       const {a,length,tx,tz,nx,nz}=wall;
@@ -146,7 +146,7 @@ export function fitCornerWindows(fronts,footprints,isStreet,focus){
       const depth=builtDepth(maxDepth);
       if(maxDepth<4 || roomDepth(fit,inside)<maxDepth || !fitsOutline(fit,depth))continue;
       const others=byBuilding.get(f.building).filter(g=>g!==f);
-      if(others.some(g=>roomsOverlap(fit,g,depth,builtDepth(g.maxDepth??13))))continue;
+      if(others.some(g=>roomsOverlap(fit,g,depth,builtDepth(surveyLimit(g)))))continue;
       const direction=edge.a===end?1:-1;
       const span={x:end[0],z:end[1],tx:direction*edge.tx,tz:direction*edge.tz,
         length:edge.length,from:0,to:edge.length};

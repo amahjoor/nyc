@@ -1,13 +1,26 @@
 import {roomPoint} from './room.js';
 
-/** How many metres of building lie straight in from a front's door, up to 13. `inside(x, z)` says whether a point is within its building. */
+// Deeper exercise floors still participate in lease splitting and the
+// same footprint checks as every shop sharing the outer shell.
+export function surveyLimit(front){
+  const cap=front.place?.kind==='gym'?24:13;
+  return Math.min(cap,front.maxDepth??cap);
+}
+
+/** How many metres of building lie straight in from a front's door. */
 export function roomDepth(front, inside = () => true) {
   let depth = 0;
   if (front.width < 4) return 0;
   const edge = Math.min(9, front.width) / 2 - .07;
   const lanes = [-edge, -edge / 2, 0, edge / 2, edge];
-  const limit=Math.min(13,front.maxDepth??13);
+  const limit=surveyLimit(front);
   while (depth < limit && lanes.every(a => inside(...roomPoint(front, a, depth + 1)))) depth++;
+  if(front.place?.kind==='gym' && front.building?.polygon){
+    // A light well can fit between the five longitudinal samples.
+    const {building,skew=0}=front;
+    const edges=localEdges(front,[building.polygon,...(building.holes||[])],depth);
+    while(depth>=4 && fit(edges,edge,builtDepth(depth),[[skew,skew]])===undefined)depth--;
+  }
   return depth;
 }
 
@@ -34,7 +47,7 @@ function overlap(a,b,da,db,wa,wb){
     separated(b.nx,b.nz) || separated(b.tx+sb*b.nx,b.tz+sb*b.nz));
 }
 
-export const builtDepth=n=>Math.min(12,n-.4);
+export const builtDepth=n=>n>13?Math.min(23.6,n-.4):Math.min(12,n-.4);
 
 function capDepth(front,limit){
   front.maxDepth=limit;
@@ -51,11 +64,13 @@ export function shareFloor(tenants,inside){
   const sorted=tenants.slice().sort((a,b)=>a.x-b.x || a.z-b.z);
   function limit(f){
     if(!measured.has(f))measured.set(f,roomDepth(f,inside));
-    return Math.min(measured.get(f),f.maxDepth??13);
+    return Math.min(measured.get(f),surveyLimit(f));
   }
   for(let i=0;i<tenants.length;i++)for(let j=0;j<i;j++){
     const a=sorted[i],b=sorted[j];
-    if(Math.abs(a.x-b.x)>36 || Math.abs(a.z-b.z)>36 || !roomsOverlap(a,b,12,12))continue;
+    const da=builtDepth(surveyLimit(a)),db=builtDepth(surveyLimit(b));
+    const span=(da+db)*1.16+10;
+    if(Math.abs(a.x-b.x)>span || Math.abs(a.z-b.z)>span || !roomsOverlap(a,b,da,db))continue;
     const na=limit(a),nb=limit(b);
     if(Math.min(na,nb)<4 || !roomsOverlap(a,b,builtDepth(na),builtDepth(nb)))continue;
     // No allocation can fit two walkable rooms here. These corners
@@ -86,7 +101,7 @@ export function shareFloor(tenants,inside){
 const lean=.55;
 const near=.002;
 
-function localEdges(front,rings){
+function localEdges(front,rings,depth=13){
   const edges=[];
   const project=([x,z])=>{
     const dx=x-front.x,dz=z-front.z;
@@ -97,7 +112,7 @@ function localEdges(front,rings){
     let p=project(ring.at(-1));
     for(const v of ring){
       const q=project(v);
-      if(Math.max(p[1],q[1])>=near && Math.min(p[1],q[1])<=13){
+      if(Math.max(p[1],q[1])>=near && Math.min(p[1],q[1])<=depth){
         edges.push(p[1]<q[1]?[p,q]:[q,p]);
       }
       p=q;
@@ -112,7 +127,7 @@ function roomOutline(peer){
     x+=(peer.skew||0)*z;
     return [peer.x+peer.tx*x-peer.nx*z,peer.z+peer.tz*x-peer.nz*z];
   }
-  const d=peer.maxDepth??13;
+  const d=surveyLimit(peer);
   return [point(-h,0),point(h,0),point(h,d),point(-h,d)];
 }
 
@@ -149,16 +164,16 @@ function fit(edges,half,depth,allowed=[[-lean,lean]]){
 // between the depth samples used by roomDepth.
 export function fitsOutline(front,depth){
   const {building,skew=0}=front;
-  const edges=localEdges(front,[building.polygon,...(building.holes||[])]);
+  const edges=localEdges(front,[building.polygon,...(building.holes||[])],depth);
   return fit(edges,front.width/2-.07,depth,[[skew,skew]])!==undefined;
 }
 
-// Some library lots have a recess behind one end of a wide facade.
+// Some library and gym lots have a recess behind one end of a wide facade.
 // Keep the doorway in its original lease. Project every wall segment,
 // courtyard and adjacent lease onto it and use an uninterrupted span.
-function fitLibrary(front,edges,half){
+function fitRecess(front,edges,half){
   let best;
-  for(let depth=13;depth>=4;depth--){
+  for(let depth=surveyLimit(front);depth>=4;depth--){
     let bays=[[-half,half]];
     for(const [[x,z],[u,v]] of edges){
       if(z>depth)continue;
@@ -190,28 +205,28 @@ export function fitAngledLots(tenants){
   for(const front of tenants){
     if(front.returns?.length || front.skew || front.width<4)continue;
     const {building}=front,half=Math.min(9,front.width)/2;
-    const edges=localEdges(front,[building.polygon,...(building.holes||[])]);
+    const edges=localEdges(front,[building.polygon,...(building.holes||[])],surveyLimit(front));
     // Keep straight rooms and every existing corner entrance unchanged.
     const initial=fit(edges,half-.07,4);
-    const library=front.place?.kind==='library';
-    if(initial===0 || (initial===undefined && !library))continue;
+    const narrowable=front.place?.kind==='library' || front.place?.kind==='gym';
+    if(initial===0 || (initial===undefined && !narrowable))continue;
     let blocked=false;
     for(const other of tenants){
       if(other===front || other.width<4)continue;
       const x=front.x-other.x,z=front.z-other.z;
       const depth=-x*other.nx-z*other.nz;
-      if(depth>near && depth<(other.maxDepth??13) &&
+      if(depth>near && depth<surveyLimit(other) &&
           Math.abs(x*other.tx+z*other.tz-depth*(other.skew||0))<Math.min(9,other.width)/2){
         blocked=true;break;
       }
-      edges.push(...localEdges(front,[roomOutline(other)]));
+      edges.push(...localEdges(front,[roomOutline(other)],surveyLimit(front)));
     }
     if(blocked)continue;
     if(initial===undefined){
-      fitLibrary(front,edges,half);
+      fitRecess(front,edges,half);
       continue;
     }
-    for(let d=13;d>=4;d--){
+    for(let d=surveyLimit(front);d>=4;d--){
       // A tenth of a millimetre accommodates shared survey vertices.
       const s=fit(edges,half-.0001,d);
       if(s===undefined)continue;

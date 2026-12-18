@@ -107,3 +107,29 @@ test('a neighboring lease or a courtyard can block the last bay of a library',()
   assert.equal(front.maxDepth,undefined);
   assert.equal(front.x,0);
 });
+test('gym floor surveys can reach the back of a deep lot and stop before a narrow light well',()=>{
+  const door={width:9,x:0,z:0,nx:0,nz:1,tx:1,tz:0,place:{kind:'gym',id:'west',name:'West Gym'}};
+  const inside=(x,z)=>z>=-28;
+  assert.equal(planRoom(door,inside).depth,23.6);
+  assert.equal(roomDepth({...door,place:{kind:'coffee'}},inside),13);
+  const polygon=[[-5,0],[5,0],[5,-28],[-5,-28]];
+  // The entire shaft fits between the sample points at successive metres.
+  const holes=[[[1,-16.3],[1.2,-16.3],[1.2,-16.7],[1,-16.7]]];
+  const building={polygon,holes};
+  assert.equal(roomDepth({...door,building},inside),16);
+  assert.equal(planRoom({...door,building},inside).depth,15.6);
+});
+
+test('opposing gyms share a deep lease without overlapping or depending on tile order',async()=>{
+  const {shareFloor,furnishedOverlap}=await import('../dist/room-fit.js');
+  function pair(reverse){
+    const a={width:9,x:0,z:0,nx:0,nz:1,tx:1,tz:0,place:{kind:'gym',id:'a',name:'A'}};
+    const b={...a,z:-40,nz:-1,place:{...a.place,id:'b',name:'B'}};
+    shareFloor(reverse?[b,a]:[a,b],()=>true);
+    return [planRoom(a),planRoom(b)];
+  }
+  const [a,b]=pair(false);
+  assert.ok(Math.min(a.depth,b.depth)>18 && a.depth+b.depth<=40);
+  assert.equal(furnishedOverlap(a,b),false);
+  assert.deepEqual(pair(true).map(r=>r.depth),[a.depth,b.depth]);
+});
