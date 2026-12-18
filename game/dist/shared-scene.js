@@ -33,22 +33,26 @@ export function waterState(flags) {
     fill:Math.min(1,(flags>>9&127)/100)} : null;
 }
 
+const serviceUnit=unit=>unit==='medical' || unit==='recovery' || unit==='investigation';
+const responseCar=(type,unit)=>type==='sedan' && serviceUnit(unit);
 export function packCar(car) {
   const id = car.identity;
   return [String(car.id), car.type, round(car.x), round(car.y), round(car.z), round(car.angle,1000),
     round(car.speed), car.color, car.shape || '', id?.make || '', id?.model || '', id?.year || 0,
     car.unit || '', Number(!!car.parked) | Number(!!car._kerb)<<1 | Number(!!car.siren)<<2 |
     Number(!!car.destroyed)<<3 | Number(!!car.driverEjected)<<4 | Number(!!(car.ownRide && car.hired))<<5 | waterFlags(car.flood) |
-    Number(!!(car.type==='police' && car._crewOut && !car.crewDoors))<<16 |
-    Number(!!(car.type==='police' && car._abandoned))<<17, round(car.damage), car.missingDoors || 0,
+    Number(!!((car.type==='police' || responseCar(car.type,car.unit)) && car._crewOut && !car.crewDoors))<<16 |
+    Number(!!(car.type==='police' && car._abandoned))<<17 |
+    (responseCar(car.type,car.unit)?Math.round(31*Math.min(1,Math.max(0,car.rearAccess||0)))<<17:0), round(car.damage), car.missingDoors || 0,
     round(car.doorOpen), doorNumber(car), car.plates || 0, round(car.glassDamage), car.shotGlass || 0, car.brokenGlass || 0, car.rims || '', id?.shape || ''];
 }
 export function validCar(r) {
   return Array.isArray(r) && r.length === 24 && text(r[0],96) && ['sedan','taxi','police'].includes(r[1]) &&
     r.slice(2,7).every(v => finite(v)) && text(r[7],7) && /^#[0-9a-f]{6}$/i.test(r[7]) && r.slice(8,11).every(v => text(v,96)) &&
     finite(r[11],2100) && text(r[12],32) &&
-    // The two crew flags sit above the low 16 vehicle and flood bits.
-    Number.isInteger(r[13]) && r[13]>=0 && r[13]<=(r[1]==='police'?0x3ffff:0xffff) &&
+    // Above the flood bits, patrols have two crew flags. Service vehicles
+    // have one crew flag and five bits of rear door travel.
+    Number.isInteger(r[13]) && r[13]>=0 && r[13]<=(r[1]==='police'?0x3ffff:responseCar(r[1],r[12])?0x3fffff:0xffff) &&
     r.slice(14,22).every(v => finite(v)) && text(r[22],24) && text(r[23],48);
 }
 
@@ -65,7 +69,11 @@ export function packActor(p, member, key, pedestrian=false, driverIndex=-1) {
     typeof p.carry === 'string' ? p.carry : '', key, Number(!!p.dead || (p.contactActor || p).health<=0)];
   const visit=p.sitting ? p.visit : p.clip==='cutHair' && p.serviceOwner;
   const service=visit?.haircut;
-  if(service?.task && visit.item.design?.hair){
+  if(p.responseRole){
+    const grip=p.contact;
+    row.push([l.haircut || '',p.task||'',round(grip?.side,1000),round(grip?.forward,1000),
+      round(grip?.y,1000),round(grip?.engage),round(p.frameTilt,1000)]);
+  }else if(service?.task && visit.item.design?.hair){
     const guest=visit.person,height=seatHeight(visit.seat),crown=service.crown;
     row.push([l.haircut || '',visit.item.design.hair,service.stage,round(Math.max(0,service.task.time)),service.duration,
       height,visit.seat.seatKind,round(crown?.x ?? guest.x),round(crown?.y ?? guest.y+height+.92*(guest.look.height || 1.76)/1.76),
@@ -75,6 +83,17 @@ export function packActor(p, member, key, pedestrian=false, driverIndex=-1) {
 }
 const hairStages=['settling into the chair','combing sections','cutting hair','styling hair','checking the mirror'];
 const hairId=id=>typeof id==='string' && /^[a-z\d_-]{1,64}$/.test(id);
+const responseTasks=['','carry','notes','evidence','photograph','check','survey','treat','interview'];
+const equipmentTypes=['camera','pad','marker','medicalKit','stretcher','transfer','sling','coveredSling','chair','coveredChair'];
+function validResponse(h){
+  return Array.isArray(h) && h.length===7 && (h[0]==='' || hairId(h[0])) && responseTasks.includes(h[1]) &&
+    h.slice(2,4).every(n=>finite(n,.35) && n>=0) && finite(h[4],1.2) && h[4]>=0 &&
+    finite(h[5],1) && h[5]>=0 && finite(h[6],1.58);
+}
+export function validResponseGear(rows){
+  return Array.isArray(rows) && rows.length<=8 && rows.every(r=>Array.isArray(r) && r.length===7 &&
+    text(r[0],96) && equipmentTypes.includes(r[1]) && r.slice(2,6).every(x=>finite(x)) && finite(r[6],1.58));
+}
 function validHaircut(h){
   if(!Array.isArray(h))return false;
   if(h.length===1)return hairId(h[0]);
@@ -102,7 +121,7 @@ export const packCraft = ride => [ride.home.id,round(ride.x),round(ride.y),round
   round(Math.atan2(Math.sin(ride.angle),Math.cos(ride.angle)),1000),round(ride.pitch,1000),
   round(ride.roll,1000),round(ride.speed),round(ride.vy),Number(!!ride.grounded),round(ride.t ?? 0,10000)];
 export function validActor(r) {
-  return Array.isArray(r) && (r.length===19 || r.length===20 && validHaircut(r[19])) && r.slice(0,11).every(v => finite(v,0xffffff)) &&
+  return Array.isArray(r) && (r.length===19 || r.length===20 && (validHaircut(r[19]) || validResponse(r[19]))) && r.slice(0,11).every(v => finite(v,0xffffff)) &&
     Number.isInteger(r[4]) && r[4]>=0 && r[4]<100000 && text(r[11],40) &&
     Number.isInteger(r[15]) && (r[15]<64 || (r[15]&15)===1) && (r[15]>>>DRIVER_SHIFT)<=MAX_CARS &&
     r.slice(12,16).every(v=>finite(v,1e8)) && text(r[16],40) && Number.isSafeInteger(r[17]) && r[17]>0 && [0,1].includes(r[18]);
@@ -114,12 +133,14 @@ export function unpackActor(r) {
   const replicaHaircut=h?.length===11?{style:h[1],stage:h[2],task:{time:h[3]},duration:h[4],headScale:h[10],
     crown:sitting?null:{x:h[7],y:h[8],z:h[9]}}:null;
   const seat=sitting && replicaHaircut?{seatHeight:h[5],seatKind:h[6]}:null;
-  const wounds=(flags>>4)&3;
+  const wounds=(flags>>4)&3,job=h?.length===7?h:null;
   return {sceneId:r[17],pedestrian:!!(flags&8),dead:!!r[18],wounds,wounded:wounds>0,x,y,z,heading,member,look,clip:seat?null:clip,time,phase,stride,
-    seat,replicaHaircut,sitting,cycling:!!(flags&2),subway:!!(flags&4),carry:carry||null,driverIndex:(flags>>>DRIVER_SHIFT)-1};
+    responseRole:!!job,task:job?.[1]||null,contact:job?.[1]==='carry'?{side:job[2],forward:job[3],y:job[4],engage:job[5]}:null,
+    frameTilt:job?.[6]||0,seat,replicaHaircut,sitting,cycling:!!(flags&2),subway:!!(flags&4),carry:carry||null,driverIndex:(flags>>>DRIVER_SHIFT)-1};
 }
 export function validScene(s) {
-  return s && Object.keys(s).every(key=>['cars','actors','air','bikes','doors','glass','equipment','props'].includes(key)) && Array.isArray(s.cars) && s.cars.length<=MAX_CARS && s.cars.every(validCar) &&
+  return s && Object.keys(s).every(key=>['cars','actors','air','bikes','doors','glass','equipment','props','aid'].includes(key)) &&
+    (s.aid===undefined || validResponseGear(s.aid)) && Array.isArray(s.cars) && s.cars.length<=MAX_CARS && s.cars.every(validCar) &&
     Array.isArray(s.actors) && s.actors.length<=MAX_ACTORS && s.actors.every(r=>validActor(r) && (r[15]>>>DRIVER_SHIFT)<=s.cars.length) &&
     Array.isArray(s.bikes) && s.bikes.length<=MAX_BIKES && s.bikes.every(r=>Array.isArray(r) && r.length===7 && r.every(v=>finite(v))) &&
     Array.isArray(s.doors) && s.doors.length<=64 && s.doors.every(r=>Array.isArray(r) && r.length===3 && text(r[0],96) && finite(r[1],2) && finite(r[2],12)) &&

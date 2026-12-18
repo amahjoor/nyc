@@ -49,6 +49,9 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       if(flags&131072 && car._crewOut)sim.police.releaseCar(car);
       car._crewOut=!!(flags&65536);car._abandoned=!!(flags&131072);
     }
+    if(type==='sedan' && (flags>=65536 || car.rearAccess || car._crewOut)){
+      car._crewOut=!!(flags&65536);car.rearAccess=(flags>>>17&31)/31;
+    }
     if(flags&64 || car.flood)receiveFlood(sim,car,waterState(flags));
     // The local step through the door owns both the hinge and the angle. A
     // street or driver report can arrive after that step, just before drawing.
@@ -91,6 +94,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
         bikes:(bikes?.bicycles || []).slice(0,MAX_BIKES).map(b=>[b.x,b.y||0,b.z,b.angle,Number(b.personal),
           (b.owner?.look?.height || 1.76)/1.76,b.owner?.pedal||0]),
         equipment:policeScene.captureEquipment(),
+        ...policeScene.captureResponse?.(),
         glass:[...(fronts?.brokenPanes || [])].flatMap(([key,panes])=>[...panes].map(pane=>[String(key),pane])).slice(-96),
         doors:[...(rooms || [])].filter(v=>Math.abs(v.door.angle)>.008 || Math.abs(v.door.velocity)>.02)
           .slice(0,64).map(v=>[String(v.plan.place.id),v.door.angle,v.door.velocity]),

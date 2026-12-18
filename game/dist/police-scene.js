@@ -23,7 +23,8 @@ export function createPoliceScene(scene, heightAt = () => 0) {
   scene.add(field);
   const sharedEquipment=new Map(), sharedField=new THREE.Group();
   scene.add(sharedField);
-  const showGear=gearDisplay(field);
+  const showGear=gearDisplay(field),showSharedGear=gearDisplay(sharedField);
+  let aid=[];
   let previousPlan;
   const visibleActors=[], deployedIds=new Set();
   function nearestFacing(player,actors,reach){
@@ -90,7 +91,9 @@ export function createPoliceScene(scene, heightAt = () => 0) {
       }
       return rows;
     },
-    drawSharedEquipment(rows,shown){
+    captureResponse(){return aid.length?{aid}:null;},
+    drawSharedEquipment(rows,shown,sharedAid){
+      showSharedGear(sharedAid);
       sharedField.visible=Boolean(rows && shown);
       if(!rows && !sharedEquipment.size)return;
       const keep=new Set();
@@ -124,7 +127,7 @@ export function createPoliceScene(scene, heightAt = () => 0) {
       police.fieldOfficers.length = 0;
       visibleActors.length=0;
       const animals=[];
-      if (!shown){context.physics?.replace('working-animals',animals);return;}
+      if (!shown){aid=[];showGear(aid);context.physics?.replace('working-animals',animals);return;}
       deployedIds.clear();
       for(const officer of police.officers||[])deployedIds.add(officer.id);
       for(const officer of police.downOfficers||[])deployedIds.add(officer.id);
@@ -162,7 +165,8 @@ export function createPoliceScene(scene, heightAt = () => 0) {
         if(actor.exiting)continue;
         visibleActors.push(actor);pedestrians.push(actor);context.bystanders?.push(actor);
       }
-      showGear(gearRows(police.responders?.teams,context.player,extras));
+      aid=gearRows(police.responders?.teams,context.player,extras);
+      showGear(aid);
       context.physics?.replace('working-animals',animals);
     },
     postedNear(player,reach=4){

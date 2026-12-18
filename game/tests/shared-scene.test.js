@@ -78,3 +78,38 @@ test('online shots use the current world position and keep the same actor ID acr
     assert.equal(remote.sceneId,id);
   }finally{crowd.dispose();}
 });
+
+test('a peer sees the patient, carried equipment, grips and moving rear doors and resets all four on departure',()=>{
+  const van={id:'med',unit:'medical',type:'sedan',color:'#eeffee',shape:'van',_crewOut:true,
+    x:2,y:0,z:2,angle:.26,speed:0,rearAccess:.74,parked:true};
+  const grip={side:.227,forward:.239,y:.92,engage:1};
+  const worker={member:152,x:1,y:0,z:1,look:{height:1.72},clip:'walk',responseRole:'medical',task:'carry',contact:grip};
+  const patient={member:31,x:1,y:1,z:2,look:{height:1.76},clip:'stretcherRest',responseRole:'patient',frameTilt:.16};
+  const aid=[['med-lift','stretcher',1,.92,2,3.14,.16]];
+  const env=()=>({policeScene:{captureEquipment:()=>[],captureResponse:()=>worker.task?{aid}:null}});
+  const mock=()=>({cars:[],player:{x:0,y:1,z:0},police:{},streetObjects:new StreetObjects()});
+  const sim=mock(),local=mock();sim.cars=[van];local.cars=[{id:'med'}];
+  const host=createOnlineCity(sim,null,{},()=>worker.task?[worker,patient]:[worker],()=>{},env);
+  const peer=createOnlineCity(local,null,{},()=>[],()=>{},env);
+  const frame=JSON.parse(JSON.stringify(host.capture()));
+  assert.equal(validScene(frame),true);
+  assert.equal(validScene({...frame,aid:Array(9).fill(aid[0])}),false);
+  assert.equal(validScene({...frame,aid:[['id','weird',0,1,2,3,0]]}),false);
+  assert.equal(validScene({...frame,aid:[['id','pad',0,1,2,3,50]]}),false);
+  const bad=JSON.parse(JSON.stringify(frame));
+  bad.actors[0][19][5]=1.5;
+  assert.equal(validScene(bad),false);
+  peer.receive(frame);
+  assert.deepEqual(peer.actors[0].contact,grip);
+  assert.equal(peer.actors[1].frameTilt,.16);
+  assert.deepEqual(peer.replica.aid,aid);
+  assert.equal(local.cars[0]._crewOut,true);
+  assert.ok(Math.abs(local.cars[0].rearAccess-.74)<.02);
+  van.rearAccess=0;van._crewOut=false;worker.task=worker.contact=null;
+  peer.receive(host.capture());
+  assert.equal(local.cars[0]._crewOut,false);
+  assert.equal(local.cars[0].rearAccess,0);
+  assert.equal(peer.replica.aid,undefined);
+  assert.equal(peer.actors[0].task,null);
+  assert.equal(peer.actors.length,1);
+});

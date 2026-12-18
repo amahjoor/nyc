@@ -3826,7 +3826,7 @@ function syncScene(dt,controls,fieldApproach) {
     }
   }
   if(!modelled&&sim.seat&&!eyeView&&!playerBody)extras.push({x:p.x,y:playerFloor,z:p.z,heading:p.angle,sitting:true,seat:sim.seat,look:PLAYER_LOOK,player:true});
-  policeScene.drawSharedEquipment(onlineCity?.replica?.equipment, started && !cityView && !aloft && !traveling);
+  policeScene.drawSharedEquipment(onlineCity?.replica?.equipment, started && !cityView && !aloft && !traveling,onlineCity?.replica?.aid);
   policeScene.drawDetails(!onlineCity?.replica && started && !cityView && !aloft && !traveling, paused || mapOpen ? 0 : dt,
     {ground:groundHeight,physics:sim.streetObjects,blocked:(x,z)=>sim.isBlocked(x,z,.33),people:crowd?.people || [],player:p,waterLevel:WATER_LEVEL,
       bystanders:sim.bystanders,time:sim.elapsed,incident:sim.heat>0 ? sim.police.lastKnown : null},extras,pedestrians,sim.police);
