@@ -1,3 +1,4 @@
+import {prepareCore} from './core-showroom.js';
 import { fitDetails,shopDetails } from './shop-detail.js';
 import { packMesh,unpackMesh } from './mesh-transfer.js';
 
@@ -11,6 +12,7 @@ const layers=['wood','glass','hot'];
 // Each window is built with the room floor at zero, then the whole group
 // follows the measured pavement. Keep fixture indices in the original plan.
 export function prepareFurnishings(plan){
+  if(plan.core)return prepareCore(plan);
   const detail=shopDetails(plan,0),handled=[];
   for(const [i,t] of plan.things.entries()){
     if(fixtureInBatch(t) && detail.draw(t))handled.push(i);
@@ -86,7 +88,7 @@ export function shopWorkshop(
     if(done?.plan!==plan)return null;
     const {data}=done;
     done=null;
-    return unpackFurnishings(plan,data);
+    return plan.core?data:unpackFurnishings(plan,data);
   }
   return {warm,ready,take,dispose:stop};
 }
