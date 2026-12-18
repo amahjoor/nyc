@@ -366,7 +366,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       {name:'Next '+(item.slot==='hair'?'style':'item'),action:'next'},
       {name:'Back to selection',action:'back'},
     ];
-    if(item.edition)options.splice(1,0,{name:'Read a few pages',note:item.author,disabled:!canHandle,action:'read'});
+    if(item.model==='book' && item.edition)options.splice(1,0,{name:'Read a few pages',note:item.author,disabled:!canHandle,action:'read'});
     const track=item.model==='album' && records[item.tile%records.length];
     const listening=track && sim.room.listening;
     if(track){

@@ -150,7 +150,7 @@ export function openInventory(ctx){
       rows.push({name:item.name,note:'Unpaid · $'+line.price.toFixed(2),run:()=>{
         const available=()=>!!bag.pendingStock(item);
         const choices=[
-          ...(item.edition?[{name:'Read',note:item.author,run:()=>interaction.openBook(sim,item,list,available)}]:[]),
+          ...(item.model==='book' && item.edition?[{name:'Read',note:item.author,run:()=>interaction.openBook(sim,item,list,available)}]:[]),
           {name:'Hold in hand',run:()=>bag.presentStock(item,true)},
           {name:'Put back',run:()=>{bag.returnStock(sim.room.place,item);save();}},
           {name:'Back',run:list}
@@ -168,7 +168,7 @@ export function openInventory(ctx){
         const actions=[{name:held?'Put away':'Hold in hand',disabled:!available(),run:()=>{
           if(available() && (held?bag.setHand(null):bag.presentStock(item,false)))save();
         }}];
-        if(item.edition)actions.unshift({
+        if(item.model==='book' && item.edition)actions.unshift({
           name:'Read',disabled:!available(),run:()=>interaction.openBook(sim,item,list,available)
         });
         if(corePhone(item.sku))actions.unshift({

@@ -335,7 +335,7 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     const available=()=>sim.room===room && sim.seat===seat && !sim.ending &&
       player.mode==='walk' && !player.reaction && !player.armed && !player.move &&
       !sim.shopping?.payment && !sim.shopping?.order && !sim.shopping?.eating && valid();
-    if(session || !item.edition || !available())return false;
+    if(session || item.model!=='book' || !item.edition || !available())return false;
     const exit=()=>{
       if(session?.library!==library)return;
       close();

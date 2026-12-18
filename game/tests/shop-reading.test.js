@@ -7,6 +7,7 @@ import {classics} from '../dist/classics.js';
 import {booksForSale} from '../dist/bookseller.js';
 import {ownedStock} from '../dist/shop-stock.js';
 import {browseShop} from '../dist/shop-preview.js';
+import {corePhones} from '../dist/core-products.js';
 import {Shopping} from '../dist/shopping.js';
 import {openInventory} from '../dist/food-counter.js';
 
@@ -89,4 +90,24 @@ test('reading the same copy at the display, before paying and after paying never
   assert.equal(sim.purchases[item.sku],1);
   assert.equal(sim.cash,92-item.price);
   assert.equal(bag.charges(place),0);
+});
+
+test('an edition label on a Core phone never offers a reading action',()=>{
+  const place={core:true,kind:'electronics',id:'core',name:'Core'},item=corePhones[0];
+  const sim={room:{place},player:{mode:'walk'},cash:2000,purchases:{[item.sku]:1}};
+  sim.shopping=new Shopping(sim);
+  const $=key=>{if(key==='shop-mirror')throw Error('no 3D context');return {};};
+  let rows,pick;
+  const interaction={openList(title,items,onPick){
+    rows=items;pick=name=>onPick(items.find(row=>row.name===name));
+  }};
+  const ctx={sim,interaction,$,getLook:()=>({}),available:()=>true};
+  browseShop({...ctx,menu:corePhones,title:place.name});
+  pick(item.name);
+  assert.ok(rows.some(row=>row.action==='unpaid'));
+  assert.ok(!rows.some(row=>row.action==='read'));
+  openInventory(ctx);
+  pick(item.name);
+  assert.ok(rows.some(row=>row.name==='Use this phone'));
+  assert.ok(!rows.some(row=>row.name==='Read'));
 });
