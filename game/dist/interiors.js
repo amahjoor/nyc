@@ -27,6 +27,7 @@ import { buildPharmacyPrint } from './pharmacy-display.js';
 import { buildShopPrint } from './shop-prints.js';
 import { buildShopMirrors } from './salon-mirrors.js';
 import { furnishShopScenes } from './shop-scenes.js';
+import {streetDisplays} from './display-preview.js';
 import { buildShopScenes } from './shop-scene-models.js';
 // Going inside.
 //
@@ -386,6 +387,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
   const details=furnishings??shopDetails(room,y);
   const LEG = '#2a2c30', props = roomProps(room, y, position, color);
   const surfaces=[];
+  const previews=streetDisplays(room,y,position,color);
   const fixturePanes = roomFixturePanes(room);
   const glassPoint = ([a,b,up]) => {
     const [x,z] = roomPoint(room,a,b);
@@ -421,7 +423,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     const { a, b, w, d, h, y: up, color: hex, shape, face } = thing;
     if(!fixtureInBatch(thing))continue;
     // What marks the trade is drawn as itself (room-props.js): an oven, a dressed figure, a case of watches.
-    if (details.draw(thing) || props.draw(thing)) continue;
+    if (details.draw(thing) || previews?.(thing) || props.draw(thing)) continue;
     if (shape === 'bench') {
       // An upholstered seat on a plinth, with a back on the side away from the way it faces.
       box(a, b, w - .04, d - .04, h - .14, up, LEG); box(a, b, w, d, .14, up + h - .14, hex);

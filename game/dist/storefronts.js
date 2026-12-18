@@ -14,6 +14,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { shared } from './gfx-common.js';
 import { ATLAS_CELL_HEIGHT } from './facade.js';
 import { drawDisplayMarks } from './window-display.js';
+import { prepareDisplays } from './display-preview.js';
 import { tradeWindow } from './window-trades.js';
 import { drawWordmark } from './chain-signs.js';
 import { punMode } from './business-puns.js';
@@ -148,6 +149,7 @@ export function signTexture(canvas,context) {
  * `createCanvas` makes the canvas the lettering is drawn on.
  */
 export function createStorefronts({ createCanvas = () => document.createElement('canvas'), scene, roomFor, floorFor, groundAt, clearApproach, physics, populate, workshop=shopWorkshop(), isClosed = () => false, policeUsing = () => false } = {}) {
+  prepareDisplays();
   const mapData = new Uint8Array(MAP_SPAN * MAP_SPAN * 2), nearest = new Float32Array(MAP_SPAN * MAP_SPAN);
   const map = new THREE.DataTexture(mapData, MAP_SPAN, MAP_SPAN, THREE.RGFormat, THREE.UnsignedByteType);
   map.name = 'Whose shop front is where'; map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true;
