@@ -18,6 +18,7 @@ import {fitAngledLots,shareFloor} from './room-fit.js';
  * the register gives no trade name. `group` gathers kinds that look alike
  * from the street.
  */
+import { pastryTrade } from './bakery-trades.js';
 import { businessPun, punMode } from './business-puns.js';
 
 export const KINDS = [
@@ -59,7 +60,7 @@ const FOOD_PERMITS = new Set(['american', 'juice', 'coffee', 'bar', 'club', 'bod
 const RESTAURANT_GROUPS = new Set(['food', 'dining', 'cafe', 'bar']);
 // Bubble-tea chains hold juice, bakery and general restaurant permits.
 // Classify the counter before choosing the room, menu and service crew.
-const TEA_COUNTER=/^(?:(?:gong ?cha|kung ?fu tea|hey ?tea|tiger sugar|vivi bubble tea|tea pulse|chahalo|yaya tea|jooy tea shoppe|i['’]?milky|teado|wanpo|machi machi|moge tee|mixue|matchaful|prince tea house|happy lemon|nai snow|coco fresh tea & juice|tbaar)(?: nyc| usa| new york)?|[\p{L} .'-]+ (?:bubble tea|boba tea|milk tea|boba shop))$/iu;
+const TEA_COUNTER=/^(?:(?:gong ?cha|kung ?fu tea|hey ?tea|tiger sugar|vivi bubble tea|tea pulse|chahalo|yaya tea|jooy tea shoppe|i['’]?milky|teado|wanpo|machi machi|moge tee|mixue|matchaful|prince tea house|happy lemon|nai ?snow(?: tea & bakery)?|coco fresh tea & juice|tbaar)(?: nyc| usa| new york)?|[\p{L} .'-]+ (?:bubble tea|boba tea|milk tea|boba shop))$/iu;
 const PIZZERIA_NAME = /\b(?:pizzas?|pizzeri[ae])\b|^(?:little caesars|domino['’]?s|papa john['’]?s)$/i;
 // Some music venues are listed by the food sold under the same permit.
 // Match the whole registered trade so a name like "Elsewhere Espresso"
@@ -72,6 +73,10 @@ export function facilityKind(kind, name = '') {
     // A shared sign can list a different counter first, e.g. "Fried Chicken & Pizza".
     const primary = name.split(/\s*(?:[&/+]|\band\b)\s*/i, 1)[0];
     if (PIZZERIA_NAME.test(primary) || /\b(?:restaurant|ristorante|trattoria)\b/i.test(primary)) return 'pizza';
+  }
+  if(kind==='bodega'||kind==='grocery'||RESTAURANT_GROUPS.has(KIND[kind]?.group)){
+    const trade=pastryTrade(kind,name);
+    if(trade)return trade;
   }
   // The secondhand dealer licence also covers trade-ins. A repair shop,
   // a phone counter and a vintage boutique can all have that licence.
@@ -110,7 +115,6 @@ export function facilityKind(kind, name = '') {
     if(/^(?:popeyes|kfc|chick-fil-a)\b|\bfried chicken$/i.test(name))return 'chicken';
     if(/^bluestone lane\b/i.test(name))return 'coffee';
   }
-  if((kind==='american'||kind==='coffee') && /^dunkin['’]?(?: donuts?)?(?:\s*#?\d+)?$/i.test(name))return 'donuts';
   if(kind==='bodega' && /\bsushi\b/i.test(name) && !/\b(?:deli|grocer(?:y|ies)|market|shop|mart|supermarket)\b/i.test(name))return 'japanese';
   if (['american', 'bodega', 'grocery'].includes(kind) && /\bcoffee(?: roasters| house| shop| bar)?$/i.test(name) &&
       !/\b(?:bagel|bakery|pizza|sandwich)\b/i.test(name)) return 'coffee';
