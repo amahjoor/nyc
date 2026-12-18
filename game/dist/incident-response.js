@@ -2,7 +2,7 @@ import {responseAppearance} from './human-cast.js';
 import {needsTransport} from './incident-reports.js';
 import {sendResponseCar,atResponseStop,parkResponseCar,leaveResponseStop} from './incident-vehicles.js';
 import {pose,reachPosition,stepPace,workPosition} from './incident-walk.js';
-import {carryAisle,carryStreet,handles,stepLitter} from './stretcher.js';
+import {carryAisle,carryStreet,handles,stepLitter,frameGrip} from './stretcher.js';
 import {crewExits,stepCrewExit,finishExit} from './patrol-exit.js';
 import {roomLocal} from './room.js';
 import {aroundPeople,shopAisle} from './room-walk.js';
@@ -98,6 +98,7 @@ function beginWork(police,team,patient){
   }
   let first;
   for(const a of people){
+    a.task=a.contact=null;
     const witness=police.sim.player;
     a.witness=a.unit==='homicide' && view && police.sim.doorway===view &&
       Math.abs(witness.y-view.floor)<1.4 && roomLocal(view.plan,witness.x,witness.z).b>0 && gap(site,witness)<10 ? witness : null;
@@ -150,7 +151,7 @@ function travel(police,team,dt){
 function returnToCar(team){
   for(const a of team.people){
     a.ready=false;a.footRoute=a.roomRoute=null;
-    a.task=null;
+    a.task=a.contact=null;
   }
   stage(team,'returning');
 }
@@ -203,11 +204,15 @@ function stepCarry(police,team,dt) {
     }
     frame.lift=clamp((time-.52)/1.37);
     if(!frame.loaded && time>=.52)takePatient(police,team);
-    if(frame.lift===1)stage(team,'carrying');
+    if(frame.lift===1){
+      for(const a of people){a.clip='idle';a.from=null;a.fade=0;}
+      stage(team,'carrying');
+    }
   }else if(team.phase==='carrying'){
     arrived=stepLitter(frame,team.path,dt);
   }else{
     frame.load=clamp((time-.64)/1.96);
+    car.rearAccess=clamp((3.25-time)/.58);
     if(time>3.25){
       team.frame=null;team.delivered=true;
       returnToCar(team);return;
@@ -215,8 +220,10 @@ function stepCarry(police,team,dt) {
   }
   const {sim}=police;
   const spots=handles(frame,file.view,(x,z)=>sim.groundHeight(x,z));
+  if(team.phase==='carrying' && gap(frame,car)<6)car.rearAccess=clamp((6-gap(frame,car))/1.45);
   frame.y=(spots[0].y+spots[1].y)/2;
   frame.tilt=Math.atan2(spots[0].y-spots[1].y,gap(spots[0],spots[1]));
+  const grip=frameGrip(frame);
   for(const [i,a] of people.entries()){
     const prev={x:a.x,z:a.z},spot=spots[i],prior=file.view && roomLocal(file.view.plan,a.x,a.z);
     const k=team.phase==='lifting'?clamp(time/.36):1;
@@ -227,8 +234,22 @@ function stepCarry(police,team,dt) {
       if(spot.b<-.3)a.room=null;
     }
     a.task='carry';
-    if(team.phase==='carrying')stepPace(a,prev,dt,frame);
-    else pose(a,frame.lift<.54?'crouch':'reach',dt,team.phase==='loading'?car:frame);
+    if(team.phase==='loading'){
+      const off=carPoint(car,i?.79:-.79,-3.98-i*.44),away=clamp(time/.64);
+      a.x+=(off.x-a.x)*away;a.z+=(off.z-a.z)*away;
+    }
+    a.contact={side:grip.side,forward:grip.forward,y:grip.y+(i?grip.rise:-grip.rise),
+      engage:team.phase==='loading'?1-clamp(time/.52):clamp((time-.17)/.35)};
+    if(team.phase==='carrying' || team.phase==='loading'){
+      stepPace(a,prev,dt,team.phase==='loading'?car:frame);
+    }else{
+      pose(a,'crouch',dt,frame);
+      // The standing pose rises at the same rate as the handles.
+      if(frame.lift>0){
+        a.from='idle';a.fromTime=a.time;
+        a.fade=frame.lift*frame.lift*(3-2*frame.lift);
+      }
+    }
   }
   if(arrived)stage(team,'loading');
 }
@@ -288,6 +309,7 @@ export class IncidentResponse {
   stop(team){
     const {sim}=this.police,{car,file,people}=team;
     if(!team.finished && !car.controlled)car.siren=false;
+    car.rearAccess=0;
     for(const a of people)finishExit(a,car);
     if(car._response){
       if(car._crewOut && !car.destroyed && !car.controlled && !car._driven && !car.slumped && !car.driverEjected && car._edge)

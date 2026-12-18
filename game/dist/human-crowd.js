@@ -44,7 +44,7 @@ export const ATLAS = 512, SHEET_FPS = 15;
 export const STREET_CLIPS = ['idle', 'walk', 'jog', 'sprint', 'sit', ...FURNITURE_CLIPS, 'sitTalk', 'talk', 'hitChest', 'hitHead', 'death', 'guard', ...new Set([...handStrikes,...closeStrikes,...movingStrikes]), ...standingKicks, 'foldBack','reelLeft','reelRight', 'fall', 'flinch', 'knocked', 'lying', 'getUp', 'stumble', 'handsUp', 'cower', 'backAway', 'frozen', 'kneel', 'cuffed', 'cuffing', 'cycle', 'cycleStop', 'horseRide', 'motorRide', 'stretch', 'rowCable', 'cutHair', 'curlWeight', 'giveCash', 'strum', 'aim', 'shoot', 'thrown', 'drive', 'reach', 'pickUp', 'crouch', 'stir', 'chop', 'toss', 'flip', 'lowKick', 'lowSweep', 'pickupKick', ...basketballClips,
   'soccerDefend', 'soccerShuffleLeft', 'soccerShuffleRight', 'soccerTouchLeft', 'soccerTouchRight', 'soccerPass', 'soccerLob', 'soccerTackle', 'soccerSlide', 'soccerThrowIn',
   'soccerKeeperSet', 'soccerKeeperCatch', 'soccerKeeperHigh', 'soccerKeeperHold', 'soccerKeeperThrow', 'soccerKeeperDiveLowLeft', 'soccerKeeperDiveLowRight',
-  'soccerKeeperDiveHighLeft', 'soccerKeeperDiveHighRight', 'soccerPracticeCollect', 'soccerCalfLeft', 'soccerCalfRight', 'soccerShoulderRoll'];
+  'soccerKeeperDiveHighLeft', 'soccerKeeperDiveHighRight', 'soccerPracticeCollect', 'soccerCalfLeft', 'soccerCalfRight', 'soccerShoulderRoll','stretcherRest','slingRest'];
 
 /** Keep body columns first and append the three joints of every digit. */
 export function streetBones(bones) {

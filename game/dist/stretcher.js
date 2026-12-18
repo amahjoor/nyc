@@ -6,6 +6,12 @@ import {treadHeight} from './shop-entrance.js';
 const TURN=Math.PI/8;
 export const HALF=1.08;
 export const COMPACT_HALF=.49;
+export const NARROW_HALF=.42;
+export const litterHeight=frame=>.24+.68*frame.lift;
+export function frameGrip(frame){
+  const compact=frame.half<1,forward=compact?.157:.239,tilt=frame.tilt||0;
+  return {side:compact?.165:.227,forward:forward*Math.cos(tilt),y:litterHeight(frame),rise:forward*Math.sin(tilt)};
+}
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const mix=(a,b,f)=>a+(b-a)*f;
 const sin=Math.sin,cos=Math.cos;
@@ -19,7 +25,7 @@ export function carryAisle(view,patient) {
   // A folded evacuation sling fits service lanes that cannot accept a
   // rigid trolley. Try it only when the full-length stretcher will not fit.
   return aisleFor(view,patient,HALF,.31,.25) ?? aisleFor(view,patient,COMPACT_HALF,.28,.23) ??
-    aisleFor(view,patient,.42,.187,.18);
+    aisleFor(view,patient,NARROW_HALF,.187,.18);
 }
 
 function aisleFor(view,patient,half,width,step){

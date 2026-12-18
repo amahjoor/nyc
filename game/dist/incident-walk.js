@@ -49,17 +49,22 @@ export function pose(actor,clip,dt,face=null) {
   }
   actor.time+=dt;
   actor.fade=Math.max(0,(actor.fade||0)-dt*4.5);
-  if(clip!=='walk' && clip!=='jog')actor.speed=actor.stride=0;
+  if(clip!=='walk' && clip!=='jog' && clip!=='soccerShuffleLeft' && clip!=='soccerShuffleRight')actor.speed=actor.stride=0;
 }
 
 export function stepPace(actor,previous,dt,face=null) {
   const moved=gap(previous,actor);
   actor.speed=moved/dt;actor.stride=Math.min(1,actor.speed/1.3);
-  const clip=actor.speed>2.32?'jog':actor.speed>.07?'walk':'idle';
+  const along=face && moved>.001 ?
+    (Math.sin(actor.heading)*(actor.x-previous.x)+Math.cos(actor.heading)*(actor.z-previous.z))/moved : 1;
+  const across=along!==1 && Math.abs(along)<.45;
+  const left=across && Math.cos(actor.heading)*(actor.x-previous.x)-Math.sin(actor.heading)*(actor.z-previous.z)>0;
+  const clip=actor.speed>2.32?'jog':actor.speed<=.07?'idle':
+    across?(left?'soccerShuffleLeft':'soccerShuffleRight'):'walk';
   const toward=face || moved>.001 && {x:2*actor.x-previous.x,z:2*actor.z-previous.z};
   pose(actor,clip,dt,toward);
   if(clip!=='idle'){
-    actor.time+=moved/(clip==='jog'?3.05:1.4)-dt;
+    actor.time+=(along<-.45?-moved:moved)/(clip==='jog'?3.05:1.4)-dt;
     actor.phase+=moved*3.3;
   }
 }

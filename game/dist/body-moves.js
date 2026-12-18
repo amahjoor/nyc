@@ -387,6 +387,19 @@ export function writeMovements(motion) {
     [.85, flat],
   ] });
   motion.define('lying', { seconds: 2, loop: true, base: 'idle', keys: [[0, flat], [1, { ...flat, '+spine_02': ['x', 2] }]] });
+  // A patient stays between the rails with their hands over their lap.
+  // In a narrow stair chair the hips flex and the lower legs hang down.
+  const carried={
+    hips:['x',-88],spine_01:['x',2],spine_02:[],spine_03:[],Head:['x',11],
+    thigh_l:['x',-8,'z',2],calf_l:['x',12],thigh_r:['x',-7,'z',-2],calf_r:['x',10],
+    upperarm_l:['z',-82,'y',-8],lowerarm_l:['z',-39,'y',-36],
+    upperarm_r:['z',82,'y',8],lowerarm_r:['z',42,'y',34],pelvis:[0,-.8,-.05]
+  };
+  const seatedCarry={...carried,hips:['x',-4],Head:['x',23],pelvis:[0,-.8,-.175],
+    thigh_l:['x',-85,'z',2],calf_l:['x',107],thigh_r:['x',-85,'z',-2],calf_r:['x',105],
+    lowerarm_l:['z',-35,'y',-64],lowerarm_r:['z',38,'y',66]};
+  for(const [id,key] of [['stretcherRest',carried],['slingRest',seatedCarry]])
+    motion.define(id,{seconds:1.6,loop:true,base:'idle',keys:[[0,key],[.78,{...key,spine_02:['x',1.2]}]]});
   motion.define('getUp', { seconds: 1.5, base: 'idle', keys: [
     [0, flat],
     [.45, { hips: ['x', -30], '+spine_01': ['x', 40], thigh_l: ['x', -100], calf_l: ['x', 110], thigh_r: ['x', -84], calf_r: ['x', 96], upperarm_l: ['z', -70, 'y', 30], lowerarm_l: ['y', -10], upperarm_r: ['z', 70, 'y', -30], lowerarm_r: ['y', 10], pelvis: [0, -.66, -.12] }],
