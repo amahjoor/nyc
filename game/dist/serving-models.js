@@ -5,7 +5,7 @@ import {biteModel,biteGeometry,isBite} from './bite-models.js';
 import { kitchen,bake } from './food-kit.js';
 import { dishes } from './food-dishes.js';
 import { drink,drinkIds } from './food-drinks.js';
-import { portionBase,portionLevel,portionKey,isSliceServing } from './food-catalog.js';
+import { portionBase,portionLevel,portionKey,isSliceServing,liftFromPlate } from './food-catalog.js';
 
 const cache=new Map(),poured=new Set(drinkIds);
 const dishOf=base=>base?.startsWith('plate-')?base.slice(6).replace(/^(togo|hand)-/,''):null;
@@ -138,7 +138,23 @@ export function servingLine(start=()=>new Worker(new URL('./serving-worker.js',i
 }
 export const servingReady=servingLine();
 
-export function prepareBite(serving){
-  const key=biteModel(dishOf(portionBase(serving)));
-  if(key)servingReady(key,true);
+export function prepareBite(serving,ready=servingReady){
+  const dish=dishOf(portionBase(serving));
+  if(liftFromPlate(dish)){
+    // Separate the food from the plate while the guest is deciding.
+    // The first active frame needs both the crust and the empty plate.
+    ready(portionKey('plate-hand-'+dish,portionLevel(serving)),true);
+    ready(portionKey('plate-'+dish,0),true);
+    return;
+  }
+  const key=biteModel(dish);
+  if(key)ready(key,true);
+}
+
+// Only queue the next visible portion. Taking one bite also needs a
+// version resting on the plate. Continuing a meal skips that extra bake.
+export function prepareRemainder(base,level,putDown,ready=servingReady){
+  if(level<=0)return;
+  ready(portionKey(base,level),true);
+  if(putDown)ready(portionKey('plate-'+base.slice(11),level),true);
 }

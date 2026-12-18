@@ -2,7 +2,7 @@
 // so both reaches grip the back half and the front edge meets the lip.
 import {isBagel,portionKey} from './food-catalog.js';
 import {tableTarget} from './dining-place.js';
-import {readyServing} from './serving-models.js';
+import {prepareRemainder,readyServing} from './serving-models.js';
 import {minis} from './pastry-specials.js';
 import {Quaternion,Vector3} from './vendor/three.module.min.js';
 import {qaxis,qinv,qmul,qrot,qslerp} from './body.js';
@@ -41,7 +41,7 @@ const profiles={
 // Cache one real point on the newly exposed crust per mesh. An annular
 // bagel and a filled roll can lose the same amount but expose different
 // edges. Read the existing vertices without forcing a serving to bake.
-const edges=new WeakMap();
+const edges=new WeakMap(),preparing=new WeakMap();
 function crust(key,h,fallback){
   const g=readyServing(key);
   if(!g)return new Vector3(fallback,h,0);
@@ -66,6 +66,10 @@ export function fitPlayerPastry(rig,pose,order,elapsed,matrix,props){
   const bite=Math.min(initial-1,Math.floor(t/duration));
   const left=initial-bite,level=2*left/3;
   const phase=t/duration-bite;
+  if(left>1 && preparing.get(order)!==bite){
+    prepareRemainder(base,2*(left-1)/3,!order.finish);
+    preparing.set(order,bite);
+  }
   const held=!(table && setting);
   const plate=held?null:tableTarget(view,table,setting);
   const meal={...plate,pastry:base,seed:.42,level,duration};

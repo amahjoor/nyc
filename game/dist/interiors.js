@@ -7,7 +7,7 @@ import {hotelLobby} from './hotel-lobby.js';
 import {shopCat} from './shop-cat.js';
 import {createSteam,warmth} from './cup-steam.js';
 import {droppedSetting} from './spill-model.js';
-import {prepareBite} from './serving-models.js';
+import {prepareBite,servingReady} from './serving-models.js';
 import {placeFlatware} from './served-flatware.js';
 import {platePosition,seatLedges} from './dining-place.js';
 import {bagelBoard} from './bagel-board.js';
@@ -559,6 +559,11 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     const shape=kind==='mug'?'drinkMug':kind==='packed'?'takeawayCup':'paperCup';
     showProduct(pickup,shape,visible,item,level);
     steamAt(pickup,visible);
+  };
+  // A live ticket usually gives the dish worker several seconds before
+  // the pass needs a mesh. Leave hidden rooms out of the order queue.
+  group.userData.prepareServing=key=>{
+    if(group.visible && key?.startsWith('plate-'))servingReady(key,true);
   };
   group.userData.mealAt=(table,visible,item,level=2,setting)=>showProduct(table,'mealPlate',visible,item,level,setting);
   group.userData.mealRemaining=(table,item,level,setting)=>showProduct(table,'mealPlate',true,item,level,setting);

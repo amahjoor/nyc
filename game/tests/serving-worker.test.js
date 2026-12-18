@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Matrix4, Vector3 } from '../dist/vendor/three.module.min.js';
 import { carriedItems } from '../dist/carried-items.js';
-import { makeServing, servingGeometry, servingLine, dishRadius } from '../dist/serving-models.js';
+import { prepareBite, prepareRemainder, makeServing, servingGeometry, servingLine, dishRadius } from '../dist/serving-models.js';
 
 test('held props upload just the active prefix as people arrive and leave',t=>{
   const props=carriedItems(400);
@@ -166,4 +166,15 @@ test('a hot plate arriving during other work preloads its bite only once',()=>{
   answer();assert.deepEqual(waiting,[]);
   assert.ok(ready(pending)&&ready(second));
   assert.ok(servingGeometry(pending).boundingSphere.radius<.025);
+});
+
+test('a served pastry queues the hand, plate and next portion before contact',()=>{
+  const jobs=[],enqueue=(key,ordered)=>{assert.equal(ordered,true);jobs.push(key);};
+  prepareBite('plate-bagel',enqueue);
+  assert.deepEqual(jobs.splice(0),['plate-hand-bagel','plate-bagel@0']);
+  prepareRemainder('plate-hand-bagel',4/3,true,enqueue);
+  assert.deepEqual(jobs.splice(0),['plate-hand-bagel@'+4/3,'plate-bagel@'+4/3]);
+  prepareRemainder('plate-hand-bagel',2/3,false,enqueue);
+  prepareRemainder('plate-hand-bagel',0,true,enqueue);
+  assert.deepEqual(jobs,['plate-hand-bagel@'+2/3]);
 });

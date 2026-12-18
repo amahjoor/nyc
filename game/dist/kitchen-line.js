@@ -225,6 +225,7 @@ const voice=actor=>actor.spot?.role==='cook' || actor.spot?.role==='deliCook' ||
  * distinct grips, including setting a vessel down to change implements. */
 export function* workSteps(v,worker,item,{kinds=null,label=voice(worker)}={}) {
   const steps=recipeFor(item,v.room.place.kind)||[];
+  if(steps.length)v.view.group?.userData.prepareServing?.(servingFor(item,true));
   const total=steps.reduce((n,step)=>n+step.actions.reduce((sum,act)=>sum+fillWeight(step,act),0),0)||1;
   let last=null,volume=0;
   const frozen=v.room?.finish?.ice && steps.filter(step=>step.at==='scoop' && step.actions.includes('scoop'));
