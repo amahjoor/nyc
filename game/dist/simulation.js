@@ -4001,6 +4001,13 @@ export class Simulation {
       }
     }
     noteBlockage(this,car,leader,blockingWalker,control,dt);
+    // A driver committed to backing up and passing may leave before
+    // their normal queue timer expires. Warn the stationary pedestrian
+    // once, still respecting temperament and the per-driver cooldown.
+    if(car._bypass && blockingWalker && car.blockedForHorn>1){
+      const driver=motorist(car);
+      if(driver.honks && (driver.confronts || driver.patience<7.5))this._driverHorn(car,true);
+    }
     // A stopped queue starts in a wave as each driver sees space open up.
     if (!car.siren && car.speed < .12 && desiredSpeed < .12 && car._wait <= 0) {
       car._launchDelay = .35 + .45 * (1 - pace) + (car.onPhone ? .65 : 0);

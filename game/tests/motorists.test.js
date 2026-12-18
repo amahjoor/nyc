@@ -110,14 +110,35 @@ test('an assisted strike respects a thin wall, a target leaving reach, and the a
 test('an impatient blocked driver honks with a cooldown and only confronts after repeated strikes',()=>{
   const {sim,car}=street(); Object.assign(motorist(car),{honks:true,patience:5,confronts:true});
   Object.assign(sim.player,{x:car.x,z:car.z+3.7,y:0});
+  // A double-parked vehicle on each side takes away the passing gap.
+  for(const side of [-1,1])sim.cars.push({...car,id:'kerb'+side,parked:true,_edge:null,x:car.x+side*3.3,z:car.z+3.7,speed:0});
   for(let i=0;i<12*60;i++)sim.step({},1/60);
   assert.equal(sim.moveEvents.filter(e=>e.kind==='driverHorn').length,1);
+  assert.equal(car.speed,0);
   assert.equal(car.driverEjected,undefined);
   const hit={x:car.x+1.25,z:car.z,angle:-Math.PI/2};
   assert.ok(sim.strikeVehicle(hit,3));assert.ok(!car.driverEjected);
   assert.ok(sim.strikeVehicle(hit,3));assert.ok(car.parked && car.driverEjected);
   sim.strikeVehicle(hit,3);
   assert.equal(sim.moveEvents.filter(e=>e.kind==='driverConfronts').length,1);
+});
+
+test('an impatient driver warns before a pass, a quiet driver steers around without honking',()=>{
+  for(const honks of [false,true]){
+    const {sim,car}=street();
+    Object.assign(motorist(car),{honks,patience:5,confronts:true});
+    const z=car.z+3.7;
+    Object.assign(sim.player,{x:car.x,z,y:0});
+    let reverse=false;
+    for(let i=0;i<12*60;i++){
+      sim.step({},1/60);
+      reverse||=car.speed<-.1;
+      if(Math.abs(car.z-z)<1)assert.ok(Math.abs(car.x-sim.player.x)>1.2);
+    }
+    assert.ok(reverse && car.z>z+5 && !car._bypass);
+    assert.equal(sim.moveEvents.filter(e=>e.kind==='driverHorn').length,Number(honks));
+    assert.equal(sim.health,100);
+  }
 });
 
 test('one driver parks at a free curb, visits the coffee shop, reboards and drives on',()=>{
