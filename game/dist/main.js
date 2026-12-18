@@ -3864,6 +3864,10 @@ function syncScene(dt,controls,fieldApproach) {
     for (const [i,bit] of [1,2].entries()) if ((car.missingDoors & bit) && !(previousDoors & bit)) {
       doorDebris?.detach(mesh.userData.detail.doors[i],car,i === 0 ? 1 : -1);
     }
+    for (const [i,bit] of [32,64].entries()) if ((car.missingDoors & bit) && !(previousDoors & bit)) {
+      const rear=mesh.userData.detail.rearDoors[i];
+      if(rear)doorDebris?.detach(rear,car,i === 0 ? 1 : -1);
+    }
     mesh.userData.missingDoors = car.missingDoors || 0;
     updateCarVisuals(mesh,car,dt,cabin && car.id===cabin.id ? {
       power:cabin.power,outside:!eyeView,rain:eyeView && cabin.roof?gfx.state.rain:0,
@@ -4106,7 +4110,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
     camera.rotation.set(-sightPitch+fall*.3,Math.PI+yaw+lookBackTurn,p.mode==='skate' ? -.24*p.board.lean : 0,'YXZ');
   }
   if(pass && !ending){
-    const side=door.passenger?{side:door.seatSide,along:0}:null;
+    const side=door.passenger?{side:door.seatSide,along:door.seatAlong??0}:null;
     throughDoorCamera(camera,carModels.get(p.move.car),pass,angleDifference(yaw,p.angle-pass.yaw)+lookBackTurn,
       headPitch,playerBody?.rig.height,side);
   }

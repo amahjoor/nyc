@@ -1914,9 +1914,9 @@ export class Simulation {
     const exits=[[2.2*seatSide,seatAlong],[-2.2*seatSide,seatAlong],[2.5,-1.8],[-2.5,-1.8],[0,-3.2],[0,3.2]];
     if(passenger)exits.push([-3.8,0],[-3.8,2],[-3.8,-2],[3.8,0],[3.8,2],[3.8,-2]);
     let spot = null;
-    const throughFront=this.moves && !bailing && seatAlong>=0;
+    const throughDoor=this.moves && !bailing;
     const openings=new Map();
-    if(throughFront)exits.splice(1,0,[1.64*seatSide,-.54],[1.7*seatSide,-.98]);
+    if(throughDoor)exits.splice(1,0,[1.64*seatSide,seatAlong-.54],[1.7*seatSide,seatAlong-.98]);
     for (const [side, front] of exits) {
       const x = car.x + Math.cos(car.angle) * side + Math.sin(car.angle) * front;
       const z = car.z - Math.sin(car.angle) * side + Math.cos(car.angle) * front;
@@ -1928,9 +1928,9 @@ export class Simulation {
       if (unsupported && !bailing) continue;
       if (blocked && !bailing) continue;
       let access;
-      if(throughFront){
+      if(throughDoor){
         const panel=Math.sign(side)||seatSide;
-        if(!openings.has(panel))openings.set(panel,clearDoor(this,car,panel,seatSide));
+        if(!openings.has(panel))openings.set(panel,clearDoor(this,car,panel,seatSide,seatAlong));
         access=openings.get(panel);
         if(!access || !side || !canStepOut(this,car,access,{x,z}))continue;
       }
@@ -1982,14 +1982,14 @@ export class Simulation {
     const theirs=Boolean(car.onlineDriver);
     const seatSide=seat?.side ?? (passenger?-1:1), seatAlong=seat?.along ?? 0;
     if(car.flood)return escapeCar(this,car,seatSide,seatAlong,passenger);
-    const throughFront=this.moves && !bailing && seatAlong>=0;
+    const throughDoor=this.moves && !bailing;
     const spot=this._exitSpot(car,seatSide,seatAlong,passenger,bailing);
     if (!spot) { this._say('Both doors are blocked. Move the car into an open space.'); return false; }
-    const lastSide=car.doorSide;
-    car.doorSide = Math.sign(spot.side) || 1;
-    // Only the front doors have animated panels.
-    car.doorOpen = seatAlong < 0 || (car.missingDoors & doorPanel(car.doorSide)) ? 0 :
-      throughFront ? (lastSide===car.doorSide?car.doorOpen||0:0) : 1;
+    const lastSide=car.doorSide,wasRear=!!car.doorRear;
+    car.doorSide=Math.sign(spot.side)||1;
+    car.doorRear=spot.access?.rear??(seatAlong<0);
+    car.doorOpen=(car.missingDoors & doorPanel(car.doorSide,car.doorRear))?0:
+      throughDoor ? (lastSide===car.doorSide && wasRear===car.doorRear?car.doorOpen||0:0) : 1;
     car.doorHold = bailing ? 3 : .55;
     car.controlled = false;
     car._route = [];
@@ -2005,15 +2005,10 @@ export class Simulation {
     } else {
       if (!theirs) { car.parked = true; car._loose = 0; resetVehicleDynamics(car); }
       Object.assign(player, { x: spot.x, z: spot.z, mode: 'walk', vehicleId: null, transportId: car.transportId || null, speed: 0, velocityX: 0, velocityZ: 0, vy: 0, grounded: true, slide: 0, swing: 0, reaction:null, standing:null });
-      if(throughFront){
+      if(throughDoor){
         const move=player.move=parkedExit(this,car,spot,seatSide,passenger);
         Object.assign(player,move.from);
         player.angle=car.angle;
-      }else if (this.moves) {
-        const from = { x:car.x+seatSide*.38*Math.cos(car.angle)+seatAlong*Math.sin(car.angle), z:car.z-seatSide*.38*Math.sin(car.angle)+seatAlong*Math.cos(car.angle) };
-        player.move = { kind:'getOut', t:0, T:.55, car:car.id, from, to:{ x:spot.x,z:spot.z } };
-        Object.assign(player,from);
-        player.angle = Math.atan2(spot.x-from.x,spot.z-from.z);
       }
     }
     this.updateGrounding();
@@ -2276,9 +2271,12 @@ export class Simulation {
         car.doorHold = Math.max(0, (car.doorHold || 0) - dt);
         if (!car.doorHold) car.doorOpen = Math.max(0, car.doorOpen - 2 * dt);
       }
+      if(!car.doorOpen && car.doorRear && this.player.move?.car!==car.id)car.doorRear=false;
       if (car.doorOpen > .3) {
         const reach = car.doorSide * (.9 + .95 * Math.sin(car.doorOpen * 1.05));
-        const x = car.x + Math.cos(car.angle) * reach, z = car.z - Math.sin(car.angle) * reach;
+        const along=car.doorRear?-.95:0;
+        const x=car.x+Math.cos(car.angle)*reach+Math.sin(car.angle)*along;
+        const z=car.z-Math.sin(car.angle)*reach+Math.cos(car.angle)*along;
         const other = this._nearCar(x, z, .18, car.id, car.y)?.car;
         const obstacle = Math.abs(car.speed) > 4 && this._contact(x, z, .18, false, car.y, car);
         const relativeSpeed = other ? Math.hypot(Math.sin(car.angle)*car.speed-Math.sin(other.angle)*other.speed,
@@ -2644,9 +2642,7 @@ export class Simulation {
     const taken=this.onlineSeats?.(car) || [];
     const seat=nearestPassengerSeat(car,player,info?.phase==='waiting'?[...taken,[1,-.76]]:taken,!!info);
     if(!seat){this._say('Every seat in this car is taken.');return false;}
-    // Only the front panels have hinges. A friend at the wheel keeps both
-    // control and the driver's seat while this player steps in beside them.
-    if(this.moves && seat.along===0)return beginEntry(this,car,seat);
+    if(this.moves)return beginEntry(this,car,seat);
     return this._takeSeat(car,seat);
   }
 

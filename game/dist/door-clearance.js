@@ -5,8 +5,8 @@ import {doorPanel} from './vehicle-damage.js';
 // Sample the moving panel once, at the beginning of an interaction.
 // A post at the latch can limit the opening even when the handle and
 // the player's standing position are both clear.
-export function clearDoor(sim,car,side,seatSide=1){
-  const f=doorFrame(sim,car,side,seatSide),base=car.y??sim.player?.y??0;
+export function clearDoor(sim,car,side,seatSide=1,seatAlong=0){
+  const f=doorFrame(sim,car,side,seatSide,seatAlong),base=car.y??sim.player?.y??0;
   const free=(x,z,r,hardware=false)=>{
     const at=carPoint(car,x,z);
     const probe=hardware?{baseHeight:base+.22,height:Math.max(.55,f.h-.34)}:{baseHeight:base,height:1.7};
@@ -15,7 +15,7 @@ export function clearDoor(sim,car,side,seatSide=1){
     return !other || other===car;
   };
   const full=f.swing;
-  if(!(car.missingDoors & doorPanel(side))){
+  if(!(car.missingDoors & doorPanel(side,f.rear))){
     const length=f.hinge-f.latch;
     const rows=Math.ceil(length/.13),arcs=Math.ceil(length*DOOR_SWING*full/.125);
     sweep: for(let i=1;i<=arcs;i++){
@@ -52,12 +52,12 @@ export function clearDoor(sim,car,side,seatSide=1){
 
 // Look for a clear walking path from the player's actual side of the
 // vehicle. A short jog around a post is preferable to changing doors.
-export function entryPath(sim,car,player,preferred,seatSide,canCross){
+export function entryPath(sim,car,player,preferred,seatSide,canCross,seatAlong=0){
   const c=Math.cos(car.angle),s=Math.sin(car.angle);
   const x=player.x-car.x,z=player.z-car.z;
   const across=x*c-z*s,along=x*s+z*c;
   for(const side of canCross?[preferred,-preferred]:[preferred]){
-    const access=clearDoor(sim,car,side,seatSide);
+    const access=clearDoor(sim,car,side,seatSide,seatAlong);
     if(!access)continue;
     const door=carPoint(car,access.standX,access.standZ);
     const point=(out,forward)=>carPoint(car,side*(access.w+out),forward);

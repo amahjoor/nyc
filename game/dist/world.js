@@ -831,6 +831,14 @@ export function createCar({ unit = 'patrol', type = 'sedan', color: tint = 0xbcc
     const closed=card.clone();
     closed.position.add(detail.doors[i].position);
     detail.combined.add(closed);
+    // The rear liner is exposed on the articulated body. Keep the
+    // ordinary two-draw closed exterior at its original cost.
+    if(detail.rearDoors[i]){
+      const back=card.clone();
+      back.scale.z=detail.latch-detail.rearLatch;
+      detail.rearDoors[i].add(back);
+      if(i===0)detail.rearInnerPull=new THREE.Vector3().copy(INSIDE_GRIP).multiply(back.scale);
+    }
   }
   detail.bay = engineBay.children[0].clone();
   detail.bay.scale.set(detail.width*.70,1,(detail.bounds.max.z-detail.hood.position.z)*.59);

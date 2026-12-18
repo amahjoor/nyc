@@ -66,10 +66,12 @@ export function throughDoorCamera(camera,model,pass,turn,pitch,height,seat){
   const clip=THREE.MathUtils.smoothstep(u,.328,.535)*(1-THREE.MathUtils.smoothstep(u,.66,.801));
   if(clip){
     const p=detail.chassis.worldToLocal(eye.copy(camera.position));
-    const front=detail.driver.userData.cabin?.front??detail.height;
-    const y=Math.min(front-.138,(detail.sill??.72*detail.height)+.133);
+    const rear=seat?.along<0 && detail.rearLatch!=null;
+    const roof=detail.driver.userData.cabin?.[rear?'rear':'front']??detail.height;
+    const y=Math.min(roof-.138,(detail.sill??.72*detail.height)+.133);
     p.y=Math.max(p.y,y);
-    p.z=Math.min(p.z,detail.latch+.453*(detail.hinge-detail.latch));
+    const hinge=rear?detail.latch:detail.hinge,latch=rear?detail.rearLatch:detail.latch;
+    p.z=Math.min(p.z,latch+.453*(hinge-latch));
     camera.position.lerp(detail.chassis.localToWorld(p),clip);
   }
   if(!weight)return;

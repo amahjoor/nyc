@@ -102,11 +102,16 @@ export function fitExterior(chassis, built, paint) {
   // visibility flags and raycast layers available for contact queries.
   const articulated = new THREE.Group(), fixed = new THREE.Group();
   articulated.name='Individual panels'; articulated.add(fixed); chassis.add(articulated);
-  const doors = [], pieces = {};
+  const doors = [], rearDoors = [], pieces = {};
   for (const [side, name] of [[1,'left'],[-1,'right']]) {
     const door = new THREE.Group();
     door.name = name + ' front door'; door.position.set(side*width, 0, hinge);
     doors.push(door); articulated.add(door);
+    if(Number.isFinite(layout.rearLatch)){
+      const rear=new THREE.Group();
+      rear.name=name+' rear door';rear.position.set(side*width,0,latch);
+      rearDoors.push(rear);articulated.add(rear);
+    }
   }
   const hood = new THREE.Group(); hood.name = 'Hood hinge';
   hood.position.set(0, height*.62, cowl); articulated.add(hood);
@@ -116,7 +121,11 @@ export function fitExterior(chassis, built, paint) {
     // Glass shows what it reflects and what is behind it. A shadow laid across it reads as a dark patch on the pane.
     mesh.castShadow = !pane; mesh.receiveShadow = !pane;
     mesh.name = name === 'body' ? 'Car body' : name;
-    const parent = name === 'left' || name === 'leftGlass' ? doors[0] : name === 'right' || name === 'rightGlass' ? doors[1] : name === 'hood' ? hood : fixed;
+    const parent = name === 'left' || name === 'leftGlass' ? doors[0] :
+      name === 'right' || name === 'rightGlass' ? doors[1] :
+      name === 'leftRear' || name === 'leftQuarterGlass' ? rearDoors[0] || fixed :
+      name === 'rightRear' || name === 'rightQuarterGlass' ? rearDoors[1] || fixed :
+      name === 'hood' ? hood : fixed;
     if (parent !== fixed) mesh.position.copy(parent.position).negate();
     parent.add(mesh); pieces[name] = mesh;
   }
@@ -129,12 +138,13 @@ export function fitExterior(chassis, built, paint) {
     combined.add(mesh);
   }
   chassis.add(combined);
-  return { chassis, doors, hood, pieces, combined, articulated, paint, width, height, bounds: built.body.boundingBox,
+  return { chassis, doors, rearDoors, rearLatch:layout.rearLatch, rearPull:layout.rearPull, hood, pieces, combined, articulated, paint, width, height, bounds: built.body.boundingBox,
     hinge, latch, sill:layout.sill, pull:layout.pull };
 }
 
 const glassPanels = {
   windshield:PANEL.front,rearGlass:PANEL.rear,roofGlass:PANEL.roof,
+  leftFixedGlass:PANEL.leftQuarter,rightFixedGlass:PANEL.rightQuarter,
   leftGlass:PANEL.left,leftQuarterGlass:PANEL.leftQuarter,rightGlass:PANEL.right,rightQuarterGlass:PANEL.rightQuarter,
 };
 
@@ -281,7 +291,12 @@ export function poseExterior(detail, car) {
   const dents = car.dents || {};
   for (const [i, side] of [1,-1].entries()) {
     const door = doors[i], flag = doorPanel(side), crush = dents[flag] || 0;
-    door.rotation.y = -side * visibleDoor(car,side) * DOOR_SWING || 0;
+    const rear=detail.rearDoors[i];
+    door.rotation.y = -side * visibleDoor(car,side,rear?false:undefined) * DOOR_SWING || 0;
+    if(rear){
+      rear.rotation.y=-side*visibleDoor(car,side,true)*DOOR_SWING||0;
+      rear.visible=!(car.missingDoors & doorPanel(side,true));
+    }
     const doorCrush = localCrush(car.crushZones,flag,.12,crush);
     door.rotation.z = side * .075 * doorCrush;
     door.position.x = side * (detail.width - .14 * doorCrush);
@@ -293,6 +308,8 @@ export function poseExterior(detail, car) {
     poseGlassFragments(pane,broken && door.visible && !car.destroyed);
     const quarter = side > 0 ? 'leftQuarterGlass' : 'rightQuarterGlass';
     const quarterBroken = vehiclePaneBroken(car,glassPanels[quarter]);
+    const fixed=pieces[side>0?'leftFixedGlass':'rightFixedGlass'];
+    if(fixed)fixed.visible=!quarterBroken;
     poseGlass(pieces[quarter], glass, !quarterBroken, 0, origin, true);
     poseGlassFragments(pieces[quarter],quarterBroken && !car.destroyed);
   }
@@ -307,7 +324,7 @@ export function poseExterior(detail, car) {
   if (pieces.roofGlass) pieces.roofGlass.visible = !car.destroyed && !vehiclePaneBroken(car,PANEL.roof);
   if (detail.charred !== !!car.destroyed) {
     detail.charred = !!car.destroyed;
-    for (const key of ['body','hood','left','right']) if (pieces[key]) pieces[key].material = car.destroyed ? char : detail.paint;
+    for (const key of ['body','hood','left','right','leftRear','rightRear']) if (pieces[key]) pieces[key].material = car.destroyed ? char : detail.paint;
   }
   detail.driver.visible = driverSeated(car);
 }

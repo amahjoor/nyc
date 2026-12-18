@@ -1,7 +1,7 @@
 // Local +X is the driver's side and +Z is the nose.
 export const PANEL = { left: 1, right: 2, front: 4, rear: 8, roof: 16, leftQuarter:32, rightQuarter:64 };
 const ALL_GLASS = Object.values(PANEL).reduce((mask, pane) => mask | pane, 0);
-export const doorPanel = side => side > 0 ? PANEL.left : PANEL.right;
+export const doorPanel = (side,rear=false) => rear ? (side>0 ? PANEL.leftQuarter : PANEL.rightQuarter) : (side>0 ? PANEL.left : PANEL.right);
 export function carCondition(car) {
   const body = car.damage > 0 ? Math.min(99,Math.round(100*(1-car.damage))) : 100;
   return car.glassDamage || car.shotGlass || car.brokenGlass ? Math.min(body,98) : body;
@@ -26,7 +26,7 @@ export function collisionLoad(car, other) {
 
 export function repairVehicle(car) {
   Object.assign(car, { damage: 0, dents: null, crushZones: null, crushRevision: 0, fractureOrigin: null, glassDamage: 0, shotGlass: 0, secondFracture:null, bodyRock:null, lastImpact:null, brokenGlass: 0, missingDoors: 0, doorOpen: 0,
-    doorHold: 0, evacuating: false, flood:null, burningSince: null, destroyed: false, _wrecked: false, struckAt: null, explodedAt: null });
+    doorHold: 0, doorRear: false, evacuating: false, flood:null, burningSince: null, destroyed: false, _wrecked: false, struckAt: null, explodedAt: null });
 }
 
 export function vehiclePaneBroken(car,panel) {
@@ -100,7 +100,7 @@ export function impactVehicle(car, speed, nx, nz, time, contact) {
 }
 
 export function tearDoor(car) {
-  const panel = doorPanel(car.doorSide);
+  const panel = doorPanel(car.doorSide,car.doorRear);
   car.missingDoors = (car.missingDoors || 0) | panel;
   car.brokenGlass = (car.brokenGlass || 0) | panel;
   car.damage = Math.min(1, (car.damage || 0) + .08);

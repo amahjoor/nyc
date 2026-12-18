@@ -56,7 +56,8 @@ export function updateCourtesy(detail,car,dt,display){
   if(car.destroyed || car.burningSince!=null)return closeCourtesy(detail);
   const left=visibleDoor(car,1),right=visibleDoor(car,-1);
   const side=right>left?-1:1;
-  const door=detail.doors[side<0?1:0];
+  const rear=detail.rearDoors?.length && visibleDoor(car,side,true)>visibleDoor(car,side,false);
+  const door=(rear?detail.rearDoors:detail.doors)[side<0?1:0];
   const open=door.visible?Math.max(left,right):0;
   if(!detail.courtesy && (!display || open<=.01))return;
   const light=detail.courtesy??=lightCabin(detail);
@@ -69,7 +70,7 @@ export function updateCourtesy(detail,car,dt,display){
   pool.visible=bulb.visible=open>.025;
   if(!pool.visible)return;
   // Mount the lens just above the lower pocket and follow the real pivot.
-  bulb.position.set(-side*.113*detail.width/.92,detail.height*.329,(detail.latch-detail.hinge)*.813)
+  bulb.position.set(-side*.113*detail.width/.92,detail.height*.329,(rear?detail.rearLatch-detail.latch:detail.latch-detail.hinge)*.813)
     .applyQuaternion(door.quaternion).add(door.position);
   bulb.quaternion.copy(door.quaternion);
   pool.position.set(bulb.position.x,.014,bulb.position.z);

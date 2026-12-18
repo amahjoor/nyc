@@ -241,19 +241,19 @@ export function beginEntry(sim, car, passengerSeat=null) {
   // Use the driver’s door to remove an occupant. For an empty car either side works.
   const across=(player.x-car.x)*Math.cos(car.angle)-(player.z-car.z)*Math.sin(car.angle);
   const preferred=passengerSeat?.side??(!occupied && across<0?-1:1);
-  const path=entryPath(sim,car,player,preferred,passengerSeat?.side,!occupied && !passengerSeat && !car.onlineDriver);
+  const path=entryPath(sim,car,player,preferred,passengerSeat?.side,!occupied && !passengerSeat && !car.onlineDriver,passengerSeat?.along);
   if(!path){
     sim._say?.(passengerSeat?'Move closer to the passenger door.':occupied?'Move closer to the driver’s door.':'No room to open the door here.');
     return false;
   }
   const {access,door,approach}=path,left=access.side;
-  const panel = doorPanel(left), open = Boolean(car.missingDoors & panel) || vehiclePaneBroken(car,panel);
+  const panel = doorPanel(left,access.rear), open = Boolean(car.missingDoors & panel) || vehiclePaneBroken(car,panel);
   const kind = occupied ? 'carjack' : !driven && !open && lockedAt(car) ? 'breakIn' : 'door';
   access.passenger=Boolean(passengerSeat);
-  access.startOpen=car.doorSide===left?car.doorOpen||0:0;
+  access.startOpen=car.doorSide===left && !!car.doorRear===access.rear?car.doorOpen||0:0;
   access.start=approach?{x:access.standX,z:access.standZ}:localPoint(car,player);
   access.angle=player.angle-car.angle;
-  car.doorSide = left;
+  car.doorSide=left;car.doorRear=access.rear;car.doorOpen=access.startOpen;
   player.move={kind,t:0,T:MOVE[kind]+access.cross,car:car.id,access,to:door,left,approach};
   if(passengerSeat)player.move.ride={seat:passengerSeat,driver:car.onlineDriverId,x:car.x,z:car.z};
   player.velocityX = player.velocityZ = 0; player.speed = 0;
@@ -316,7 +316,7 @@ export function stepMove(sim, dt) {
   }
   else if (move.kind === 'getOut') {
     const car=move.access && sim.cars.find(c=>c.id===move.car);
-    if(car)stepDoor(player,car,move,!(car.missingDoors & doorPanel(move.access.side)),dt);
+    if(car)stepDoor(player,car,move,!(car.missingDoors & doorPanel(move.access.side,move.access.rear)),dt);
     else{
       const t=smooth(move.t/move.T);
       player.x=move.from.x+(move.to.x-move.from.x)*t;
@@ -374,7 +374,7 @@ export function stepMove(sim, dt) {
     const car = sim.cars.find(item => item.id === move.car);
     if (!car) { player.move = null; return null; }
     if (car.destroyed || car.burningSince != null) { car._jacked = false; player.move = null; return null; }
-    const panel=doorPanel(move.left);
+    const panel=doorPanel(move.left,move.access.rear);
     stepDoor(player,car,move,!(car.missingDoors & panel),dt);
     if (move.kind === 'breakIn' && passed(.43) && !vehiclePaneBroken(car,panel)) {
       car.brokenGlass = (car.brokenGlass || 0) | panel;

@@ -36,7 +36,7 @@ export function fitDoorPose(motion,rig,pose,move,time,turn=0,stepHeight=0){
   const {index,bones,bind=rig.world}=rig;
   const size=rig.height/1.76;
   const seated=fitPose(motion,rig,motion.sample(f.passenger?'sit':'drive',time),sample);
-  const drop=fitCabinPose(rig,seated,cabin,{turn,passenger:f.passenger});
+  const drop=fitCabinPose(rig,seated,cabin,{turn,passenger:f.passenger,rear:f.seatAlong<0});
   // Stay on the curb until the planted shoe leaves it, while the
   // hands and the inside foot follow the lower cabin across the step.
   const floor=stepHeight*(1-slide);
