@@ -19,7 +19,9 @@ test('the customer carries the selected cover out of the shop after one sale',()
   const view={plan,floor:1,door:new ShopDoor(),actors:[],occupied:new Set()};
   populateShop(view);
   const list=view.menu.filter(item=>item.model==='book');
-  assert.equal(list.length,4);
+  assert.equal(list.length,12);
+  assert.deepEqual(list.slice(0,4).map(item=>item.jacket),plan.finish.featured);
+  assert.equal(list.at(-1).edition,'douglass');
   view.menu=[list[1]];
   const actor={state:'walk',run:{},age:4,look:{pace:1.5},x:plan.x+1,z:plan.z+2};
   const sales=[];
@@ -46,6 +48,9 @@ test('the customer carries the selected cover out of the shop after one sale',()
     const held=props.group.getObjectByName(actor.carry);
     assert.equal(held.count,1);
     assert.ok(held.material.userData.sharedMap);
+    assert.ok(props.ensure('folio-48'));
+    assert.ok(props.ensure('folio-55'));
+    assert.ok(!props.ensure('folio-56'));
     assert.ok(!props.ensure('folio-99'));
   }finally{props.dispose();}
 });

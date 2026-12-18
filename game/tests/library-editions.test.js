@@ -1,3 +1,4 @@
+import {classics} from '../dist/classics.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -50,6 +51,7 @@ test('prefaces, letters, epilogues, verse, subheadings and endnotes survive conv
 });
 
 test('physical cloth bindings and electronic editions use the same titles, plates and shelf order',()=>{
+  assert.deepEqual(classics,catalog.editions.map(({id,title,author})=>({id,title,author})));
   assert.deepEqual(bindings,catalog.editions.map(({id,title})=>({id,title})));
   for(const {id} of bindings){
     const {svg}=plateForBook(id);

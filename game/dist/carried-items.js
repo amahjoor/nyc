@@ -132,7 +132,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
   function ensure(key){
     if(batches[key])return true;
     const flowers=key==='tulips'||key==='roses';
-    const edition=/^folio-([0-9]|[1-3][0-9]|4[0-7])$/.exec(key);
+    const edition=/^folio-([0-9]|[1-4][0-9]|5[0-5])$/.exec(key);
     const parcel=/^parcel-(?:(wide|tall)-)?([0-9]|1[0-5])$/.exec(key);
     const gift=key.startsWith('nyc-')?keptEdition(key):
       parcel?{sku:'parcel-'+parcel[2],name:'Shopping bag',form:'parcel',tile:Number(parcel[2])}:null;

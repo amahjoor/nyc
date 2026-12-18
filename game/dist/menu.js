@@ -156,7 +156,8 @@ export function menuFor(place) {
   const replaced = new Set(['Haircut','Haircut and style','T-shirt','Sneakers','Silver ring']);
   if(groceryStore(place))return [...Object.values(groceries).map(p=>({name:p.name,price:groceryPrice(place,p),effect:p.effect,product:p.id})),...extras.filter(i=>!['Bottle of water','Fruit','Bag of groceries'].includes(i.name))];
   const goods=stock.map(item=>({effect:'gift',...item}));
-  if(place.kind==='books')return [...extras,...goods];
+  // Retain the old Paperback row for legacyDish saves only.
+  if(place.kind==='books')return [...goods,...extras.filter(item=>item.name!=='Paperback')];
   return [...goods, ...extras.filter(item=>!stock.length || !replaced.has(item.name))];
 }
 // The kitchen pass, server and table all show the same preparation.

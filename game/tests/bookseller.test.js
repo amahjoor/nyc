@@ -5,29 +5,32 @@ import { menuFor } from '../dist/menu.js';
 import { bookseller, frontTable } from '../dist/bookseller.js';
 import { purchaseStock, fittingStock } from '../dist/shop-stock.js';
 import { showroomModel, disposeSample } from '../dist/showroom-models.js';
+import { classics } from '../dist/classics.js';
 import { jackets } from '../dist/book-catalog.js';
 
 const shop=name=>({name,id:'nyc-1',x:13,z:85,kind:'books',group:'shop'});
 test('the covers by the door are the local selection and can be bought again',()=>{
   const all=menuFor({kind:'books'});
-  assert.deepEqual(all.slice(0,2).map(item=>item.name),['Paperback','Tote bag']);
-  assert.equal(all.length,jackets.length+2);
+  assert.equal(all.at(-1).name,'Tote bag');
+  assert.ok(!all.find(item=>item.name==='Paperback'));
+  assert.equal(all.length,jackets.length+classics.length+1);
   assert.equal(new Set(all.map(i=>i.name)).size,all.length);
   const seen=new Set();
   for(const [name,family] of Object.entries({'Three Lives':'corner','Books Are Magic':'picture','Strand':'stacks',
     'Mysterious Bookshop':'study','Dashwood':'gallery','Housing Works':'cafe'})){
-    const place=shop(name),list=menuFor(place).slice(2);
+    const place=shop(name),list=menuFor(place).filter(row=>row.model==='book');
     assert.equal(bookseller(place),family);
-    assert.deepEqual(list.map(item=>item.jacket),frontTable(place));
-    assert.equal(new Set(list.map(item=>item.sku)).size,4);
+    assert.deepEqual(list.slice(0,4).map(item=>item.jacket),frontTable(place));
+    assert.deepEqual(list.slice(4).map(({edition:id,author,name:title})=>({id,title,author})),classics);
+    assert.equal(new Set(list.map(item=>item.sku)).size,4+classics.length);
     for(const item of list){
-      assert.deepEqual(item,all[item.jacket+2]);
-      seen.add(item.sku);
+      assert.deepEqual(item,all[item.jacket]);
+      if(item.jacket<48)seen.add(item.sku);
     }
     const sim={room:{place,x:0,z:0,tx:1,tz:0,nx:0,nz:1,a:0,b:1,register:{a:0,b:4}},
       elapsed:0,cash:80,player:{mode:'walk',y:0},_say(){}};
     const bag=sim.shopping=new Shopping(sim);
-    assert.equal(purchaseStock(sim,place,all.slice(2).find(row=>!list.some(i=>i.sku===row.sku))),null);
+    assert.equal(purchaseStock(sim,place,all.find(row=>!list.some(i=>i.sku===row.sku))),null);
     const item=list[0];
     for(let i=0;i<2;i++)assert.deepEqual(purchaseStock(sim,place,item),{paid:0});
     assert.equal(sim.cash,80);

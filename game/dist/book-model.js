@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, Color, DoubleSide } from './vendor/three.module.min.js';
-import { serviceTexture, fittingSheets, sheetOffset } from './service-art.js';
+import { serviceTexture, fittingSheets, sheetOffset, librarySheet } from './service-art.js';
+import {jackets,spines} from './classics.js';
 
 export const jacketSheet=24;
 export const board={w:.081,h:.126,t:.0175};
@@ -14,9 +15,12 @@ export const labelInk=id=>area(256*(id%8)+2,1920+64*Math.floor(id/8)+2,252,60);
 export function hardback(id){
   const {w,h,t}=board,edge=.0022;
   const positions=[],uv=[],colors=[],index=[];
-  const cover=coverInk(id),[u0,v0,u1,v1]=spineInk(id);
+  const classic=id>=48,sheet=classic?librarySheet:jacketSheet;
+  const cover=classic?jackets[id-48]:coverInk(id);
+  const [u0,v0,u1,v1]=classic?spines[id-48]:spineInk(id);
   const cloth=[u0+.31*(u1-u0),v0+.10*(v1-v0),u0+.33*(u1-u0),v0+.103*(v1-v0)];
-  const paper=area(12,10,7,6),tone=new Color();
+  // Sample the clear margin of a cream spine label for the page edges.
+  const paper=classic?[8/2048,1-651/1024,11/2048,1-647/1024]:area(12,10,7,6),tone=new Color();
   function face(a,b,c,d,ink,color=0xffffff){
     const [l,y,r,z]=ink,i=positions.length/3;
     tone.set(color);
@@ -63,7 +67,7 @@ export function hardback(id){
   geometry.setAttribute('color',new Float32BufferAttribute(colors,3));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  const material=new MeshStandardMaterial({map:serviceTexture(fittingSheets[jacketSheet-sheetOffset])||null,
+  const material=new MeshStandardMaterial({map:serviceTexture(fittingSheets[sheet-sheetOffset])||null,
     roughness:.58,side:DoubleSide,vertexColors:true});
   material.userData.sharedMap=true;
   return {geometry,material};

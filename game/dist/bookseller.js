@@ -1,4 +1,5 @@
 import { jackets } from './book-catalog.js';
+import { classics } from './classics.js';
 import { placeSeed } from './places.js';
 
 // Each quartet has its own mix of subjects. Choose the jacket and edition
@@ -30,10 +31,16 @@ export function frontTable(place){
 
 function volume(id){
   const {title,author}=jackets[id];
-  return {sku:'folio-'+id,name:title,author,price:[19,24,16,22][Math.floor(id%16/4)]+(id>=32?8:0),model:'book',jacket:id};
+  return {sku:'folio-'+id,edition:'folio-'+id,name:title,author,price:[19,24,16,22][Math.floor(id%16/4)]+(id>=32?8:0),model:'book',jacket:id};
 }
 
 export function booksForSale(place){
   const all=typeof place==='string'||(place.id==null && !place.name && !place.registeredName && place.x==null);
-  return all?jackets.map(({id})=>volume(id)):frontTable(place).map(volume);
+  // Keep the four staff picks first. Customers at the front table and
+  // the little counter signs use that order, even on a return visit.
+  const local=all?jackets.map(({id})=>volume(id)):frontTable(place).map(volume);
+  const backlist=classics.map(({id,title,author},i)=>({
+    sku:'folio-'+(i+48),edition:id,name:title,author,price:14+i%3*2,model:'book',jacket:i+48
+  }));
+  return [...local,...backlist];
 }
