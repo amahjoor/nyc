@@ -127,3 +127,21 @@ test('a ground-floor visitor cannot walk up the wrong side or cross through the 
   assert.equal(s.contact(0,.1,.4,0,1.7),null);
   assert.ok(s.contact(0,.1,.4,f.rise,1.7));
 });
+
+test('window benches face into the upper hall and each player can stand up toward it',()=>{
+  for(const angle of [0,.61,-1.79]){
+    const front=building(54,28);
+    const u=Math.cos(angle),v=Math.sin(angle);
+    Object.assign(front,{tx:u,tz:v,nx:v,nz:-u});
+    front.building.polygon=front.building.polygon.map(([x,z])=>[x*u-z*v,x*v+z*u]);
+    const plan=schoolPlan(front),site=schoolSite(plan);
+    const seats=plan.floors.flatMap(f=>f.seats).filter(s=>s.fixture.type==='bench' && !s.fixture.room);
+    assert.ok(seats.length>0);
+    for(const seat of seats){
+      const end={x:seat.x+Math.sin(seat.heading)*.78,z:seat.z+Math.cos(seat.heading)*.78};
+      const {b}=roomLocal(plan,end.x,end.z);
+      assert.ok(b>seat.fixture.b+.77);
+      assert.ok(site.clearSeatPath(seat,seat,end));
+    }
+  }
+});

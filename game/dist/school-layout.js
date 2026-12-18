@@ -181,7 +181,8 @@ export function schoolLayout(f,floor){
     }
   }
   if(k && L.r-L.l>=5.6){
-    furnish('bench',(L.l+L.r)/2,.83,3.24,.47,.46,Math.PI);
+    // The windows are behind this seat. Positive local depth looks into the hall.
+    furnish('bench',(L.l+L.r)/2,.83,3.24,.47,.46);
   }
   floor.boxes=boxes;
   floor.stages=boxes.filter(w=>w.kind==='stage');
