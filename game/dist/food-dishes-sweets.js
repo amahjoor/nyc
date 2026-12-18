@@ -4,6 +4,7 @@ import { chipBag } from './food-packaging.js';
 import { blob,lathe,puck,tube,sheet,brick,circle,TAU,fbm,sn,smooth,mottle,toward,browned,pale,spots,outward,upward } from './food-kit.js';
 import * as W from './food-ware.js';
 import * as F from './food-parts.js';
+import {minis} from './pastry-specials.js';
 import { isPastry } from './food-catalog.js';
 const C=F.C;
 const count=(k,full,part)=>k.level===2?full:k.level===1?part:0;
@@ -46,7 +47,50 @@ const cherry=(k,x,z)=>{k.drop(blob({r:.9,detail:1,bump:0}),x,z,{color:C.cherry,g
 const coneOf=(k,{r=3.1,h=11,color=0xd9a45a}={})=>k.ware(lathe([[.25,0],[r*.5,h*.5],[r,h],[r+.12,h],[r+.12,h+.5],[r-.2,h+.5],[r-.2,h],[.2,.4]],28),{color,gloss:.25,paint:[toward(0x9a6a2a,(P,N,L)=>.55*smooth(.72,.95,Math.max(Math.abs(Math.sin(Math.atan2(L.z,L.x)*5+L.y*1.6)),Math.abs(Math.sin(Math.atan2(L.z,L.x)*5-L.y*1.6))))),mottle(.06,1.5)]});
 function clearCup(k,{r0=3.4,r1=4.6,h=10}={}){k.ware(lathe([[0,0],[r0,0],[r1,h],[r1+.1,h+.1],[r1-.1,h],[r0-.1,.2],[0,.2]],28),{color:0xdcecea,opacity:.2,gloss:.95,shade:false});}
 const paperCup=(k,{r0=3,r1=4.3,h=7,color=W.PAPER,band=null}={})=>{k.ware(lathe([[0,0],[r0,0],[r1,h],[r1+.14,h+.05],[r1+.14,h+.2],[r1-.08,h+.15],[r0-.1,.3],[0,.3]],28),{color,gloss:.25,paint:band?toward(band,(P,N,L)=>N.x*L.x+N.z*L.z>0&&N.y<.5?smooth(.2,.24,L.y/h)*smooth(.8,.76,L.y/h)*(.5+.5*Math.sign(Math.sin(Math.atan2(L.z,L.x)*8))):0):null});return {r0,r1,h};};
+// A palm-size pan dulce with an impressed shell in the sugar cap.
+// The lines fan out from one edge, across the actual bitten surface.
+function concha(k,chocolate){
+  const shell=chocolate?0x6f382a:0xf7a19d,inside=0xffebb9;
+  small(k,8.4,[shell,inside]);
+  k.drop(lathe([[0,0],[3.7,0],[4.75,.56],[5.09,1.37],[4.92,2.25],[4.37,2.86],
+    [2.65,3.41],[0,3.55]],36,{bump:.069,freq:1.25}),0,0,
+    {color:0xdc8a3d,inside,whole:false,paint:[browned(0x9d521a,.45,.81),mottle(.12,1.5)]});
+  const cap=Array.from({length:19},(_,i)=>{
+    const u=(i/18)*Math.PI*.5;
+    return [4.83*Math.cos(u),2.52*Math.sin(u)];
+  });
+  const grooves=toward(0xbd7338,(p,n,l)=>{
+    const arc=Math.atan2(l.x,l.z+5.8);
+    return smooth(.67,.98,Math.cos(arc*32))*smooth(0,1.2,l.z+5);
+  });
+  k.add(lathe(cap,80,{bump:.044,freq:3.2}),{at:[0,2.24,0],color:shell,inside,
+    paint:[grooves,mottle(.09,3.5)],gloss:.16,whole:false});
+  sugar(k,0,0,4.66,68,.48);k.biteAngle=.045;k.biteAt=.81;
+}
+
+function miniature(k,{cake,icing,top}){
+  small(k,6.9,[cake,icing]);
+  k.drop(lathe([[0,0],[1.48,0],[1.65,.13],[1.99,1.9],[2.06,2.17],[1.83,2.46],[0,2.57]],24,
+    {bump:.04,freq:2.25}),0,0,{color:cake,whole:false,paint:mottle(.17,2.7),gloss:.19});
+  F.swirl(k,0,0,{r:1.36,h:1.22,turns:2.15,thick:.663,color:icing,lift:-.28});
+  k.drop(blob({r:[.46,.322,.455],bump:.087,detail:2}),0,0,{color:top,gloss:.54,whole:false,lift:-.15});
+  k.biteAngle=.01;k.biteAt=.46;
+}
+
 export const sweets={
+  ...Object.fromEntries(minis.map(t=>[t.id,k=>miniature(k,t)])),
+  concha:k=>concha(k,false),
+  'concha-cocoa':k=>concha(k,true),
+  'egg-tart':k=>{
+    small(k,7.4,[0xd79842,0xf8c53d]);
+    // Fluted pastry shell, a separate glossy custard and a baked rim.
+    k.drop(lathe([[0,0],[2.32,0],[2.65,.21],[3.96,2.23],[3.93,2.5],[3.46,2.58],
+      [3.25,2.39],[2.25,.62],[0,.62]],54,{wave:a=>1+.036*Math.cos(18*a)}),0,0,
+      {color:0xd0903e,inside:0xf5d296,whole:false,paint:[mottle(.11,2.64),spots(0x944717,.23,2.63,7)]});
+    k.add(lathe([[0,.56],[2.29,.56],[3.41,2.29],[3.06,2.32],[1.82,2.26],[0,2.25]],36),
+      {color:0xffca36,inside:0xffe592,gloss:.7,whole:false,paint:mottle(.048,1.7)});
+    k.biteAngle=.1;k.biteAt=.76;
+  },
   // ---- bakery ----
   croissant:k=>{small(k,9,[0xd9a04a,0xf3e2b0]);croissant(k,0,0,.3);k.biteAngle=.3;k.biteAt=1.4;},
   'pineapple-bun':k=>{

@@ -1,7 +1,10 @@
+import {minis} from './pastry-specials.js';
 import {packedDrink} from './drink-profile.js';
 // Which model each thing on a menu is served as. Model names are stable: orders,
 // hands, tables and saved meals all refer to them.
 const plates={
+  ...Object.fromEntries(minis.map(({name,id})=>[name,id])),
+  'Egg tart':'egg-tart','Concha':'concha','Chocolate concha':'concha-cocoa',
   // by the slice
   'Palermo slice':'pizza-palermo','Vodka slice':'pizza-vodka','Slice':'pizza','Pepperoni slice':'pizza-pepperoni','Sicilian slice':'pizza-sicilian','White slice':'pizza-white','Two slices and a soda':'pizza-combo',
   'Garlic knots':'garlic-knots','Calzone':'calzone','Margherita pie':'pizza-margherita','Margherita pizza':'pizza-margherita',
@@ -85,6 +88,7 @@ export function takeawayDrink(key){
   return (id==='drink-boba'||id.startsWith('drink-togo-') && !!packedDrink(id.slice(11))) && portionLevel(key)>0;
 }
 const pastries=new Set([
+  ...minis.map(t=>t.id),'egg-tart','concha','concha-cocoa',
   'doughnut','doughnut-chocolate','doughnut-sprinkle','doughnut-jelly','boston-cream',
   'croissant','muffin','pineapple-bun','cookie','bw-cookie','cupcake','butter-roll','pretzel','ice-cream-sandwich',
 ]);

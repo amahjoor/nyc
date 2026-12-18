@@ -1,5 +1,6 @@
 // A pastry lifts off its own plate. The cut runs across local +X,
 // so both reaches grip the back half and the front edge meets the lip.
+import {minis} from './pastry-specials.js';
 import {Quaternion,Vector3} from './vendor/three.module.min.js';
 import {qaxis,qinv,qmul,qrot,qslerp} from './body.js';
 import {limbFit} from './limb-fit.js';
@@ -20,6 +21,9 @@ function turn(rig,pose,chain,bone,axis,angle){
 const ring=[.044,.021,.05,-.013];
 const filled=[.044,.021,.05,-.002];
 const profiles={
+  ...Object.fromEntries(minis.map(({id})=>[id,[.019,.019,.02,0]])),
+  'egg-tart':[.036,.016,.0348,-.004],
+  concha:[.045,.028,.048,-.006],'concha-cocoa':[.045,.028,.048,-.006],
   bagel:[.051,.023,.056,-.006],lox:[.05,.031,.056,-.008],
   'bagel-bec':[.05,.032,.056,-.008],'bagel-everything':[.05,.018,.055,-.002],
   bialy:[.049,.017,.053,-.003],

@@ -2,6 +2,7 @@
 // it: which station the cook stands at, what is on it, what they are doing and
 // for how long. Short-order practice, not a home recipe: slices are reheated,
 // stews are ladled from the steam table, steaks rest before they are cut.
+import {minis} from './pastry-specials.js';
 import { dishStyle, drinkStyle } from './food-catalog.js';
 
 export const STATIONS = ['range', 'wok', 'flat', 'grill', 'fry', 'oven', 'board', 'cold', 'steam', 'sushi', 'spit', 'smoker', 'espresso', 'blender', 'fountain', 'brew', 'bar', 'case', 'scoop', 'pass'];
@@ -9,6 +10,13 @@ export const WARES = ['pan', 'pot', 'wok', 'basket', 'tray', 'pie', 'board', 'bo
 
 // Each step: [ 'station' or 'station/ware', description, seconds, motions in working order ].
 export const DISHES = {
+  ...Object.fromEntries(minis.map(({name,id})=>[id,[
+    ['case','Picking up a '+name.toLowerCase()+' by the base with tongs',2,'tongs'],
+    ['pass','Setting the cupcake on a folded square of paper',1.5,'place']
+  ]])),
+  'egg-tart': [['case','Sliding a warm egg tart onto a square of tissue',2,'tongs']],
+  concha: [['case','Lifting a sugar-crusted concha onto paper',2,'tongs']],
+  'concha-cocoa': [['case','Lifting a chocolate concha onto paper',2,'tongs']],
   // by the slice: pies wait under glass, a slice goes back on the deck to order
   pizza: [['case/pie', 'Lifting a plain slice from the pie under the glass', 2, 'turn'], ['oven/pie', 'Sliding it onto the oven deck to crisp the bottom', 4, 'peel'], ['pass', 'Peeling it out onto a paper plate over wax paper', 2, 'turn']],
   'pizza-pepperoni': [['case/pie', 'Taking a pepperoni slice from the pie under the glass', 2, 'turn'], ['oven/pie', 'Reheating it on the deck until the pepperoni cups', 4, 'peel'], ['pass', 'Sliding it onto a paper plate, the grease still bubbling', 2, 'turn']],
@@ -399,6 +407,10 @@ const TONES = {
   '#8e1f3a': 'borscht',
   '#4a2c1a': 'doughnut-chocolate babka bw-cookie cookie chocolate',
   '#4b2545': 'acai',
+  '#f3c056': 'egg-tart concha mini-lemon',
+  '#873b26': 'concha-cocoa mini-cocoa',
+  '#a33034': 'mini-velvet',
+  '#f7aaba': 'mini-berry',
   '#f08c1e': 'oranges cut-fruit fruit',
   // drinks
   '#3b2416': 'coffee iced-coffee espresso soda soda-can soda-bottle stout',
