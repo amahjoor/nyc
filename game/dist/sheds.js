@@ -38,7 +38,7 @@ export function createSheds(data = null) {
  * faces a street, as { ax, az, bx, bz, nx, nz, length } with (nx, nz) out
  * over the sidewalk. `footprints` is places.js indexFootprints().
  */
-export function planSheds(points, footprints, isStreet) {
+export function planSheds(points, footprints, isStreet, fronts=[]) {
   const walls = wallFinder(footprints, isStreet), done = new Set(), runs = [];
   for (const point of points) {
     // The permit's point is the building's address: inside its outline, or just outside it.
@@ -46,7 +46,29 @@ export function planSheds(points, footprints, isStreet) {
     if (!building) for (const candidate of footprints.near(point.x, point.z, 15)) for (const [x, z] of candidate.polygon) { const d = Math.hypot(x - point.x, z - point.z); if (d < nearest) { nearest = d; building = candidate; } }
     if (!building || done.has(building)) continue;
     done.add(building);
-    for (const wall of walls(building)) if (wall.length >= 3) runs.push({ ax: wall.a[0], az: wall.a[1], bx: wall.b[0], bz: wall.b[1], nx: wall.nx, nz: wall.nz, length: wall.length });
+    const entries=fronts.filter(f=>f.building===building && (f.place.kind==='school'||f.place.kind==='parking'));
+    for (const wall of walls(building)){
+      if(wall.length<3)continue;
+      const [ax,az]=wall.a,[bx,bz]=wall.b,{nx,nz,length}=wall;
+      if(!entries.length){runs.push({ax,az,bx,bz,nx,nz,length});continue;}
+      // A canopy across an entrance can hide a school name or bring a
+      // post down in the middle of a vehicle lane. Finish both pieces
+      // independently, including their edge rails and climbable decks.
+      const tx=(bx-ax)/length,tz=(bz-az)/length;
+      const gaps=[];
+      for(const f of entries){
+        if(nx*f.nx+nz*f.nz<.97 || Math.abs((f.x-ax)*nx+(f.z-az)*nz)>1.2)continue;
+        const mid=(f.x-ax)*tx+(f.z-az)*tz;
+        const half=f.place.kind==='school'?4.48:Math.min((f.width??7)*.5,4.8)+.86;
+        if(mid+half>0 && mid-half<length)gaps.push({from:mid-half,to:mid+half});
+      }
+      let start=0;
+      function endAt(end){
+        if(end-start>=3)runs.push({ax:ax+tx*start,az:az+tz*start,bx:ax+tx*end,bz:az+tz*end,nx,nz,length:end-start});
+      }
+      for(const g of gaps.sort((a,b)=>a.from-b.from)){endAt(g.from);start=Math.max(start,g.to);}
+      endAt(length);
+    }
   }
   return runs;
 }

@@ -131,6 +131,15 @@ export class SitePhysics {
   }
   // Reserve the approach even when the kerb's parking survey predates
   // the entrance. Check a car length past each jamb.
+  approach(p,buffer){
+    if(this.driveway(p,buffer))return true;
+    for(const {plan:f} of this.active.values()){
+      if(f.kind!=='school' || Math.abs(p.x-f.x)+Math.abs(p.z-f.z)>18)continue;
+      const {a,b}=roomLocal(f,p.x,p.z);
+      if(Math.abs(a)<1.97+buffer && b>=-9 && b<.5)return true;
+    }
+    return false;
+  }
   driveway(p,buffer=2.53){
     for(const {plan:f} of this.active.values()){
       if(!f.spaces || Math.abs(p.x-f.x)+Math.abs(p.z-f.z)>30)continue;

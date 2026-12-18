@@ -68,3 +68,16 @@ test('a shed is a level deck with a green parapet on posts that reach the ground
   assert.equal(shed.update([]), 0); assert.equal(mesh.count, 0);
   shed.dispose(); small.dispose(); assert.equal(scene.children.length, 0);
 });
+
+test('a sidewalk shed stops either side of the school doors and garage portal',()=>{
+  const building={polygon:[[0,-26],[64,-26],[64,0],[0,0]]};
+  const map=indexFootprints([building]);
+  const fronts=['parking','school'].map((kind,i)=>({building,width:8,x:15+i*29,z:0,nx:0,nz:1,place:{kind}}));
+  const runs=planSheds([{x:31,z:-4}],map,(x,z)=>z>0,fronts);
+  assert.equal(runs.length,3);
+  for(const run of runs){
+    assert.ok(run.length>=3);
+    assert.ok(Math.abs(Math.abs(run.ax-run.bx)-run.length)<.001);
+    for(const f of fronts)assert.ok(Math.min(run.ax,run.bx)>f.x+4 || Math.max(run.ax,run.bx)<f.x-4);
+  }
+});

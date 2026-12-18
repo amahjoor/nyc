@@ -190,12 +190,12 @@ test('a streamed garage shifts the entire lamp to the clear side of the pavement
   const groups=new Map(),physics={replace:(k,rows)=>groups.set(k,rows)};
   const life=createStreetLife({scene:new THREE.Scene(),getLamps:()=>lamps,getTrees:()=>trees,physics,
     kerbHeight:x=>x>0?null:.05});
-  const sites={spaces:[],driveway:(p,extent)=>Math.abs(p.x)<3+extent};
+  const sites={spaces:[],active:new Set(),approach:(p,extent)=>Math.abs(p.x)<3+extent};
   const tick=()=>life.update({x:0,z:0},{sites});
   tick();
   assert.equal(groups.get('lamp')[0].x,0);
   assert.equal(life.treeCount,1);
-  sites.spaces=[{}];tick();
+  sites.spaces=[{}];sites.active.add(1);tick();
   const moved=groups.get('lamp')[0];
   assert.ok(moved.x< -3.6);
   assert.equal(moved.y,.05);
@@ -204,7 +204,7 @@ test('a streamed garage shifts the entire lamp to the clear side of the pavement
   assert.equal(lamps[0].x,0);
   tick();
   assert.equal(groups.get('lamp')[0],moved,'no physics rebuild if no site changed');
-  sites.spaces=[];tick();
+  sites.spaces=[];sites.active.clear();tick();
   assert.equal(groups.get('lamp')[0].x,0);
   assert.equal(life.treeCount,1);
   life.dispose();

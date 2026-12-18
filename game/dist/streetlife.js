@@ -230,7 +230,7 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
     lamps=[];
     for(const original of list){
       if(lamps.length>=MAX_LAMPS)break;
-      if(!sites?.spaces.length || !sites.driveway(original,.63)){
+      if(!sites?.active.size || !sites.approach(original,.63)){
         lamps.push(original);
         continue;
       }
@@ -242,7 +242,7 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
       for(let d=.75;d<=7.5 && !replacement;d+=.75)for(const side of [1,-1]){
         const {x,z,nx,nz}=original;
         const lamp={...original,x:x+side*nz*d,z:z-side*nx*d};
-        if(sites.driveway(lamp,.63))continue;
+        if(sites.approach(lamp,.63))continue;
         const y=kerbHeight(lamp.x,lamp.z);
         if(!Number.isFinite(y) || Math.abs(y-original.y)>.62)continue;
         const near=t=>(t.x-lamp.x)**2+(t.z-lamp.z)**2<2.25;
@@ -301,7 +301,7 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
       approaches=sites?.spaces;
       if(changed || trees!==treeSource){
         treeSource=trees;treeFocus=null;
-        clearTrees=approaches?.length?trees.filter(t=>!sites.driveway(t,(t.girth??.2)/2+.35)):trees;
+        clearTrees=sites?.active.size?trees.filter(t=>!sites.approach(t,(t.girth??.2)/2+.35)):trees;
       }
       if (changed || list!==lampSource) placeLamps(list,sites);
       if (!treeFocus || Math.hypot(focus.x - treeFocus.x, focus.z - treeFocus.z) > 17) placeTrees(clearTrees,focus);
