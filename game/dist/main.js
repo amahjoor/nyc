@@ -5711,8 +5711,15 @@ async function travel(place,recovery=null){
     placeDestinations=[];
     const sidewalks=place.exact || place.boarding || place.busExit || place.roadPilot || runUp
       ? null : streetscape?.arrivals(target,place);
+    let arrival;
+    if(!place.boarding && !place.busExit && !place.roadPilot && !runUp && !recovery &&
+      (place.mapPin || place.kind==='place' || String(place.id||'').startsWith('nycpad:'))){
+      const branch=coreNearby.near(place.x,place.z,1).find(p=>p.core.id!=='wtc');
+      const door=branch?.core??fronts.find(f=>Math.hypot(f.place.x-place.x,f.place.z-place.z)<.8);
+      arrival={pin:place,streets:streetscape,door,search:place.name!=='Map pin'};
+    }
     sim.setActiveCity({roads,buildings,missionPoints:destinationsFor(roads,target)},
-      {spawn:{...target,sidewalks,name:place.name,exact:Boolean(place.exact)},traffic:cityLife.traffic(target.x,target.z,gfx.hours)});
+      {spawn:{...target,sidewalks,arrival,name:place.name,exact:Boolean(place.exact)},traffic:cityLife.traffic(target.x,target.z,gfx.hours)});
     if(sim.mission.phase==='active' && !place.busExit){sim.mission.phase='failed';announce('Travel canceled the active delivery. Your earnings are saved.');}
     streetBuses?.reset();curbTime=null;
     if(subwayVisit){finishSubway();sim.updateGrounding();}
@@ -5725,7 +5732,7 @@ async function travel(place,recovery=null){
     // A new borough can upload several batches of meshes after the fly-in.
     // Discard samples from the previous block and let those uploads settle.
     qualityTimer=-2.5;slowSeconds=0;
-    clearDirections();gameMap?.setStatus('Spawned at the selected location.');
+    clearDirections();gameMap?.setStatus(sim.city.spawn.nearby?'Spawned on clear ground near the selected location.':'Spawned at the selected location.');
     if(place.boarding){
       const stop=BOARDINGS.find(s=>s.id===place.boarding);
       if(stop){sim.transport.recall(stop.id);sim._say(stop.place,8);}
@@ -6222,7 +6229,7 @@ async function boot() {
     audio.interfaceCue('cash');
   };
   gameMap=new GameMap({city,loadTransit:loadTransitNetwork,getPresets:cityPresets,searchLocal:findLocally,onPlacesWanted:loadPlaceNames,onPin:requestDirections,onCue:cue=>audio.interfaceCue(cue),onZoom:inward=>audio.mapZoomCue(inward),
-    onSpawn:pin=>travel({...pin,exact:true}),
+    onSpawn:pin=>travel({...pin,exact:true,mapPin:true}),
     onOpenChange:open=>{if(open)interaction?.close();mapOpen=open;input.clear();input.lookDelta=0;input.lookVertical=0;if(!open){canvas.focus();input.resumeLook();}markDoors();}});
   hud.attachMap(gameMap);
   afterCityUp.then(()=>loadData('bike-lanes.json')).then(async data=>{

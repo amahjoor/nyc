@@ -1,3 +1,4 @@
+import {addressArrival} from './address-arrival.js';
 import {nearestPassengerSeat,occupiedSeat} from './car-seats.js';
 import { FOOTPRINT_CELL as GRID_SIZE, indexFootprints, pointInPolygon, inFootprint } from './footprints.js';
 import {carWater,stepFloodedCar,escapeCar} from './flooded-car.js';
@@ -954,6 +955,10 @@ export class Simulation {
 
   _travelSpawn(spawn) {
     if (!Number.isFinite(spawn?.x) || !Number.isFinite(spawn?.z)) throw new Error('Travel requires finite map coordinates.');
+    if(!spawn.exact && spawn.arrival){
+      const near=addressArrival(this,spawn.arrival.pin,spawn.arrival);
+      if(near)return {x:near.x,z:near.z,angle:near.angle,name:spawn.name,exact:true,nearby:true};
+    }
     if (spawn.exact) {
       const onPier=this._sampleSurface?.(spawn.x,spawn.z)?.kind==='pier';
       if (!onPier && !this._mappedLand(spawn.x, spawn.z, PLAYER_RADIUS)) throw new Error('Choose dry land inside New York City. This pin is outside the mapped shoreline.');
@@ -961,7 +966,12 @@ export class Simulation {
       // A road corridor crossing water therefore cannot make the water a safe
       // spawn, even though that corridor remains traversable during driving.
       if (!onPier && (this.city.waterColumn?.(spawn.x,spawn.z) || this._landscapeContact?.(spawn.x, spawn.z, PLAYER_RADIUS)?.kind === 'water')) throw new Error('This pin is in water. Choose clear, dry ground.');
-      if (this.isBlocked(spawn.x, spawn.z, PLAYER_RADIUS, {ignoreWater:onPier})) throw new Error('This pin is blocked or has not finished loading. Choose clear ground or try again when the city is ready.');
+      const blocked=this.isBlocked(spawn.x,spawn.z,PLAYER_RADIUS,{ignoreWater:onPier});
+      if(!onPier && spawn.arrival && (blocked || spawn.arrival.door || spawn.arrival.search && spawn.arrival.streets?.surfaceAt(spawn.x,spawn.z)==='road')){
+        const near=addressArrival(this,spawn,spawn.arrival);
+        if(near)return {x:near.x,z:near.z,angle:near.angle,name:spawn.name,exact:true,nearby:true};
+      }
+      if (blocked) throw new Error('This pin is blocked or has not finished loading. Choose clear ground or try again when the city is ready.');
       return { x: spawn.x, z: spawn.z, angle: finite(spawn.angle), name: spawn.name, exact: true };
     }
     for(const {x,z,angle} of spawn.sidewalks||[]){
@@ -1015,7 +1025,7 @@ export class Simulation {
     this.updateGrounding();
     this._accumulator = 0;
     this._jumpMode=null;this._footJump=null;this.player.touchdown=null;
-    this._say(`Arrived${target.name ? ` at ${target.name}` : ''}.`);
+    this._say(target.nearby?`Arrived near ${target.name||'your pin'} on clear ground.`:`Arrived${target.name ? ` at ${target.name}` : ''}.`);
     return { x: this.player.x, z: this.player.z, angle: this.player.angle };
   }
 

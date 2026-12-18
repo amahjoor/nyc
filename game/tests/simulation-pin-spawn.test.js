@@ -85,3 +85,44 @@ test('ordinary neighborhood travel retains its existing street snapping without 
   assert.ok(Math.abs(sim.player.x) < 3);assert.notEqual(sim.player.x, 45);
   assert.equal(sim.cars.includes(sim.ownedCab),false);
 });
+
+const block={polygon:[[9,-20],[48,-20],[48,20],[9,20]],holes:[]};
+function blockWalk(){
+  return {
+    surfaceAt:(x,z)=>Math.abs(x)<5?'road':Math.abs(x)<9?'sidewalk':null,
+    walks:()=>[-5,5].map(x=>({points:[[x,-40],[x,40]],normals:[[-Math.sign(x),0]]}))
+  };
+}
+
+test('an address inside a building lands on its own sidewalk without moving a clear lawn pin',()=>{
+  const sim=new Simulation(city({buildings:[block]}));
+  const arrival={streets:blockWalk(),search:true};
+  sim.travelTo({x:36,z:8,exact:true,name:'32 Mapped Street',arrival});
+  assert.ok(sim.player.x>5 && sim.player.x<9);
+  assert.ok(Math.abs(sim.player.z-8)<1);
+  assert.equal(sim.city.spawn.nearby,true);
+  assert.equal(sim.isBlocked(sim.player.x,sim.player.z,.49),false);
+  sim.travelTo({x:68,z:1.97,exact:true,arrival});
+  assert.equal(sim.player.x,68);assert.equal(sim.player.z,1.97);
+});
+
+test('a selected entrance faces the door, stepping around a blocked approach',()=>{
+  const hydrant={polygon:[[5.4,-1],[8.75,-1],[8.75,1],[5.4,1]],holes:[]};
+  const sim=new Simulation(city({buildings:[block,hydrant]}));
+  const door={x:9,z:0,nx:-1,nz:0};
+  sim.travelTo({...door,exact:true,arrival:{door,streets:blockWalk()}});
+  assert.ok(sim.player.x>5 && sim.player.x<9);
+  assert.ok(Math.abs(sim.player.z)>1.48 && Math.abs(sim.player.z)<3.2);
+  assert.ok(Math.sin(sim.player.angle)>.98);
+});
+
+test('lot fallback works without a road extract but never rescues water or a missing tile',()=>{
+  const sim=new Simulation(city({buildings:[block],roads:[],isReadyAt:x=>x<80,waterColumn:(x,z)=>z>36}));
+  const arrival={};
+  sim.travelTo({x:39,z:3,exact:true,arrival});
+  assert.ok(sim.player.x>49 && sim.player.x<52);
+  const before={...sim.player};
+  assert.throws(()=>sim.travelTo({x:39,z:37,exact:true,arrival}),/water/);
+  assert.throws(()=>sim.travelTo({x:80,z:3,exact:true,arrival}),/blocked|loading/);
+  assert.deepEqual(sim.player,before);
+});
