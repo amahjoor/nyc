@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import {corePhones} from './core-products.js';
+import {corePhones,cameraPositions} from './core-products.js';
 import {ALLOY,OAK,LEAF,wood,chalk,trim,iron} from './core-materials.js';
 
 function phone(kit,t){
@@ -26,7 +26,7 @@ function phone(kit,t){
   shell(.078*k,.156*k,.01,color,0);
   shell(.075*k,.153*k,.002,0x141416,0,.0054);
   for(let j=0;j<lenses;j++){
-    const u=(j===2?.004:.022)*k,v=(j===1?.038:.057)*k;
+    const [a,b]=cameraPositions[j],u=a*k,v=b*k;
     m.rod(point(u,v,-.005),point(u,v,-.009),.008,0x22262c,0,.008,7,true);
   }
   screens.phones[i](...point(0,0,.00665),.071*k,.145*k,heading,pitch);

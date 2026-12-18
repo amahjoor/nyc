@@ -10,3 +10,10 @@ export const corePhones=[
   sku:'core-'+code,name:'Core '+edition+' · '+finish,model:'phone',edition,finish,price,color,size,lenses
 }));
 export const corePhone=sku=>corePhones.find(item=>item.sku===sku);
+
+// The saved choice is a reference to a receipt, never an extra free device.
+export function ownedPhone(sim,sku){
+  return sim.purchases?.[sku]>0?corePhone(sku)?.sku:undefined;
+}
+
+export const cameraPositions=[[-.024,.058],[-.024,.043],[-.011,.0505]];

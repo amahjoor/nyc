@@ -1,3 +1,4 @@
+import {corePhone} from './core-products.js';
 import {InstancedBufferAttribute,Vector3,BufferGeometry,Float32BufferAttribute,MeshStandardMaterial} from './vendor/three.module.min.js';
 import {cardY,cardHeight,visibleHeight,headers,firstCard} from './handset-map.js';
 import {streetScreen} from './handset-screen.js';
@@ -11,7 +12,7 @@ export function demoSample(kind){
   const street=kind.startsWith('street-');
   if(street)kind=kind.slice(7);
   const stock=fittingStock(kind.startsWith('guitar')?'music':'phones');
-  const item=stock.find(r=>r.sku===kind||r.model===kind);
+  const item=corePhone(kind)??stock.find(r=>r.sku===kind||r.model===kind);
   if(!item)return null;
   const source=showroomModel(item);
   const parts=new Map(),point=new Vector3(),axis=new Vector3(),retired=new Set();

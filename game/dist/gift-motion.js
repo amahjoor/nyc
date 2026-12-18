@@ -1,3 +1,4 @@
+import {fitStreetPhone} from './street-phone.js';
 import {Vector3,Quaternion} from './vendor/three.module.min.js';
 import {qaxis,qmul,qrot,qslerp} from './body.js';
 import {fitBook} from './book-motion.js';
@@ -125,6 +126,8 @@ const china={...coffeeVessel('mug'),height:.099,grip:.535};
 // Stock uses the same geometry as the shelf. A sleeve is over 30 cm
 // across and only 9 mm thick, so the thumb has to close right down.
 export function fitPurchase(rig,pose,key,time,seated=false,positions=null){
+  if(key.startsWith('sample-core-'))
+    return fitStreetPhone(rig,pose,{time,seed:.42,lift:1,typing:0,seated});
   if(key.startsWith('lp-') || key.startsWith('folio-'))
     return fitBook(rig,pose,1,positions,null,null,key.startsWith('lp-')?sleeve:undefined);
   if(key.startsWith('nyc-mug-'))return fitDrink(rig,pose,china,{time,seated});

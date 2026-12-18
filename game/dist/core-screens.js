@@ -30,6 +30,15 @@ function ribbons(c,w,h,i){
   }
   c.restore();
 }
+export function drawDemoScreen(c,item){
+  const w=116,h=237;
+  ribbons(c,w,h,corePhones.findIndex(phone=>phone.sku===item.sku));
+  c.fillStyle='#111';c.beginPath();c.roundRect(w/2-16,5,32,7,6);c.fill();
+  text(c,'Core',w/2,h*.46,32,'#fff');
+  text(c,item.edition,w/2,h*.554,18,'#fff');
+  c.fillStyle='white';c.fillRect(38,h-9,40,3);
+}
+
 function hero(c,w,h,i,dark){
   const item=corePhones[i],ink=dark?'#fcf9f4':'#16151b';
   c.fillStyle=dark?'#16151b':'#f5f6f7';c.fillRect(0,0,w,h);
@@ -69,13 +78,7 @@ export function coreScreens(room,labels){
   const other=labels.label(785,475,(c,w,h)=>hero(c,w,h,0,true));
   const laptop=labels.label(392,245,(c,w,h)=>ribbons(c,w,h,seed%2?2:4));
   const tablet=labels.label(255,186,(c,w,h)=>ribbons(c,w,h,3));
-  const phones=corePhones.map((item,i)=>labels.label(116,237,(c,w,h)=>{
-    ribbons(c,w,h,i);
-    c.fillStyle='#111';c.beginPath();c.roundRect(w/2-16,5,32,7,6);c.fill();
-    text(c,'Core',w/2,h*.46,32,'#fff');
-    text(c,item.edition,w/2,h*.554,18,'#fff');
-    c.fillStyle='white';c.fillRect(38,h-9,40,3);
-  }));
+  const phones=corePhones.map(item=>labels.label(116,237,c=>drawDemoScreen(c,item)));
   const cards=corePhones.map(item=>labels.label(160,109,(c,w,h)=>{
     c.fillStyle='#fcfbfa';c.fillRect(0,0,w,h);
     text(c,item.edition,w*.5,29,23);

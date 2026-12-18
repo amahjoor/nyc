@@ -1,3 +1,4 @@
+import {corePhone} from './core-products.js';
 import {canCollect,followCheck,returnToShop,stepCollection} from './shop-collection.js';
 import {availableWitness,shopWitness} from './witness-phone.js';
 import {busTable} from './clearing.js';
@@ -196,7 +197,8 @@ export class Shopping{
   }
   presentStock(item,unpaid){
     if(this.eating || this.order)return false;
-    const prop=['book','album'].includes(item.model) || item.form==='mug'?item.sku:
+    const prop=corePhone(item.sku)?'sample-'+item.sku:
+      ['book','album'].includes(item.model) || item.form==='mug'?item.sku:
       'parcel-'+(item.tile??(item.model==='phone'?10:5))%16;
     this.held=null;
     this.stockInHand={item,unpaid,prop};
