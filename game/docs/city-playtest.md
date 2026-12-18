@@ -121,7 +121,8 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 
 ## Large buildings
 
-- [ ] Visit schools and other large civic buildings alongside the garage work. Check full-size entrances, corridors, distinct rooms, stairs and sightlines from the street.
+- [x] Walk into Chelsea Career and Technical / NYC iSchool on Sixth Avenue. Try the double doors, the blue stairs all the way to floor three, a desk with **E**, and the same route back outside. Find the gym, look down into it through the upper corridor and compare the auditorium at Broome Street Academy. Try a second visit during school hours. The in-game plans fit the surveyed lots. Narrow storefront sites retain the smaller rooms.
+- [x] Compare the entrance at P.S. 130 on Baxter Street with Chelsea. The glass blocks and terrazzo take cues from [NYC's public art record](https://www.nyc.gov/site/dclapercentforart/projects/projects-detail.page?recordID=12). Chelsea’s stonework draws on the [Hudson Square historic resources survey](https://www.nyc.gov/assets/planning/download/pdf/applicants/env-review/hudson_square/07_feis.pdf). Original layouts borrow the use of daylight and color from [P.S. 19Q](https://www.mbbarch.com/work/ps-19q-marino-jeantet-school/) and the shared assembly spaces of [Hunter's Point Campus](https://www.fxcollaborative.com/projects/18/hunters-point-campus/).
 
 ## City clock
 

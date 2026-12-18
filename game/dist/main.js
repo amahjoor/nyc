@@ -5196,7 +5196,7 @@ function frame(now) {
       streetscape?.fitEntrances?.(fronts,lit,footprints);
       world?.facadeDepth?.setShopFronts(houses.length?fronts.concat(houses):fronts);
       // Sheds stand along the street walls of the buildings permitted one.
-      if(sheds&&shedMesh)shedMesh.update(planSheds(sheds.near(lit.x,lit.z,220),footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z))),lit);
+      if(sheds&&shedMesh)shedMesh.update(planSheds(sheds.near(lit.x,lit.z,220),footprints,isStreet,fronts),lit);
       if(collection&&trashMesh){
         if(walks!==kerbsFor){kerbsFor=walks;kerbIndex=indexKerbs(walks);}
         trashMesh.setHeaps(planTrash(footprints.near(lit.x,lit.z,150),footprints,isStreet,{fronts,lanes:cycleRoutes,kerb:(x,z)=>snapToKerb(kerbIndex,x,z,12),useAt:(x,z)=>lots()?.at(x,z)?.use??0,daysAt:(x,z)=>collection.daysAt(x,z)}));
@@ -5324,7 +5324,7 @@ function frame(now) {
       if(about.status==='OPEN'&&Math.abs(sim.player.speed)<1)shopHere=facing.front.place;
       hint=[about.name,about.kind===about.name?'':about.kind,about.grade,about.status].filter(Boolean).join(' · ');
     }
-    if(facing && onFoot && facing.out<3.5 && roomKind(facing.front.place) && shopOpen(facing.front.place))doorHere=facing.front;
+    if(facing && onFoot && facing.out<3.5 && !campusFront(facing.front) && roomKind(facing.front.place) && shopOpen(facing.front.place))doorHere=facing.front;
     meetingHere=Boolean(phone?.canJoinOuting());
     if(!meetingHere && sim.doorway?.companion?.backToSeat && !hint)hint=sim.doorway.companion.socialContact.name+' is finding a seat';
     const buzz=meetingHere && phone.outing.kind==='home' && !phone.outing.admitted;
@@ -5345,8 +5345,8 @@ function frame(now) {
     }
     const kitchen=pizzaShift?.prompt();
     if(kitchen && !tripAction(sim))hint='E · '+kitchen.label+(kitchen.op==='clock'?'   G · Order food':'');
-    const parking=sim.sites.visit();
-    if(parking && !tripAction(sim))hint=parking.hint;
+    const site=sim.sites.visit();
+    if(site && !tripAction(sim) && (!site.school || !nearestSeat()))hint=site.hint;
     const escape=sim.escapePrompt();
     if(escape){
       hint='E · '+escape;
@@ -5409,9 +5409,9 @@ function frame(now) {
   // Keep the last furnished street ready. Do not stream a new block of
   // shops around a private hallway while its walls fill the frame.
   (streetSites||=createStreetSites(scene,sim,pavingHeight)).update(fronts,lit,
-    Boolean(viewOverride)||started&&!cityView&&!aerialView&&!subwayVisit&&!aloft,landscapeRevision+laneSurfaceRevision);
+    Boolean(viewOverride)||started&&!cityView&&!aerialView&&!subwayVisit&&!aloft,landscapeRevision+laneSurfaceRevision,gfx.hours);
   if(tunnelTime<=4 && (!enclosed || !sim.doorway.privateRoom)){
-    storefronts?.update(fronts,lit,gfx.hours,Boolean(viewOverride)||started&&!cityView&&!aerialView,
+    storefronts?.update(streetSites.shops,lit,gfx.hours,Boolean(viewOverride)||started&&!cityView&&!aerialView,
       landscapeRevision+laneSurfaceRevision,work?.closureRevision,sim.player.mode==='walk'?sim.player:null);
   }
   interaction?.update(paused||cityView||mapOpen||traveling?0:dt);
@@ -5528,7 +5528,11 @@ async function nearestPizzeria(){
   if(!cityPizzerias.length)await loadPlaceNames();
   return cityPizzerias.reduce((best,q)=>!best || byDistance(q,best)<0?q:best,null);
 }
+function campusFront(front){
+  return front?.place.kind==='school' && (streetSites?.isCampus(front)||sim?.sites.forFront(front));
+}
 function roomFor(front){
+  if(campusFront(front))return null;
   return planRoom(front,(x,z)=>insideShopBuilding(front,x,z),fronts);
 }
 function floorFor(room){
@@ -5543,11 +5547,17 @@ function floorFor(room){
 function markDoors(){
   if(!gameMap||!placeSource)return;
   const stairs=subwayStairs?.portals;
-  if(!doorsFor||doorsFor.fronts!==fronts||doorsFor.stairs!==stairs||doorsFor.wide!==mapOpen){
-    doorsFor={fronts,stairs,wide:mapOpen};
+  if(!doorsFor||doorsFor.fronts!==fronts||doorsFor.stairs!==stairs||doorsFor.wide!==mapOpen||doorsFor.sites!==sim.sites.spaces){
+    doorsFor={fronts,stairs,wide:mapOpen,sites:sim.sites.spaces};
     const at=frontsFor||sim.player;
     const beyond=mapOpen?solveFrontages(placeSource.near(at.x,at.z,700).filter(place=>Math.hypot(place.x-at.x,place.z-at.z)>250),footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z))):[];
-    doors=doorBlips([...fronts,...beyond].filter(front=>hasRoom(front,(x,z)=>insideShopBuilding(front,x,z))),stairs);
+    const pins=[];
+    for(const front of [...fronts,...beyond]){
+      const site=sim.sites.forFront(front);
+      if(site)pins.push({x:site.x,z:site.z,place:front.place});
+      else if(hasRoom(front,(x,z)=>insideShopBuilding(front,x,z)))pins.push(front);
+    }
+    doors=doorBlips(pins,stairs);
   }
   if(doorsFor.closures!==work.closureRevision){
     doorsFor.closures=work.closureRevision;
@@ -5609,6 +5619,14 @@ function nearestSeat(){
       });
     }
   }else {
+    const inside=sim.sites.at(p.x,p.z,p.y);
+    if(inside?.site.nearSeats){
+      for(const seat of inside.site.nearSeats(inside.a,inside.b,p.y)){
+        if(Math.abs(seat.x-p.x)>best||Math.abs(seat.z-p.z)>best)continue;
+        consider(seat,(from,to)=>inside.site.clearSeatPath(seat,from,to));
+      }
+      return choice;
+    }
     for(const seat of props?.seats||[])consider(seat);
     const offerStreetSeat=(seat,patio)=>{
       if(Math.abs(seat.x-p.x)>best||Math.abs(seat.z-p.z)>best)return;

@@ -87,3 +87,60 @@ test('large halls build over separate frames and multiple listings do not oversu
   }
   street.dispose();
 });
+
+test('a shared campus reserves the old shop doors before building and releases a cancelled model',()=>{
+  const front=garage();
+  front.place.kind='school';front.place.name='Chelsea Career and Technical';
+  const alias={...front,x:3,place:{...front.place,name:'NYC iSchool',id:'alias'}};
+  const elsewhere={place:{kind:'school',id:'tiny'},building:{height:4}};
+  const fronts=[front,alias,elsewhere];
+  const scene=new THREE.Scene(),player={x:0,y:1,z:-8,mode:'walk'};
+  const sim={player,elapsed:0};sim.sites=new SitePhysics(sim);
+  const street=createStreetSites(scene,sim,()=>1);
+  const frame=(on=true,hours=12)=>{
+    sim.elapsed+=1/60;
+    street.update(fronts,player,on,0,hours);
+  };
+  frame();
+  assert.deepEqual(street.shops,[elsewhere]);
+  assert.ok(street.isCampus(front) && street.isCampus(alias));
+  frame(false);
+  assert.equal(shared.uNycSiteCount.value,0);
+  for(let i=0;i<170 && (!sim.sites.active.size || !scene.children[0].visible);i++)frame();
+  assert.equal(scene.children.length,1);
+  assert.equal(shared.uNycSiteCount.value,1);
+  const s=sim.sites.active.get('lot0'),f=s.plan;
+  assert.equal(f.campus.length,2);
+  assert.equal(sim.sites.forFront(front),sim.sites.forFront(alias));
+  assert.ok(sim.sites.approach({x:f.x,z:-5},.14));
+  assert.ok(s.open);
+  let stored=0,drawn=0;
+  const instances=[];
+  s.view.group.traverse(o=>{
+    if(!o.isMesh)return;
+    if(o.isInstancedMesh)instances.push(o);
+    const g=o.geometry;
+    assert.ok(!g.attributes.position.array.some(n=>!Number.isFinite(n)));
+    stored+=g.index.count;
+    drawn+=g.index.count*(o.count??1);
+  });
+  assert.ok(drawn>stored && instances.length>0);
+  const count=()=>instances.reduce((n,o)=>n+o.count,0);
+  const all=instances.reduce((n,o)=>n+o.instanceMatrix.count,0);
+  player.x=f.x;player.z=5;
+  frame(true,21);
+  assert.ok(count()>0&&count()<all,'the hidden floor desks are skipped');
+  assert.equal(s.open,true,'people in the building can still walk out');
+  player.z=-2;frame(true,21);
+  assert.equal(s.open,false);
+  assert.ok(s.contact(0,0,.41,0,1.6));
+  assert.match(sim.sites.visit()?.hint??'',/Closed/);
+  frame();
+  assert.equal(s.open,true);
+  const tracked=new Set(instances);
+  for(const mesh of tracked)mesh.addEventListener('dispose',()=>tracked.delete(mesh));
+  street.dispose();
+  assert.equal(tracked.size,0);
+  assert.equal(scene.children.length,0);
+  assert.equal(shared.uNycSiteCount.value,0);
+});
