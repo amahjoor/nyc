@@ -171,6 +171,7 @@ import { planStands, vendorOf, createStandMesh } from './stands.js';
 import { marketTrade } from './market-trade.js';
 import { pugPostcard } from './pug-postcard.js';
 import { fitPetHand } from './pug-stroke.js';
+import { garageStops } from './parking-record.js';
 import { marketDoor, marketKind, marketPoint, marketPitches, marketStops, planMarkets, selling, vendorAt } from './street-market.js';
 import { createCollection, planTrash, createTrashMesh } from './trash.js';
 import { aboveTheStreet } from './aloft.js';
@@ -5962,15 +5963,15 @@ function loadPlaceNames(){
 }
 async function findLocally(query,{limit=6}={}){
   const presets=matchPresets(query,cityPresets());
-  const markets=matchPresets(query,marketStops);
-  if(sim)markets.sort((a,b)=>Math.hypot(a.x-sim.player.x,a.z-sim.player.z)-Math.hypot(b.x-sim.player.x,b.z-sim.player.z));
+  const stops=matchPresets(query,[...marketStops,...garageStops]);
+  if(sim)stops.sort((a,b)=>Math.hypot(a.x-sim.player.x,a.z-sim.player.z)-Math.hypot(b.x-sim.player.x,b.z-sim.player.z));
   const planner=await plannerReady;
   if(planner&&!streetIndex)streetIndex=createStreetIndex(planner.roads);
   await loadPlaceNames();
   const found=searchLocal(query,{streets:streetIndex,places:placeIndex,near:sim?{x:sim.player.x,z:sim.player.z}:null,limit});
   // Several branches of one name are told apart by the street each is on.
   for(const place of found)if(place.kind==='place'&&planner){const road=planner.snap({x:place.x,z:place.z},{maxSnapDistance:300});if(road)place.detail=title(road.name);}
-  return [...presets,...markets.slice(0,limit),...found];
+  return [...presets,...stops.slice(0,limit),...found];
 }
 function focusCityDestination(place){
   // The map flies there from wherever it is: back far enough to show both places, across, and in on the new one.
