@@ -460,11 +460,29 @@ export class CityAudio {
   wingbeats(at) {
     this.effect('wings', at, .58, 20, true);
   }
+  serviceSpill(spill,sameRoom) {
+    if(!spill.sounded && spill.age>=(spill.impact??.45)){
+      spill.sounded=true;
+      const glass=spill.items.some(i=>i.material==='glass');
+      const location={x:spill.x,y:spill.y+.05,z:spill.z};
+      if(spill.shards){
+        this.effect(glass?'glassClink':'plate',location,glass?.42:.6,12,!sameRoom);
+        this.effect('glassBreak',location,glass?.53:.28,15,!sameRoom);
+      }
+      if(spill.items.some(i=>i.key==='serviceTray'))this.effect('plate',location,.35,10,!sameRoom);
+      else if(!spill.shards)this.effect('paper',location,.23,6,!sameRoom);
+      if(spill.wet)this.effect('water',location,.33,8,!sameRoom);
+    }
+    if(spill.warning && !spill.warned && spill.worker){
+      spill.warned=true;
+      if(sameRoom && !spill.worker.talkingTo)this.reply(spill.worker,spill.warning);
+    }
+  }
   bump(person, pace, time = this.ctx?.currentTime ?? 0, view = null) {
     const situation = noteContact(person, pace, time);
     if (!situation) return;
     // A muted encounter should leave the same memory for the next exchange.
-    const line=shopContact(person,view,situation);
+    const line=shopContact(person,view,situation,pace);
     if(this.enabled)this.world?.bump(person,pace,situation,line);
   }
   /** Somebody who has just been shot, and can still say so, cries out about it. */

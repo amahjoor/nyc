@@ -330,3 +330,19 @@ test('a companion knows why they came to a cafe, and a rider has somewhere to be
   const rider={...subject(6),subway:true,aboard:true,sitting:true};
   assert.match(spokenTurn(w,rider,'What are you up to?').text,/across town/);
 });
+
+test('an apology acknowledges what actually hit the floor',async()=>{
+  const {shopContact,contactSetting}=await import('../dist/street-reactions.js');
+  for(const [setting,words] of [['brokenWare',/crash|cut/],['droppedOrder',/fresh order/]]){
+    const w=play(),worker={...subject(),spot:{role:'server'},carry:'mug'};
+    const view=w.sim.doorway={plan:{kind:'eat',staff:[worker.spot]},actors:[worker]};
+    noteContact(worker,7,1);
+    assert.doesNotMatch(shopContact(worker,view,'shove',7),/nearly|almost/i);
+    worker.carry=null;worker.streetContact.setting=setting;
+    assert.match(w.quickTurn(worker,'greet').text,words);
+    worker.cleaning={stage:'sweep',shards:true};
+    assert.equal(contactSetting(worker,view),'sweeping');
+    worker.cleaning.stage='wipe';
+    assert.equal(contactSetting(worker,view),'wiping');
+  }
+});

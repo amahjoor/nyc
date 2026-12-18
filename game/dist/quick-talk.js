@@ -201,6 +201,10 @@ function answer(ctx,kind,result,said){
     if(special==='bump' && ctx.bump==='repeat')return spoken(ctx,line,'Okay. I need you to actually give me some room this time.','repair');
     if(special==='bump' && ctx.seated)return spoken(ctx,line,'I’m okay. Just startled me a little.','repair');
     if(special==='bump' && ctx.setting==='cook')return spoken(ctx,line,'We’re okay. Hot pans back here, though.','repair');
+    if(special==='bump' && ctx.setting==='brokenWare')
+      return spoken(ctx,line,pick(['Thanks. Mostly I’m glad neither of us got cut.','I’m okay. That was quite a crash, though.'],ctx,'them'),'repair');
+    if(special==='bump' && ctx.setting==='droppedOrder')
+      return spoken(ctx,line,'Okay. I’ve got to get a fresh order out, though.','repair');
     if(special==='bump' && ctx.setting==='dishes')return spoken(ctx,line,'It’s okay. Mind the plates next time.','repair');
     if(special==='bump' && ctx.setting==='drinks')return spoken(ctx,line,'We’re good. Nothing spilled.','repair');
     if(state.tension && state.breach==='shot')return spoken(ctx,line,

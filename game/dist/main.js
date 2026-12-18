@@ -3783,6 +3783,9 @@ function syncScene(dt,controls,fieldApproach) {
       if(behindPartition(view,actor))continue;
       extras.push(actor);pedestrians.push(actor);
     }
+    if(view.spills?.length && dt && !paused && !mapOpen){
+      for(const spill of view.spills)audio.serviceSpill(spill,sim.doorway===view && !!sim.room);
+    }
     if(!view.privateRoom&&!view.stationShop&&dt&&started&&!cityView&&!aerialView&&shopOpen(view.plan.place))inviteCustomer(view,crowd.people,sim.elapsed,(shop,price)=>work.sale(shop,price,'customer'),()=>sim.seat);
   }
   playerStride+=pace*Math.min(.25,Math.max(0,elapsed-strideClock))*3.3;strideClock=elapsed;

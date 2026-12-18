@@ -227,6 +227,14 @@ export const streetLines = new ReactionLines();
 // Only mention things the player could actually see at the instant of
 // contact. Each row has a brush, a shove and a second intrusion.
 const contactLines={
+  sweeping:[
+    ['Careful where you step.','Hey! There are still pieces on the floor.','Let me get the rest of this up, okay?'],
+    ['Watch your shoes.','A little room for the broom?','Could you use the other aisle for a second?']
+  ],
+  wiping:[
+    ['Wet floor, give me a second.','Hey, it’s slippery right here!','Please walk around me. It’s still wet.'],
+    ['Mind that puddle there.','Careful! You’re going to slip.','All the way around, please.']
+  ],
   chair:[
     ['Oh! You caught my chair.','Hey, easy with the chair!','Can you give my chair a little room?'],
     ['Sorry, am I sticking out?','Whoa! Nearly came out of my seat.','Right here. I’m still sitting right here.']
@@ -292,8 +300,9 @@ export function contactSetting(person,view){
   if(!view?.plan)return;
   const staff=person===view.clerk || view.plan.staff?.includes(person.spot) || person.serviceOwner;
   if(staff){
-    if(/mug|drink|coffee|glass|wine/.test(person.carry))return 'drinks';
-    if(/plate|tray|bowl|dishes/.test(person.carry))return 'dishes';
+    if(person.cleaning)return person.cleaning.stage==='wipe' || !person.cleaning.shards && person.cleaning.wet?'wiping':'sweeping';
+    if(person.serviceOwner?.task?.wine || /mug|drink|coffee|glass|wine|^cup/.test(person.carry))return 'drinks';
+    if(person.serviceOwner?.batch || /plate|tray|bowl|dishes/.test(person.carry))return 'dishes';
     if(person.preparation || person.cooking)return 'cook';
     if(person===view.clerk && !person.returning && !person.serviceOwner && view.plan.register){
       const {a,b}=view.plan.register;
@@ -307,12 +316,16 @@ export function contactSetting(person,view){
 }
 
 const lastContactLine=new WeakMap();
-export function shopContact(person,view,kind){
+export function shopContact(person,view,kind,speed=0){
   if(!kind || person.escape || person.wound || person.reaction?.fall)return;
   const key=contactSetting(person,view);
   if(!key)return;
   const pool=contactLines[key],column=kind==='repeat'?2:kind==='shove'?1:0;
   if(person.streetContact)person.streetContact.setting=key;
+  if(speed>6.5 && (key==='drinks'||key==='dishes')){
+    if(kind==='repeat')return 'Again? Come on!';
+    return key==='drinks'?'Oh, the drinks!':'Heads up! Plates!';
+  }
   const previous=lastContactLine.get(person);
   const pick=previous?.key===key ? (previous.pick+1)%pool.length :
     ((Math.round((person.look?.height||1.7)*10000)+31*(person.look?.member||0))>>>0)%pool.length;

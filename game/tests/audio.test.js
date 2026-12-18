@@ -971,3 +971,23 @@ test('the drag ratchet follows fish runs and the bail snaps only once per cast',
   assert.equal(tick(7,false).length,5);
   sim.fishing.active=null;assert.equal(tick(8).length,5);
 });
+
+test('fallen tableware sounds at contact and a nearby cleaner warns once, with no break for paper',()=>{
+  for(const [material,expected] of [['glass',['glassClink','glassBreak','water']],
+    ['ceramic',['plate','glassBreak','water']],[null,['paper','water']]]){
+    const hits=[],lines=[],actor={x:5,y:2,z:6};
+    const spill={age:.32,impact:.43,x:5.5,y:2,z:6.27,
+      wet:true,shards:!!material,items:[{material,key:material==='glass'?'drink-stout':material?'mug':'cup'}]};
+    const at={effect:(key,p)=>{assert.equal(p.x,spill.x);hits.push(key);},reply:(p,line)=>{
+      assert.equal(p,actor);lines.push(line);
+    }};
+    const play=()=>CityAudio.prototype.serviceSpill.call(at,spill,true);
+    play();assert.deepEqual(hits,[]);
+    spill.age=.45;play();play();
+    assert.deepEqual(hits,expected);
+    assert.equal(lines.length,0);
+    spill.worker=actor;spill.warning='Watch your step.';play();play();
+    assert.deepEqual(lines,['Watch your step.']);
+    assert.deepEqual(hits,expected);
+  }
+});
