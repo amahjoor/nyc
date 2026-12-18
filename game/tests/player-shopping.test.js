@@ -33,6 +33,32 @@ function store(kind,width=6,deep=9,name=kind){
   return {view,sim,bag:sim.shopping,room,go,tick,atShelf,checkout,placeOrder,sales,calls};
 }
 
+test('walking by the cooler leaves it closed, browsing opens a panel and leaving lets it settle shut',()=>{
+  const {view,sim,atShelf}=store('grocery',7,13);
+  try{
+    const milk=atShelf('grocery-milk');
+    const pos=view.group.getObjectByName('Stemware').geometry.attributes.position;
+    const shut=pos.array.slice(),idle={actors:[]};
+    const step=(browse,n=12)=>{for(let i=0;i<n;i++)view.group.userData.slideCooler(idle,browse,.05);};
+    step(sim.room);
+    assert.deepEqual(pos.array,shut);
+    let focus;
+    const interaction={openList(title,rows,choose,options){
+      assert.equal(title,'Shop the shelf');
+      focus=options;
+      focus.onFocus(rows.find(row=>row.product?.id===milk.id));
+    }};
+    assert.ok(openFoodCounter({sim,interaction}));
+    assert.equal(focus.browse.slot.id,milk.id);
+    step(focus.browse);
+    assert.ok(pos.array.some((v,i)=>Math.abs(v-shut[i])>.35));
+    step(null,24);
+    assert.deepEqual(pos.array,shut);
+    step({room:{...sim.room,a:sim.room.a+5},slot:milk});
+    assert.deepEqual(pos.array,shut);
+  }finally{view.group.userData.dispose();}
+});
+
 test('packaged stock can be handled, returned, scanned once and used from a saved inventory',()=>{
   for(const [kind,w] of [['bodega',4],['grocery',6],['supermarket',9]]){
     const {view,sim,bag,room,atShelf,checkout,tick,placeOrder,sales}=store(kind,w);

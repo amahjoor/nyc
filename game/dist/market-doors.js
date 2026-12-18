@@ -30,11 +30,12 @@ export function coolerDoors(room,panes,model,glass){
       const draw=slidingPart(model,p.frame,nx-cx,nz-cz),pane=slidingPart(glass,p.glass,nx-cx,nz-cz);
       return s=>{draw(s);pane(s)};
     });
-    pairs.push({a:t.a+da*front,b:t.b+db*front,da,db,mid:x+dx/2,dx,parts,at:0,wish:0,delay:0});
+    pairs.push({fixture:t,a:t.a+da*front,b:t.b+db*front,da,db,mid:x+dx/2,dx,parts,at:0,wish:0,delay:0});
   }
-  function open(at,weight){
+  function open(at,weight,fixture){
     if(!at)return;
     for(const p of pairs){
+      if(fixture && fixture!==p.fixture)continue;
       const a=at.a-p.a,b=at.b-p.b,d=p.da*a+p.db*b,u=a*p.db-b*p.da-p.mid;
       if(d<-.224 || d>.884 || Math.abs(u)>=p.dx || Math.abs(p.wish)>=weight)continue;
       p.wish=u<0?weight:-weight;
@@ -47,10 +48,16 @@ export function coolerDoors(room,panes,model,glass){
     const [x,z]=roomPoint(room,at.a,at.b);
     if(Math.hypot(x-person.x,z-person.z)<1.2)open(at,2);
   }
-  return (view,playerRoom,dt)=>{
+  return (view,browse,dt)=>{
     if(dt<=0)return;
     for(const p of pairs)p.wish=0;
-    if(playerRoom?.place.id===room.place.id)open(playerRoom,1);
+    // Standing next to glass is not a request to open it. The shopping
+    // panel owns this intent, including the item inspection screen.
+    if(browse?.room?.place.id===room.place.id){
+      const {slot}=browse;
+      if(!browse.room.grocerySlots)open(browse.room,1);
+      else if(slot && Math.hypot(browse.room.a-slot.a,browse.room.b-slot.b)<=1.23)open(slot,1,slot.fixture);
+    }
     for(const a of view.actors)attend(a);
     for(const a of view.visitors||[])attend(a);
     for(const p of pairs){

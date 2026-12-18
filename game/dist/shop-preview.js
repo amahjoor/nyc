@@ -308,7 +308,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       if(row.back)return directory(shelves.length);
       if (row.item.sku) inspect(row.item);
       else order(row.item);
-    },{cash:sim.cash,index:selected,available});
+    },{cash:sim.cash,index:selected,available,browse:{room:sim.room}});
   };
   const inspect=item=>{
     const matching=fittedLook(getLook(),item), owned=ownsWearable(sim,item);
@@ -355,7 +355,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
         return;
       }
       catalog(others.indexOf(item));
-    },{cash:sim.cash,message,available,onRotate:delta=>mirror?.rotate(delta),onClose:()=>{
+    },{cash:sim.cash,message,available,browse:{room:sim.room},onRotate:delta=>mirror?.rotate(delta),onClose:()=>{
       open=false;mirror?.close();panel.hidden=true;
     }});
     if(!controls)return;

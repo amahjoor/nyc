@@ -147,13 +147,13 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     controls[selected].focus();
   }
 
-  function openList(title, rows, onPick, { message = '', cash, available = () => true, index = 0, onClose, onRotate, onFocus, haircut, kitchen, slip, speaker, check, taxi = false } = {}) {
+  function openList(title, rows, onPick, { message = '', cash, available = () => true, index = 0, onClose, onRotate, onFocus, haircut, kitchen, slip, speaker, check, browse = null, taxi = false } = {}) {
     if (!available()) { close(); return; }
     const opening = !session;
     $('street-talk').hidden=true;
     session?.mic?.close();
     session?.onClose?.();
-    const current = { available, onClose, onRotate, haircut, kitchen, slip, speaker };
+    const current = { available, onClose, onRotate, haircut, kitchen, slip, speaker, browse };
     panel.classList.toggle('taxi-talk',taxi);
     panel.classList.toggle('conversation',Boolean(speaker));
     paper.hidden=!slip;paper.style.transform='';paper.classList.remove('moving');
@@ -353,7 +353,7 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     }
     return true;
   }
-  return { get open() { return Boolean(session); }, get speaker() { return session?.speaker; },
+  return { get open() { return Boolean(session); }, get speaker() { return session?.speaker; }, get browse(){return session?.browse;},
     get reading() { return session?.library?.reading; }, bookInReach, openLibrary, openList, openTalk, close, update, handleKey,
     focus:()=>{if(session?.library)session.library.focus();else if(session)focus(selected);} };
 }

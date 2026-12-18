@@ -62,6 +62,8 @@ test('sliding a cooler door carries the handle and glass together without moving
       const view={plan,actors:[]},near={place:plan.place,a:cooler.a+cooler.w*.258,b:cooler.b-.846};
       const parts=[mesh,glass].map(m=>({pos:m.geometry.attributes.position,copy:m.geometry.attributes.position.array.slice()}));
       for(let i=0;i<7;i++)g.userData.slideCooler(view,near,.095);
+      for(const {pos,copy} of parts)assert.deepEqual(pos.array,copy);
+      for(let i=0;i<7;i++)g.userData.slideCooler(view,{room:near},.095);
       let travel;
       for(const {pos,copy} of parts){
         let moved=0;

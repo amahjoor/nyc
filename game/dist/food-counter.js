@@ -64,10 +64,10 @@ function productPreview($){
   return {show,options:{onFocus:focus,onRotate:angle=>mirror?.rotate(angle),onClose:close}};
 }
 export const foodPreviewOptions=$=>productPreview($).options;
-function inspect(ctx,item,rows,back,available,message){
+function inspect(ctx,item,rows,back,available,message,browse=null){
   const preview=productPreview(ctx.$);
   const {onRotate,onClose}=preview.options;
-  ctx.interaction.openList(item.name,[...rows,{name:'Back',run:back}],row=>row.run(),{message,available,onRotate,onClose});
+  ctx.interaction.openList(item.name,[...rows,{name:'Back',run:back}],row=>row.run(),{message,available,onRotate,onClose,browse});
   preview.show(item);
 }
 
@@ -230,7 +230,8 @@ export function openFoodCounter(ctx){
   }
   const near=bag.shelf(room),atCounter=counterInReach(sim),table=diningTable(sim,view);
   function shelves(){
-    const rows=[];
+    const rows=[],browse={room,slot:near[0]};
+    const slotFor=id=>near.find(s=>s.id===id && !bag.missing(place.id,s.index))||near.find(s=>s.id===id);
     for(const id of new Set(near.map(s=>s.id))){
       const item=groceries[id],stock=near.filter(s=>s.id===id && !bag.missing(place.id,s.index));
       const canReturn=bag.basket?.units.some(unit=>unit.id===id && near.some(slot=>slot.index===unit.index));
@@ -241,11 +242,11 @@ export function openFoodCounter(ctx){
           if(canReturn || bag.take(room,next())){if(bag.eatFromBasket(id,view,false,sale))save();}
         }});
         if(canReturn)actions.push({name:'Return one to shelf',run:()=>{bag.putBack(room,id);}});
-        inspect(ctx,item,actions,shelves,()=>available() && bag.shelf(room).some(s=>s.id===id),item.size+' · '+money(groceryPrice(place,item)));
+        inspect(ctx,item,actions,shelves,()=>available() && bag.shelf(room).some(s=>s.id===id),item.size+' · '+money(groceryPrice(place,item)),{room,slot:slotFor(id)});
       }});
     }
     if(atCounter)rows.push({name:'Go to checkout',run:counter});
-    interaction.openList('Shop the shelf',rows,r=>r.run(),{message:bag.basket?'Unpaid basket · '+money(bag.total(place)):'',available:()=>available() && bag.shelf(room).length>0});
+    interaction.openList('Shop the shelf',rows,r=>r.run(),{browse,onFocus:row=>{browse.slot=slotFor(row.product?.id);},message:bag.basket?'Unpaid basket · '+money(bag.total(place)):'',available:()=>available() && bag.shelf(room).length>0});
   }
   function counter(){
     const menu=menuFor(place),rows=[];

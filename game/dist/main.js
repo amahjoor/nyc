@@ -3686,7 +3686,7 @@ function syncScene(dt,controls,fieldApproach) {
   const playerFloor=Number.isFinite(roomFloor)&&!sim.room?.stairs&&!sim.room?.core&&p.grounded!==false&&!p.reaction&&Math.abs((p.y??roomFloor)-roomFloor)<.75?roomFloor:p.y??roomGroup?.userData.floorY??0;
   if(storefronts)for(const view of storefronts.occupiedFloors){
     if(view.plan.grocerySlots)view.shopping=sim.shopping;
-    view.group.userData.slideCooler?.(view,sim.room,dt);
+    view.group.userData.slideCooler?.(view,interaction?.browse,dt);
     if(view.group.visible){
       view.group.userData.turnFixtures?.(dt);
       view.group.userData.setHours?.(gfx.hours);
