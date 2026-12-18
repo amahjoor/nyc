@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {receiveImpulse} from '../dist/character-physics.js';
 import { Reputation } from '../dist/reputation.js';
 import assert from 'node:assert/strict';
 import { planRoom,buildRoom,roomKind } from '../dist/interiors.js';
@@ -905,6 +906,7 @@ test('an interrupted stack leaves dishes that are still on the table for another
     a.reaction={fall:true};
     stepServiceJobs(view,++i/20);
     assert.ok(!a.serviceOwner && !a.carry);
+    assert.deepEqual(view.spills[0].items.map(i=>i.key),['plate-miso@0']);
     assert.ok(!next.lifted && !next.cleared && next.server!==a);
     assert.ok(!next.batch);
     a.reaction=null;
@@ -953,4 +955,89 @@ test('a determined server can collect on the sidewalk, turn back or call after l
       assert.ok(server.z<0 && !server.serviceOwner);
     }finally{view.group.userData.dispose();}
   }
+});
+
+function knockOver(shop,server){
+  const {tick,view}=shop;
+  receiveImpulse(server,1.84,1.6,{fall:true,lift:.55,rest:.5});
+  tick(.6);
+  assert.equal(view.spills.length,1);
+  assert.equal(server.carry,null);
+  const spill=view.spills[0],stages=new Set();
+  server.reaction=null;
+  assert.ok(tick(16,()=>{
+    stages.add(spill.stage);
+    return spill.complete;
+  }),'cleanup completed from '+spill.stage);
+  assert.ok(stages.has('kneel') && stages.has('sweep') && stages.has('rise'));
+  assert.equal(stages.has('wipe'),spill.wet);
+  assert.equal(spill.worker,null);
+  assert.ok(!server.cleaning);
+  assert.equal(view.spills.length,0);
+  return spill;
+}
+
+test('the kitchen remakes only the lost course and charges the original ticket once',()=>{
+  const shop=store('american',9);
+  const {view,tick,sitAt,seats,ui,room,bag,sim}=shop;
+  try{
+    sitAt(seats()[0]);assert.ok(tick(90,()=>ui.open));
+    ui.pick('I am ready');
+    const menu=tableMenu(room.place),dish=menu.find(d=>!d.drink && d.item.effect==='meal'),drink=menu.find(d=>d.drink);
+    ui.pick(dish.item.name);ui.pick(drink.item.name);
+    const order=bag.order;
+    const serving=()=>order.load?.key?.startsWith('plate-') && order.task?.point;
+    assert.ok(tick(160,serving));
+    const meal=order.items.find(d=>!d.drink),liquid=order.items.find(d=>d.drink);
+    assert.equal(liquid.state,'table');
+    const key=order.load.key,server=order.server;
+    assert.equal(order.due(),liquid.price);
+    const spill=knockOver(shop,server);
+    assert.equal(spill.items[0].key,key);
+    assert.equal(spill.items[0].material,'ceramic');
+    assert.equal(order.due(),liquid.price);
+    assert.equal(view.group.getObjectByName('Served plate')?.visible??false,false);
+    assert.ok(tick(85,()=>meal.state==='cooking'));
+    assert.ok(tick(160,serving));
+    assert.equal(order.load.key,key);
+    assert.ok(tick(80,()=>order.stage==='dining'));
+    assert.equal(meal.state,'table');
+    assert.equal(liquid.state,'table');
+    assert.equal(order.items.length,2);
+    assert.equal(order.due(),dish.price+drink.price);
+    assert.equal(sim.cash,500);
+  }finally{view.group.userData.dispose();}
+});
+
+test('spilling a bottle halfway through the pour does not serve the half glass or take a second order',()=>{
+  const shop=store('italian',7,13,'North');
+  const {view,tick}=shop;
+  try{
+    const {order,drink}=requestWine(shop);
+    const spill=knockOver(shop,order.employee);
+    assert.ok(spill.shards && spill.wet);
+    assert.equal(spill.items[0].key,'prepClaret');
+    assert.equal(order.due(),0);
+    assert.ok(tick(90,()=>order.stage==='dining'),order.phase);
+    assert.equal(drink.state,'table');
+    assert.equal(order.due(),drink.price);
+  }finally{view.group.userData.dispose();}
+});
+
+test('a dropped counter drink is made again before pickup can become available',()=>{
+  const shop=store('coffee',7,11);
+  const {view,tick,sim,bag,room}=shop;
+  try{
+    const item=menuFor(room.place).find(i=>i.name==='Coffee');
+    assert.ok(startCounterOrder(sim,view,{item}));
+    const order=bag.order;
+    assert.ok(tick(110,()=>order.load?.key));
+    const spill=knockOver(shop,order.employee);
+    assert.ok(spill.wet);
+    assert.equal(spill.items[0].key,'cup');
+    assert.ok(!spill.shards && !order.ready);
+    assert.ok(tick(110,()=>order.ready),order.phase);
+    assert.equal(bag.order,order);
+    assert.equal(sim.cash,500);
+  }finally{view.group.userData.dispose();}
 });

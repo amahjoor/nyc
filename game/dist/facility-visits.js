@@ -1,3 +1,4 @@
+import {deliverCourse,interruptedDelivery,spillOnFall,stepSpills} from './service-spill.js';
 import {clearingLoad,busTable,clearSurface} from './clearing.js';
 import {lidProfile,lidContact} from './drink-profile.js';
 import {counterChoice} from './counter-orders.js';
@@ -31,8 +32,8 @@ const ASK_PATIENCE=14, KITCHEN_ROLES=['cook','deliCook','prep'];
 // died cannot accept another one, even after an emergency times out.
 export const offDuty=actor=>Boolean(actor && (actor.dead || actor.gone || actor.escape));
 const release=actor=>{
-  actor.serviceOwner=null;
-  actor.returning=!offDuty(actor);
+  actor.serviceOwner=actor.cleaning||null;
+  actor.returning=!actor.cleaning && !offDuty(actor);
   actor.carry=null;
   if(actor.reaction || offDuty(actor))return;
   actor.clip=null;actor.stride=0;actor.fade=0;
@@ -401,7 +402,6 @@ function* counterHandoff(v,clerk,kind,worker,drink){
     spot.carryHeight=spot.h;
     spot.y=spot.h+(ice.clearance||0);
   }
-  clerk.carry=kind;
   const phaseToCase=drink?'bringing drink to pickup':'bringing order to pickup';
   yield {...walking(clerk,worker,phaseToCase),contact:glassTarget(view,spot)};
   yield pause(clerk,'turning to the counter',.34,spot,'idle');
@@ -442,14 +442,17 @@ function* bakery(v){
   const {customer,worker}=frozen?.clearance?conePickup(view,v.portion,route,v.person.look?.height):route;
   const contact=glassTarget(view,v.pickupSpot);
   yield {...walking(v.person,customer,'waiting at pickup'),contact};
-  yield* workSteps(v,clerk,item,{label:drink?'Barista':room.finish.ice?'Scoop shop':'Baker'});
+  const label=drink?'Barista':room.finish.ice?'Scoop shop':'Baker';
+  yield* workSteps(v,clerk,item,{label});
   const pastry=!drink && liftFromPlate(servingFor(item)?.slice(6));
   const dineIn=(drink?v.number%6!==4:pastry && v.number%6!==5) && freeSeat(v);
   const kind=dineIn?servingFor(item,true):takeawayServing(item);
   // Pick up with the hand that will set the cup on the table.
   const glass=dineIn && drink && cupSpot(v);
   if(dineIn && pastry)v.pastry=kind;
-  yield* counterHandoff(v,clerk,kind,worker,drink);
+  while(!(yield* deliverCourse(v,clerk,kind,counterHandoff(v,clerk,kind,worker,drink)))){
+    yield* workSteps(v,clerk,item,{label});
+  }
   clearPortion(v);
   done(v);leaveQueue(v);
   if(v.pastry)yield* pastrySeat(v,kind);
@@ -473,10 +476,11 @@ function* cafe(v) {
   // A small coffee window uses one lane for payment and pickup.
   // Let the takeaway through before inviting the next guest forward.
   if(dineIn || dist(waitingPoint(v,0),customer)>1.13)leaveQueue(v);
-  yield* workSteps(v,barista,v.item,{label:'Barista'});
   const kind=dineIn?servingFor(v.item,true):takeawayServing(v.item);
   const glass=dineIn && cupSpot(v);
-  yield* counterHandoff(v,barista,kind,worker,true);
+  do{
+    yield* workSteps(v,barista,v.item,{label:'Barista'});
+  }while(!(yield* deliverCourse(v,barista,kind,counterHandoff(v,barista,kind,worker,true))));
   done(v);
   if(dineIn)yield* cafeSeat(v,kind,glass);
   else v.purchaseCarry=kind;
@@ -666,23 +670,30 @@ function* restaurant(v) {
   // The kitchen makes it at the stations the dish needs and sets it on the pass.
   v.recess={start:v.view.lastServiceTime,end:Infinity};
   v.phoneBreak=phoneBreak(v);
-  const plated=yield* cookDish(v,v.item);
-  let from=null;
-  if(!plated || plated.held)server=plated?.held || (yield* ask(v));
-  else{
-    v.portion=plated;
-    server=yield* ask(v);
-    from=passApproach(v.view,plated,server);
-    if(from)yield walking(server,from,'collecting plate');
-  }
-  v.recess.end=v.view.lastServiceTime+.65;
-  pocketPhone(v);
-  clearPortion(v);server.carry=servingFor(v.item,true);
   const serving=servingFor(v.item,true),lifted=liftFromPlate(serving?.slice(6));
   const setting=lifted?null:diningPlace(v.room,v.view.floor,table,v.spot,v.item);
-  const edge=servingEdge(shopAisle(v.view),v.room,floorAt(v.view,server),table,v.spot,setting);
-  yield walking(server,edge||side,'serving table');
-  yield setDown(v.view,server,'setting down plate',table,setting);
+  function* toTable(){
+    const edge=servingEdge(shopAisle(v.view),v.room,floorAt(v.view,server),table,v.spot,setting);
+    yield walking(server,edge||side,'serving table');
+    yield setDown(v.view,server,'setting down plate',table,setting);
+  }
+  for(;;){
+    const plated=yield* cookDish(v,v.item);
+    let from=null;
+    if(!plated || plated.held)server=plated?.held || (yield* ask(v));
+    else{
+      v.portion=plated;
+      server=yield* ask(v);
+      from=passApproach(v.view,plated,server);
+      if(from)yield walking(server,from,'collecting plate');
+    }
+    v.recess.end=v.view.lastServiceTime+.65;
+    pocketPhone(v);
+    clearPortion(v);
+    if(yield* deliverCourse(v,server,serving,toTable()))break;
+    done(v);
+    v.recess.end=Infinity;
+  }
   v.recess=null;
   v.phoneBreak=null;
   v.view.group?.userData.mealAt?.(table,true,v.item,lifted?0:2,setting);
@@ -1101,11 +1112,14 @@ function* sitAtBar(v){
   const bartender=yield* ask(v,'cashier');
   yield walking(bartender,edge(bartender),'taking bar order');
   yield pause(bartender,'listening to guest',1.45,spot,'talk');
-  yield* workSteps(v,bartender,v.item,{label:'Bartender'});
   const kind=servingFor(v.item,true);
-  bartender.carry=kind;
-  yield walking(bartender,edge(bartender),'serving at the bar');
-  yield setGlass(view,bartender,'handing over drink',glass);
+  function* toStool(){
+    yield walking(bartender,edge(bartender),'serving at the bar');
+    yield setGlass(view,bartender,'handing over drink',glass);
+  }
+  do{
+    yield* workSteps(v,bartender,v.item,{label:'Bartender'});
+  }while(!(yield* deliverCourse(v,bartender,kind,toStool())));
   done(v);
   yield* finishDrink(v,glass,kind);
   yield* settle(v,null,glass);
@@ -1263,7 +1277,7 @@ function tick(v,dt,time) {
   if(dt<=0)return;
   stepServiceJobs(v.view,time);
   if(!v.bailed && (v.giveUp || offDuty(v.employee) || offDuty(v.request) || offDuty(v.view.clerk)))bail(v);
-  if(v.employee?.reaction)return;
+  if(v.employee?.reaction || v.employee?.cleaning || interruptedDelivery(v))return;
   const task=v.task??=v.script.next().value;
   if(!task){v.person.state='walk';v.person.shoppedUntil=time+90;v.detach();v.person.visit=null;return;}
   v.phase=task.phase;
@@ -1298,6 +1312,7 @@ function tick(v,dt,time) {
   }
   if(task.handoff){
     // Keep one owner and one visible sample even on the exact frame of release.
+    v.load=null;
     v.task=task.handoff;
     v.task.actor.carry=actor.carry;actor.carry=null;
     roomPose(actor,'idle',0);roomPose(v.task.actor,v.task.clip,0);
@@ -1403,6 +1418,8 @@ export function stepServiceJobs(view,time) {
   const dt=Math.max(0,Math.min(.1,time-(view.lastServiceTime??time)));view.lastServiceTime=time;
   if(!dt || !view.cleanups)return;
   const gunfire=roomUnderFire(view,time);
+  for(const actor of view.actors)if(actor.reaction?.fall)spillOnFall(view,actor);
+  stepSpills(view,dt,view.closed || view.handoff || gunfire);
   if(!gunfire)stepKitchenChores(view,dt);
   if(view.closed || view.handoff || gunfire){
     for(const job of view.cleanups){
@@ -1603,6 +1620,7 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
     server.carry=null;
     view.group?.userData.drinkAt?.(spot,o.packed?'packed':'cup',true,food);
     o.counterCup=spot;
+    o.load=null;
   }
   function* bringToCounter(server){
     if(landing){
@@ -1629,6 +1647,7 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
     collect.glass.collect=true;
     clearCounter();
     server.carry=carry;
+    o.load={server,key:carry};
     yield collect;
     o.pickupSpot=null;
   }
@@ -1643,10 +1662,15 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
     }
     o.phase=o.packed?'Your takeaway is ready':o.table?'Your order is on the table':o.counterOnly?'Your order is up at the counter':'The clerk is holding your order';
   }
-  function* prepare(){
-    let employee=yield* ask(o);
+  function* prepare(replacement=false){
+    if(replacement){
+      o.load=null;
+      const cook=!drink && room.staff.find(s=>s.role==='cook' || s.role==='deliCook');
+      if(cook && o.employee?.spot!==cook){done(o);yield* ask(o,cook.role);}
+    }
+    let employee=replacement?o.employee:yield* ask(o);
     if(!employee)return;
-    if(!basket && !slot){
+    if(!basket && !slot && !replacement){
       const seat=table && tableEdge();
       yield walking(employee,seat||cashierSpot(employee),seat?'Coming to take your order':'At the counter');
       yield pause(employee,'Taking your order',.9,floorAt(view,sim.player),'talk');
@@ -1675,7 +1699,8 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
         clearPass();
       }
     }
-    server.carry=carry;
+    server.carry=o.packed?takeawayServing(food):carry;
+    if(!basket && !slot)o.load={server,key:server.carry};
     if(!o.table && !room.grocerySlots){
       const seat=diningTable(sim,view);
       if(seat && !view.claims.has(seat)){o.table=seat;view.claims.set(seat,o);}
@@ -1704,6 +1729,7 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
     yield drink?setGlass(view,server,'Setting down your order',o.drinkSpot):setDown(view,server,'Setting down your order',o.table,setting);
     if(drink)view.group?.userData.drinkAt?.(o.drinkSpot,'mug',true,food);
     else view.group?.userData.mealAt?.(o.table,true,food,2,setting);
+    o.load=null;
     done(o);
   }
   o.deliverToSeat=seat=>{
@@ -1728,6 +1754,7 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
       }else{
         yield pause(o.employee,drink?'Putting on the lid':'Packing your order to go',1.4,room.register,'pickUp');
         o.employee.carry=packed;o.packed=true;
+        if(o.load)o.load.key=packed;
       }
       ready();
     })();
@@ -1743,6 +1770,13 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
       else view.group?.userData.mealAt?.(o.table,false);}
     if(o.request)o.request.requests=o.request.requests.filter(req=>req!==o);
     if(o.employee?.serviceOwner===o)done(o);
+  };
+  o.resetDelivery=()=>{
+    o.ready=false;o.hint=null;o.away=0;
+    o.pickupSpot=o.drinkSpot=null;
+    clearWare(o);
+    o.script=prepare(true);
+    shopping.revision++;
   };
   o.script=prepare();shopping.order=o;shopping.revision++;return true;
 }
@@ -1762,7 +1796,7 @@ export function stepCounterOrder(sim,view,dt){
      (o.table && diningTable(sim,view)!==o.table)){
     sim.shopping.cancelOrder();return;
   }
-  if(o.employee?.reaction || o.task?.actor?.reaction)return;
+  if(o.employee?.reaction || o.task?.actor?.reaction || o.employee?.cleaning || interruptedDelivery(o))return;
   if(o.ready){
     if(o.employee){
       const seat=!o.packed && !o.counterOnly && !o.room.grocerySlots && diningTable(sim,view);

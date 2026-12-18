@@ -1,3 +1,4 @@
+import {deliverCourse,interruptedDelivery} from './service-spill.js';
 import {rememberRound,returningOrder} from './regular-order.js';
 import {fillGlass,pourWine,wineFor} from './wine-service.js';
 import {amountDue,staffName,gratuity,checkPrice as money} from './guest-check.js';
@@ -222,13 +223,18 @@ export function callServer(sim,view,{sale,hours,work,automatic=false}={}) {
     }
     for(const d of front){
       d.state='cooking';
-      if(d.drink && wineFor(d.food)){
-        yield* pourWine(o,server,name,d,playerAt(),glassSpot());
-        bag.revision++;
-      }else{
-        yield* workSteps(o,server,d.item,{label:name});
-        server.carry=d.drink?servingFor(d.food,true)||heldFood(d.food):servingFor(d.food,true)||'tray';
-        yield* bring(server,d);
+      for(;;){
+        if(d.drink && wineFor(d.food)){
+          const poured=yield* deliverCourse(o,server,null,pourWine(o,server,name,d,playerAt(),glassSpot()));
+          if(poured || d.state==='table'){bag.revision++;break;}
+          // A partial pour is replaced with the original wine, never charged twice.
+          if(o.pouring){view.group?.userData.drinkAt?.(d.spot,'mug',false);o.pouring=null;}
+        }else{
+          yield* workSteps(o,server,d.item,{label:name});
+          const key=servingFor(d.food,true)||(d.drink?heldFood(d.food):'tray');
+          if(yield* deliverCourse(o,server,key,bring(server,d)))break;
+        }
+        say(server,'I’m sorry about that. I’ll bring you another '+lower(d.food.name)+'.',4);
       }
       if(dishes.length)say(server,'Your food will be right out.',3);
       else say(server,voice.enjoy,3);
@@ -236,30 +242,34 @@ export function callServer(sim,view,{sale,hours,work,automatic=false}={}) {
     if(dishes.length){
       done(o);
       for(const d of dishes){
-        let portion;
-        if(o.line?.dish===d){
-          while(!o.line.ready)yield idle();
-          portion=o.line.portion;
-          // If the pass was full, the cook is still holding the plate.
-          if(portion?.held){o.employee=portion.held;o.employee.serviceOwner=o;}
-          o.line=null;
-        }else{
+        for(;;){
+          let portion;
+          if(o.line?.dish===d){
+            while(!o.line.ready)yield idle();
+            portion=o.line.portion;
+            // If the pass was full, the cook is still holding the plate.
+            if(portion?.held){o.employee=portion.held;o.employee.serviceOwner=o;}
+            o.line=null;
+          }else{
+            d.state='cooking';
+            portion=yield* cookDish(o,d.item,{role:cook?.spot.role});
+          }
+          d.state='pass';d.portion=portion?.held?null:portion;
+          if(portion?.held)server=portion.held;
+          else{
+            o.phase='Order up: '+lower(d.food.name)+' is on the pass';
+            server=yield* ask(o);
+            const from=passApproach(view,portion,server);
+            if(from)yield walking(server,from,staffName(view,server)+' collects your '+lower(d.food.name)+' from the pass');
+            yield pause(server,staffName(view,server)+' collects your '+lower(d.food.name)+' from the pass',.55,portion,'pickUp');
+            clearPlate(o,portion);d.portion=null;
+          }
+          o.server=server;
+          if(yield* deliverCourse(o,server,servingFor(d.food,true)||'tray',bring(server,d)))break;
+          say(server,'I’ll have the kitchen make your '+lower(d.food.name)+' again. Sorry about the wait.',4);
           d.state='cooking';
-          portion=yield* cookDish(o,d.item,{role:cook?.spot.role});
+          done(o);
         }
-        d.state='pass';d.portion=portion?.held?null:portion;
-        if(portion?.held)server=portion.held;
-        else{
-          o.phase='Order up: '+lower(d.food.name)+' is on the pass';
-          server=yield* ask(o);
-          const from=passApproach(view,portion,server);
-          if(from)yield walking(server,from,staffName(view,server)+' collects your '+lower(d.food.name)+' from the pass');
-          yield pause(server,staffName(view,server)+' collects your '+lower(d.food.name)+' from the pass',.55,portion,'pickUp');
-          clearPlate(o,portion);d.portion=null;
-        }
-        o.server=server;
-        server.carry=servingFor(d.food,true)||'tray';
-        yield* bring(server,d);
         say(server,voice.enjoy,3);
       }
     }
@@ -490,6 +500,7 @@ export function callServer(sim,view,{sale,hours,work,automatic=false}={}) {
       }
       if(line.task && advanceTask(line,line.task,dt))line.task=null;
     }
+    if(interruptedDelivery(o) || o.employee?.cleaning)return;
     const task=o.task??=o.script.next().value;
     if(!task){bag.cancelOrder();return;}
     if(task.phase==='waiting for staff'){

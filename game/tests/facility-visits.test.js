@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {receiveImpulse} from '../dist/character-physics.js';
+import {stepRoomInjury} from '../dist/room-injury.js';
 import { planRoom,buildRoom } from '../dist/interiors.js';
 import { populateShop,inviteCustomer } from '../dist/shop-life.js';
 import { ShopDoor,roomLocal } from '../dist/room.js';
@@ -376,6 +378,48 @@ test('a phone break uses the actual kitchen wait or the space between two sips, 
       assert.ok(saw && after && rested,kind+' guest returned to service');
       assert.equal(sales,1);
       assert.ok(!guest.visit && !guest.sitting && !guest.tableGlass);
+    }finally{group.userData.dispose();}
+  }
+});
+
+test('a server knocked over on the way to a guest gets up, cleans and delivers a fresh serving to that same guest',()=>{
+  for(const kind of ['american','coffee','bakery','bar']){
+    const plan=fixture(kind,8),group=buildRoom(plan);
+    const view={plan,group,floor:2,door:new ShopDoor(),actors:[],occupied:new Set()};
+    populateShop(view);
+    const guest={state:'walk',run:{},age:6,look:{pace:1.45},x:-.42,z:2,y:2,phase:0};
+    const sales=[],steps=new Set();
+    let lost,arrived=false,refired=false,entered=false,spill;
+    try{
+      for(let t=20;t<285;t+=.05){
+        view.door.step(.05);
+        inviteCustomer(view,entered?[]:[guest],t,(_shop,price)=>sales.push(price));
+        const v=guest.visit;
+        if(!v){if(entered)break;continue;}
+        entered=true;
+        for(const a of view.actors)if(a.reaction)stepRoomInjury(view,a,.05);
+        v.step(guest,.05,t);
+        if(!lost && v.load?.key && v.task?.point){
+          lost=v.load;
+          receiveImpulse(lost.server,1.62,.4,{fall:true,lift:.55,rest:.53});
+        }
+        if(!!view.spills?.length){
+          spill=view.spills[0];
+          steps.add(spill.stage);
+          assert.ok(!guest.carry && !lost.server.carry);
+        }
+        if(!spill?.complete)continue;
+        if(v.load && v.load!==lost){
+          assert.equal(v.load.key,lost.key);
+          refired=true;
+        }
+        if(v.task?.meal || v.task?.sip || guest.carry===lost.key)arrived=true;
+      }
+      assert.ok(lost && spill?.complete && steps.has('sweep'),kind+' cleans up');
+      assert.ok(refired && arrived,kind+' serves');
+      assert.equal(sales.length,1,kind);
+      assert.equal(guest.visit,null,kind);
+      assert.ok(!view.actors.some(a=>a.cleaning));
     }finally{group.userData.dispose();}
   }
 });
