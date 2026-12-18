@@ -414,7 +414,7 @@ export function carPortrait(renderer,library,car,canvas) {
   const sun=new THREE.DirectionalLight(0xfff1d7,2.5);sun.position.set(4,6,2);stage.add(sun);
   const shadow=new THREE.Mesh(new THREE.CircleGeometry(1,44),new THREE.MeshBasicMaterial({color:'#adb1aa'}));
   shadow.rotation.x=-Math.PI/2;shadow.scale.set(1.62,2.8,1);stage.add(shadow);
-  const target=new THREE.WebGLRenderTarget(w,h,{colorSpace:THREE.SRGBColorSpace});
+  const target=new THREE.WebGLRenderTarget(w,h,{colorSpace:THREE.SRGBColorSpace,samples:Math.min(4,renderer.capabilities.maxSamples||0)});
   const old=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel(),xr=renderer.xr.enabled;
   try{
     renderer.xr.enabled=false;renderer.setRenderTarget(target);renderer.clear();renderer.render(stage,camera);
