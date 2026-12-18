@@ -1,8 +1,10 @@
+import {riceSpecials} from './street-goods.js';
 import {minis} from './pastry-specials.js';
 import {packedDrink} from './drink-profile.js';
 // Which model each thing on a menu is served as. Model names are stable: orders,
 // hands, tables and saved meals all refer to them.
 const plates={
+  ...Object.fromEntries(riceSpecials.map(dish=>[dish.name,dish.model])),
   ...Object.fromEntries(minis.map(({name,id})=>[name,id])),
   'Egg tart':'egg-tart','Concha':'concha','Chocolate concha':'concha-cocoa',
   // by the slice

@@ -1,3 +1,4 @@
+import {streetFood} from './street-goods.js';
 import {stockProp,wrappedStock,counterParcel} from './stock-hand.js';
 import {canCollect,followCheck,returnToShop,stepCollection} from './shop-collection.js';
 import {availableWitness,shopWitness} from './witness-phone.js';
@@ -39,6 +40,7 @@ export function pantryItem(id){
   }
   if(Object.hasOwn(groceries,id))return groceries[id];
   if(dishes.has(id))return dishes.get(id);
+  if(id.startsWith('meal-cart-') || id.startsWith('togo-meal-cart-'))return streetFood(id)||null;
   const match=/^(?:togo-)?meal-([a-z]+)-([a-z0-9-]+)$/.exec(id);
   if(!match || !Object.hasOwn(KIND,match[1]))return null;
   const menu=menuFor({kind:match[1]}),item=(/^\d+$/.test(match[2])?menu[Number(match[2])]:menu.find(row=>dishKey(row.name)===match[2])) || legacyDish(match[1],match[2]);

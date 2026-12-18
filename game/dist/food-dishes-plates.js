@@ -1,3 +1,4 @@
+import {riceSpecials} from './street-goods.js';
 import {flatbread,stew} from './food-relief.js';
 // Plated meals: rice plates, things off the grill, seafood, and what the old
 // country cooks.
@@ -57,17 +58,23 @@ function asparagus(k,x,z,yaw,n=5){
 }
 function lemon(k,x,z,yaw=.6){W.citrus(k,x,z,yaw,{r:2});}
 
-function halal(k,{meat='chicken'}={}){
+function halal(k,{meat='chicken',key='both'}={}){
   W.foilPan(k,9.5,3.6);
   W.leavings(k,{crumbs:[C.yellowRice,0xd9a94a],smear:C.white,r:5});
   if(!k.level)return;
   F.riceMound(k,-1.2,.8,{r:6.4,h:2.2,color:0xe2aa45,grains:[0xf4ca69,0xe1a338,0xe9b34b,0xf0be59,0xd99930]});
-  F.chunks(k,-1.8,1.6,meat==='lamb'?13:15,{r:1.15,color:meat==='lamb'?0x7a4a34:0xc98444,dark:meat==='lamb'?0x3e2418:0x7a4a1c,spread:3.4,cover:.36,gloss:.42});
+  if(meat==='falafel'){
+    for(const [x,z] of [[-4,1],[-1,2],[2,3],[-4,4],[-1,5]])F.chunks(k,x,z,1,{r:1.58,color:0x915120,dark:0x522a10,spread:.18,cover:.35});
+  }else if(meat==='mix'){
+    for(const side of [-1,1])F.chunks(k,-1.7+side*1.92,1.6,9,{r:1.17,color:side>0?0xba6227:0x77472c,dark:side>0?0x7a381c:0x4a2619,spread:2.5,cover:.42});
+  }else F.chunks(k,-1.8,1.6,meat==='lamb'?13:15,{r:1.15,color:meat==='lamb'?0x7a4a34:0xc98444,dark:meat==='lamb'?0x3e2418:0x7a4a1c,spread:3.4,cover:.36,gloss:.42});
   F.shreds(k,4.4,-2.6,60,{r:2.9,size:1.7});
   F.tomatoSlices(k,5.2,-2.2,2,{r:1.9,spread:1.3});
   F.flatbread(k,-1.5,-4.4,.5,{outline:[[-3.4,-2],[3.6,-1.6],[.2,3.4]],lift:.2});
-  F.zigzag(k,-1.6,2,.5,{length:10,width:5,turns:6,r:.26,color:C.white});
-  F.zigzag(k,-2.4,2.6,-.9,{length:7,width:3,turns:3,r:.18,color:C.hot});
+  if(key!=='plain'){
+    F.zigzag(k,-1.6,2,.5,{length:10,width:5,turns:6,r:.26,color:key==='hot'?C.hot:C.white});
+    if(key!=='white')F.zigzag(k,-2.4,2.6,-.9,{length:7,width:3,turns:3,r:.18,color:key==='green'?0x648537:C.hot});
+  }
   k.biteAngle=.5;k.biteAt=-1;
 }
 /** Rice on one side, the main on the other, something green in front. */
@@ -88,6 +95,7 @@ const maduros=(k,x,z,n=4)=>{for(let i=0;i<n;i++)F.coin(k,x+(i-(n-1)/2)*2.3,z+k.r
 const cabbage=(k,x,z)=>{F.dollop(k,x,z,{r:2.8,h:.9,color:0xd9e0a8,gloss:.4});F.shreds(k,x,z,50,{r:2.6,color:[0xd9e0a8,0xc9d68a,C.carrot,0xf1f0d0],size:1.6});};
 
 export const plates={
+  ...Object.fromEntries(riceSpecials.map(dish=>[dish.model,k=>halal(k,dish)])),
   fries:k=>{W.tray(k,13,8.5,3.6,{color:W.PAPER,gloss:.15,flare:.24,corner:1.4});W.leavings(k,{crumbs:C.potato,n:8,r:3});F.fries(k,0,0,34,{r:3.4,bias:.9,along:0,stray:.45,length:7});k.biteAngle=.1;k.biteAt=.4;},
   'chicken-rice':k=>halal(k),'lamb-rice':k=>halal(k,{meat:'lamb'}),
   'lunch-special':k=>ricePlate(k,(x,z)=>{saucy(k,x,z,{n:9,r:1.25,meat:0xb9602a,dark:0x6a2a12,sauce:0x8a3a16});F.sesame(k,x,z,26,{r:3,onFood:1});},{rice:friedRice,boxed:true,side:(x,z)=>{for(let i=0;i<3;i++)F.broccoli(k,x+(i-1)*2.4,z+.6);}}),
