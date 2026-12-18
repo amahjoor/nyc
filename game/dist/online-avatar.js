@@ -55,17 +55,22 @@ export function remoteCharacter(group, layers, getShop, makeGun = null) {
     dress(design){desired=tidyPerson(design);},
     // `turn` is how far a carrying car has turned since the pose was taken in it.
     // `hidden` is for someone inside an aircraft, a boat or a bus, where nobody is drawn.
-    frame(pose,heading,f,now,teamColour=null,turn=0,hidden=false,phone=0){
+    frame(pose,heading,f,now,teamColour=null,turn=0,hidden=false,phone=0,bicycle=null){
       shirt=teamColour;
       load(now);
       if(!body)return;
       if(handset)handset.phone.visible=false;
       body.mesh.visible=!hidden;
       if(hidden)return;
-      body.mesh.rotation.y=heading+(pose?.[3]||0);
+      body.mesh.rotation.set(bicycle?.rotation.x||0,heading+(pose?.[3]||0),bicycle?.rotation.z||0,'YXZ');
       if(!pose)return;
       const c=Math.cos(turn),s=Math.sin(turn);
-      body.mesh.position.set(pose[0]*c+pose[2]*s,pose[1],pose[2]*c-pose[0]*s);
+      if(bicycle){
+        // Apply the same interpolated hub offset to the skeleton and
+        // frame. Both are children of the peer, in different yaw spaces.
+        const ahead=bicycle.position.z;
+        body.mesh.position.set(ahead*Math.sin(heading),bicycle.position.y,ahead*Math.cos(heading));
+      }else body.mesh.position.set(pose[0]*c+pose[2]*s,pose[1],pose[2]*c-pose[0]*s);
       if(previousPose!==pose[7]){bytes=atob(pose[7]);previousPose=pose[7];}
       if(bytes.length!==body.bones.length*4)return;
       body.bones[body.rig.index.get('pelvis')].position.set(pose[4],pose[5],pose[6]);

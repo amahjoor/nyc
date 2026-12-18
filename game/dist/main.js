@@ -1752,6 +1752,8 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
         // Whose doing it was, if another player's, and whether the pistol is in this player's hand.
         slayer:sim.slayer||0,armed:Boolean(sim.player.armed) && sim.player.mode==='walk' && !sim.ending && !phone?.open,
         phone:phone?.open && !sim.ending ? phoneHand?.sharedPage : 0,
+        bicycle:sim.player.mode==='bike' && !sim.ending?{bike:sim.bike,bank:bikeStance.bank,
+          scale:(playerBody?.rig.height||PLAYER_LOOK.height||1.76)/1.76}:null,
         // The aircraft, boat or bike this player has the controls of, or rides along in.
         craft:onlineCity.transport?.report()||null,
         trip:cityRides?.report(),cab:summonedCab()?packCar(summonedCab()):null}),

@@ -10,7 +10,7 @@ import {validPhone} from './phone-pages.js';
 import { SCENE_INTERVAL, validDoor, validSeat } from './shared-scene.js';
 import { remoteDoors } from './online-doors.js';
 import { buildCar, createCarMaterial, wheelGeometry, WHEEL } from './vehicle-model.js';
-import { bikeGeometry } from './bikes.js';
+import {bicycleRow,remoteBicycle} from './online-bicycle.js';
 import { createSkateboard } from './skateboard.js';
 import { PROTOCOL, TICK_MS, MAX_NEARBY, MAX_ROSTER, COLOURS, MODES, SIGNALS, RENDEZVOUS, SPRINT, SPRINT_REWARD } from './lobby-protocol.js';
 
@@ -19,9 +19,7 @@ function model(mode, colour) {
   if (mode < 1 || mode > 3) {
     const figure = new THREE.Group();
     if(mode===4) {
-      const bike=new THREE.Mesh(bikeGeometry(true),new THREE.MeshStandardMaterial({vertexColors:true}));
-      bike.name='Online bike';figure.add(bike);
-
+      figure.userData.bicycle=remoteBicycle(figure);
     } else if(mode===5) {
       const board=createSkateboard();board.visible=true;figure.add(board);
     }
@@ -106,13 +104,14 @@ function removePeer(peer){
   peer.tag.material.map.dispose();peer.tag.material.dispose();
   // Car geometry and materials belong to the bounded shared template cache.
   if(peer.mode>=1 && peer.mode<=3)return;
+  if(peer.mode===4){peer.figure.userData.bicycle.dispose();return;}
   const disposable=new Set();
   const board=peer.mode===5?peer.figure.getObjectByName('Skateboard'):null;
   peer.figure.traverse(object=>{
     if(object.geometry)disposable.add(object.geometry);
     // createPerson shares its body material with other pedestrians.
     if(object.isInstancedMesh)disposable.add(object);
-    if(object.isMesh && (object.name==='Online bike' || board?.getObjectById(object.id))){
+    if(object.isMesh && board?.getObjectById(object.id)){
       for(const material of [].concat(object.material))disposable.add(material);
     }
   });
@@ -264,9 +263,9 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         // How far the lobby has brought the bus timetable forward for everyone.
         transit=Number.isFinite(m.transit) && m.transit>=0?m.transit:0;
         motion.clear();
-        for(const [peer,pose,ride,status,seat,craft,,armed,door,phone] of m.motion){
+        for(const [peer,pose,ride,status,seat,craft,,armed,door,phone,,bicycle] of m.motion){
           const aboard=!ride && validBerth(craft)?craft:null;
-          motion.set(peer,{pose,ride,seat:validSeat(seat)?seat:null,craft:aboard,armed:armed===1,door:validDoor(door)?door:null,phone:validPhone(phone)?phone:0});
+          motion.set(peer,{pose,ride,bicycle,seat:validSeat(seat)?seat:null,craft:aboard,armed:armed===1,door:validDoor(door)?door:null,phone:validPhone(phone)?phone:0});
           if(aboard?.length===11)city.transport?.pilot(peer,aboard);
           const condition=status===1 || status===2?status:0;
           if((conditions.get(peer)||0)!==condition){
@@ -498,7 +497,8 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       if(state.status===1 && !slainSent && state.slayer)socket.send(JSON.stringify(['slain',state.slayer]));
       slainSent=state.status===1;
       const report=['motion',state.pose,state.ride,state.awake,state.heat,state.status||0,state.seat||null,state.craft||null,state.cab||null,state.armed?1:0];
-      if(validCabRow(state.trip))report.push(null,0,state.trip);
+      if(state.bicycle)report.push(null,0,null,bicycleRow(state.bicycle));
+      else if(validCabRow(state.trip))report.push(null,0,state.trip);
       else if(state.door)report.push(state.door);
       else if(validPhone(state.phone))report.push(null,state.phone);
       socket.send(JSON.stringify(report));
@@ -546,7 +546,8 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       // The name stays readable above a craft with someone inside it, a passenger's a line above the pilot's.
       if(inside)p.tag.position.y=(craft.spec.eye?.[0]||2)+2.6+(state.craft.length===1?tagSize*distance*1.08:0);
       p.figure.visible=!(p.mode>=1 && p.mode<=3 && state?.ride);
-      p.character.frame(state?.pose,p.figure.rotation.y,f,now,pickupShirt?.(peerId),turn,inside,state?.phone);
+      const bicycle=p.figure.userData.bicycle?.draw(state?.bicycle,f);
+      p.character.frame(state?.pose,p.figure.rotation.y,f,now,pickupShirt?.(peerId),turn,inside,state?.phone,bicycle);
       p.character.arm(Boolean(state?.armed) && !car && !craft);
       if(!inside && p.group.visible && !conditions.get(peerId)){
         // In a seat the body is wherever the car or the bike has it, and is hit only where it is drawn.

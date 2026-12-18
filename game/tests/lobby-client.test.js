@@ -57,6 +57,32 @@ async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby
   };
 }
 
+test('a friend sees the wheelie about the rear hub, the crank phase and the return to level',async t=>{
+  const game=await page(t);
+  await game.ui.open(true,true);game.welcome();await game.play(100);
+  game.motion.bicycle={bike:{personal:false,motion:{grade:0,lift:.69,phase:1.24,travel:12,frontTravel:10}},scale:1,bank:.12};
+  game.frame(120);
+  const packet=game.socket.sent.findLast(row=>row[0]==='motion')[13];
+  assert.deepEqual(packet.slice(0,5),[.12,0,.69,1,1.24]);
+  assert.ok(packet[5]>packet[6]);
+  const peer=mode=>game.socket.receive({type:'snapshot',online:2,space:'street',near:[[4,'Bowery',2,0,2,.66,mode,1,-1]]});
+  const motion=bike=>game.socket.receive({type:'city',host:7,seconds:1,space:'street',
+    motion:[[4,null,null,0,null,null,null,0,null,0,null,bike]]});
+  peer(4);motion(packet);game.frame();
+  const group=game.groups.find(g=>g.name==='Online player 4');
+  const mesh=group.getObjectByName('Online bike');
+  assert.ok(mesh.position.y>.35 && mesh.rotation.x===-.69 && mesh.rotation.z===.12);
+  const [spokes,arms,pedals]=mesh.children[0].children;
+  assert.equal(spokes.count+arms.count+pedals.count,6);
+  assert.ok(Math.abs(pedals.instanceMatrix.array[13]-(.395-.15*Math.cos(1.24)))<1e-5);
+  motion([0,0,0,1,2,3,3,0]);game.frame(20);
+  assert.ok(mesh.rotation.x<0 && mesh.rotation.x>-.69);
+  for(let i=0;i<24;i++)game.frame(20);
+  assert.ok(Math.abs(mesh.position.y)<.001);
+  peer(0);game.frame();
+  assert.equal(group.getObjectByName('Online bike'),undefined);
+});
+
 test('car doors follow the friend by the handle and close when their motion ends', async t => {
   const car = { x: 2, y: 0, z: 2 };
   const game = await page(t, { car: id => id === 'sedan-1' ? car : null });
