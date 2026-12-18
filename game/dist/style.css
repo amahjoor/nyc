@@ -27,7 +27,7 @@
   gap: 5px;
 }
 .hud-status:has(#cash-gain:not([hidden])){z-index:8}
-#hud[hidden] + .hud-status :is(#health-display,#wanted,#weapon-status),
+#hud[hidden] + .hud-status :is(#wanted,#weapon-status),
 #hud[hidden] + .hud-status:not(:has(#cash-gain:not([hidden]))),
 #hud.switch-shot + .hud-status,
 body:is(.ending-wasted,.ending-busted) .hud-status{visibility:hidden}
@@ -54,43 +54,27 @@ body:is(.ending-wasted,.ending-busted) .hud-status{visibility:hidden}
 /* Every visible status row reserves its own space above right-hand cards. */
 body {
   --status-clearance:calc(max(18px,env(safe-area-inset-top)) + 12px
-    + var(--health-space,0px) + var(--wanted-space,0px)
+    + var(--wanted-space,0px)
     + var(--weapon-space,0px) + var(--cash-space,0px));
 }
-body:has(#health-display:not([hidden])) { --health-space:33px; }
 body:has(#wanted:not(.calm):not([hidden])) { --wanted-space:78px; }
 body:has(#weapon-status:not([hidden])) { --weapon-space:23px; }
 body:has(.cash-display:not([hidden])) { --cash-space:clamp(80px,7.8vw,114px); }
-body:has(.hud-status :is(.cash-display,#health-display,#wanted:not(.calm)):not([hidden])) .mission-panel {
+body:has(.hud-status :is(.cash-display,#wanted:not(.calm)):not([hidden])) .mission-panel {
   top:max(118px,var(--status-clearance));
 }
+/* Health sits in the top left corner: a heart and a bar, nothing behind them. */
 .health-display {
+  position:fixed;
+  top:max(18px,env(safe-area-inset-top));
+  left:max(clamp(15px,3vw,32px),env(safe-area-inset-left));
   display:flex;
   align-items:center;
-  gap:6px;
-  color:#ff8a9e;
-}
-#health-display {
-  height:28px;
-  padding:4px 8px;
-  border-radius:4px;
-  background:linear-gradient(90deg,#141518cc,#161519e6);
-  box-shadow:0 1px 5px #0005,inset 0 0 0 1px #fff2;
+  gap:4px;
+  color:#ff94ad;
 }
 #health-display.low { color:#ff5148; }
 #health-display svg { fill:currentColor; }
-#health-value {
-  width:3ch;
-  text-align:right;
-  color:#fff;
-  font:700 16px/1 "Barlow Condensed","Arial Narrow",sans-serif;
-  font-variant-numeric:tabular-nums;
-}
-#health-display .health-track {
-  width:clamp(104px,13vw,188px);
-  height:12px;
-  background:#58434a;
-}
 #health-loss {
   position:absolute;
   inset:0;
@@ -100,9 +84,7 @@ body:has(.hud-status :is(.cash-display,#health-display,#wanted:not(.calm)):not([
 }
 #health-bar { position:relative; }
 .breath-display {
-  position:fixed;
-  top:max(18px,env(safe-area-inset-top));
-  left:max(clamp(15px,3vw,32px),env(safe-area-inset-left));
+  top:max(42px,calc(env(safe-area-inset-top) + 24px));
   color:#a0edff;
   font:bold 12px/1.25 system-ui,sans-serif;
   text-shadow:0 1px 3px #091b23,0 0 2px #091b23;

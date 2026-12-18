@@ -162,10 +162,9 @@ export class HUD {
   }
   showHealth(health) {
     const display = $('health-display');
-    const previous=this.lastHealth, value=health>0?Math.max(1,Math.round(health)):0;
+    const previous=this.lastHealth;
     this.lastHealth=health;
     $('health-bar').value=health;
-    this.text('health-value',String(value));
     display.classList.toggle('low',health<=25);
     display.hidden=false;
     // The bar is already at the true value on the very first visible
