@@ -24,6 +24,7 @@ function transfer(person,setting,utensil,returning){
 }
 
 export function* eatCourse(v,setting){
+  v.courseState='served';
   const {view,person,table}=v;
   const utensil=v.utensil=setting && view.group?.userData.utensilAt?.(table,setting);
   const duration=8+view.random()*5;
@@ -51,6 +52,7 @@ export function* eatCourse(v,setting){
     // Stay with the hand that actually picked up the utensil.
     if(utensil)eat.pickup={grip:utensil.grip,tip:utensil.tip,blend:0};
     yield eat;
+    v.courseState=level?'tasting':'finished';
   }
   if(utensil)yield transfer(person,setting,utensil,true);
   person.carry=null;
@@ -83,6 +85,7 @@ export function holdBreak(v,time){
 // Handheld food and the crockery have separate meshes. At rest the
 // room owns both. While the hand moves, only the plate stays there.
 export function* pastryCourse(v,setting,target,serving){
+  v.courseState='served';
   const {view,person,table,item}=v;
   const base='plate-hand-'+serving.slice(6),recess={};
   const mark=level=>view.group?.userData.mealAt?.(table,true,item,level,setting);
@@ -94,6 +97,7 @@ export function* pastryCourse(v,setting,target,serving){
     yield {actor:person,phase:'eating pastry',time:duration,clip:'idle',
       nextBreak:level===2?recess:null,meal:{...target,level,duration,pastry:base,seed}};
     person.carry=null;
+    v.courseState=level===2?'tasting':'finished';
     if(level===2){
       mark(1);
       yield* cafeBreak(v,recess,'between bites',2.17+seed*3.21);

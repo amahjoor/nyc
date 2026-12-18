@@ -262,6 +262,8 @@ function* sit(v) {
   }
   v.seat.fromAngle=v.person.heading;
   v.seat.turn=Math.atan2(Math.sin(v.seat.heading-v.person.heading),Math.cos(v.seat.heading-v.person.heading));
+  // Choosing a dish, ordering, and tasting are different moments for a tablemate.
+  if(v.mode==='restaurant' || v.mode==='bar')v.courseState='menu';
   v.person.sitting=true;v.person.seat=v.seat;v.person.spot=v.spot;
   yield {actor:v.person,phase:'sitting down',seating:v.seat};
   v.seat.clearance=null;
@@ -366,6 +368,7 @@ function* tender(v,employee,phase){
 // Guests reaching the bar find the drink waiting for them. A café
 // customer already has the first cup in hand on the way to the seat.
 function* finishDrink(v,glass,kind,fromHand=false){
+  v.courseState='served';
   const {person,view}=v;
   const mark=person.tableGlass={...guestGlass(view,glass),timed:true};
   person.carry=kind;
@@ -377,6 +380,7 @@ function* finishDrink(v,glass,kind,fromHand=false){
     if(left)sip.nextBreak=recess;
     sip.fromHand=fromHand && left===1;
     yield sip;
+    v.courseState=left?'tasting':'finished';
     person.carry=portionKey(kind,left);
     if(left){
       const rest=fromHand?1.73+2.61*view.random():3.4+4*view.random();
@@ -472,6 +476,7 @@ function* cafe(v) {
   if(!barista){leaveQueue(v);return;}
   yield walking(barista,barista.spot,'taking order');
   yield* tender(v,barista,'ordering and paying');pay(v);
+  v.courseState='ordered';
   v.pickupSpot=spot;
   yield {...walking(person,customer,'waiting at pickup'),contact:glassTarget(view,spot)};
   // A small coffee window uses one lane for payment and pickup.
@@ -668,6 +673,7 @@ function* restaurant(v) {
   let server=yield* ask(v);
   yield walking(server,side,'approaching guest');
   yield noteOrder(server,'taking table order',v.spot);done(v);
+  v.courseState='ordered';
   // The kitchen makes it at the stations the dish needs and sets it on the pass.
   v.recess={start:v.view.lastServiceTime,end:Infinity};
   v.phoneBreak=phoneBreak(v);
@@ -1122,6 +1128,7 @@ function* sitAtBar(v){
   const bartender=yield* ask(v,'cashier');
   yield walking(bartender,edge(bartender),'taking bar order');
   yield pause(bartender,'listening to guest',1.45,spot,'talk');
+  v.courseState='ordered';
   const kind=servingFor(v.item,true);
   function* toStool(){
     yield walking(bartender,edge(bartender),'serving at the bar');
@@ -1152,10 +1159,12 @@ function* itinerary(v) {
     const bartender=yield* ask(v);
     yield walking(bartender,bartender.spot,'taking bar order');
     yield* tender(v,bartender,'ordering and paying');pay(v);
+    v.courseState='ordered';
     yield* workSteps(v,bartender,v.item,{label:'Bartender'});
     bartender.carry=servingFor(v.item,true);
     yield walking(bartender,bartender.spot,'serving at the bar');
     yield pause(bartender,'handing over drink',.65,floorAt(v.view,v.person));
+    v.courseState='served';
     v.purchaseCarry=v.person.carry=bartender.carry;done(v);leaveQueue(v);
   }
   else if(v.room.finish?.bakery)yield* bakery(v);

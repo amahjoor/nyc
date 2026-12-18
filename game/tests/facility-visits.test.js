@@ -62,6 +62,11 @@ function visits(kind,width=7,name=kind) {
         if(!v)continue;
         v.step(p,.05,t);
         phases[i].add(v.phase);
+        if(['taking table order','listening to guest'].includes(v.phase))assert.equal(v.courseState,'menu');
+        if(v.phase==='serving at the bar')assert.equal(v.courseState,'ordered');
+        if(v.task?.sip)assert.equal(v.courseState,p.carry.endsWith('@1')?'tasting':'served');
+        if(v.task?.meal && !v.task.transfer)assert.equal(v.courseState,v.task.meal.level===2?'served':'tasting');
+        if(v.task?.receipt && v.table)assert.equal(v.courseState,'finished');
         if(v.phase==='waiting for host' && v.task) {
           const mark=v.task.point;
           assert.ok(Math.abs(mark.a+(plan.skew||0)*mark.b)>.92);
