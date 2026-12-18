@@ -1,3 +1,5 @@
+import {addCorePlaces,coreNearby,coreArrivalDoor,installCoreStores,showroomWalls,openShowroom} from '../dist/core-stores.js';
+import {ownedPhone} from '../dist/core-products.js';
 import { Ownership } from '../dist/ownership.js';
 import { RENDEZVOUS } from '../dist/lobby-protocol.js';
 import { meetupSpot } from '../dist/sidewalk-arrival.js';
@@ -236,6 +238,9 @@ function canvasContext() {
   for (const method of ['setTransform', 'quadraticCurveTo', 'bezierCurveTo', 'ellipse', 'drawImage', 'fillRect', 'strokeRect', 'clearRect', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'roundRect', 'arc', 'fill', 'stroke', 'fillText', 'save', 'restore', 'translate', 'rotate', 'scale', 'rect', 'clip', 'setLineDash']) {
     context[method] = () => {};
   }
+  context.createImageData=(width,height)=>({width,height,data:new Uint8ClampedArray(4*width*height)});
+  context.putImageData=()=>{};
+  context.createPattern=(tile,repeat)=>({tile,repeat});
   context.createLinearGradient = context.createRadialGradient = () => ({ addColorStop() {} });
   context.measureText = text => ({ width: text.length * 12 });
   return context;
@@ -440,7 +445,11 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     if(holdLandscape(url))await new Promise(resolve=>landscapeWaiters.push(resolve));
     return {ok:true,json:async()=>structuredClone(data)};
   };
-  const globals = { document, window, navigator, Image: ImageStub, fetch:fetcher };
+  class PathStub {
+    constructor(source){this.source=source;}
+    moveTo(){} lineTo(){} closePath(){} arc(){} rect(){} bezierCurveTo(){} quadraticCurveTo(){}
+  }
+  const globals = { document, window, navigator, Image: ImageStub, Path2D:PathStub, fetch:fetcher };
   if(figureWorker)globals.Worker=class {
     constructor(url){if(!url.pathname.endsWith('/human-worker.js'))throw new Error('Worker unavailable in fixture');}
     // Keep model generation pending while the real street figure renderer starts drawing.
@@ -452,6 +461,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
   const context = vm.createContext({
     ...globals, performance:{now:()=>timestamp},
     THREE: { ...THREE, WebGLRenderer: RendererStub },
+    addCorePlaces,coreNearby,coreArrivalDoor,installCoreStores,showroomWalls,openShowroom,ownedPhone,
     createPatioStops, frozenGrip, fitCornerWindows, RENDEZVOUS, meetupSpot,
     Ownership,createHotelStays,createPropertyLife,createHousing,createAutoMarket,carPortrait,headlightSetting,
     createSportsCourts, addCourtPlaces, createPickupPlay, withTeamShirt, fitBasketballHands, createClubDance, createPizzaShift, PICKUP_NAMES,
