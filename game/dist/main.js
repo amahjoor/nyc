@@ -5213,7 +5213,11 @@ function frame(now) {
     for(const car of crowd.boarded)sim.reseatDriver(car);
     if(crowd.damage && !pickup?.active){
       sim.hurt(crowd.damage);
-      if(crowd.counterblow)sim.pushPlayer(crowd.counterblow.vx,crowd.counterblow.vz,{fall:sim.health<30,clip:crowd.counterblow.clip || 'hitChest'});
+      if(crowd.counterblow){
+        const {vx,vz,clip,heavy}=crowd.counterblow;
+        sim.pushPlayer(vx,vz,{fall:sim.health<30,brace:true,clip});
+        sim.moveEvents.push({kind:'counterblow',heavy});
+      }
     }
     // Running somebody down is a crime if anybody sees it, and so is most of what the player's moves end in.
     for(const hit of crowd.struck){
@@ -5228,6 +5232,10 @@ function frame(now) {
       if(event.waterEffect){
         water.effects.emit(event);
         audio.waterCue(event);
+        continue;
+      }
+      if(event.kind==='counterblow'){
+        audio.effect(event.heavy?'heavyHit':'bodyHit',sim.player,event.heavy?.53:.4,14);
         continue;
       }
       if(event.kind==='responseExit'){

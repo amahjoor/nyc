@@ -1,3 +1,4 @@
+import {windUp,advanceSwing} from './npc-strike.js';
 import { handGroup, handStrikes, meleeMoves, nextStrike } from './melee-moves.js';
 import { walkingPace } from './body-motion.js';
 import { JOG_PACE, SPRINT_PACE } from './running-motion.js';
@@ -1863,6 +1864,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   }
 
   function combat(person, dt, player, others, officers) {
+    if(person.blow && (person.state!=='fight' || person.reaction || !player)){
+      person.blow=null;person.once=false;person.strikeDue=null;
+    }
     person.stun = Math.max(0, (person.stun || 0) - dt);
     if (!person.shove) person.shove = [0, 0];
     if (person.state === 'down' && !person.reaction) {
@@ -1950,43 +1954,54 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       return;
     }
     const dx = player.x - person.x, dz = player.z - person.z, gap = Math.hypot(dx, dz) || 1;
-    turnTo(person,Math.atan2(dx,dz),dt,9);
+    // A committed swing cannot track a sidestep or turn through a wall.
+    if(!person.blow)turnTo(person,Math.atan2(dx,dz),dt,9);
     // No follow-up through a fall. A uniform stepping between the two
     // people also ends the retaliation, even during the wind-up.
     if (player.reaction?.fall || player.cuffed || officers?.some(o=>!o.dead && !o.reaction && !o.exiting &&
         Math.abs((o.y||0)-(person.y||0))<1.75 && Math.hypot(o.x-person.x,o.z-person.z)<4.5 && eyeLine(person,o))) {
-      person.strikeDue=null;person.attack=0;person.once=false;
+      person.strikeDue=null;person.blow=null;person.attack=0;person.once=false;
       person.fightFrom=null;person.stomach=undefined;person.mad=0;
       rejoin(person);
       return;
     }
-    if (person.strikeDue!=null) {
-      person.strikeDue-=dt;
-      if (person.strikeDue<=0 || person.clip!==person.attackClip) {
-        const dodge=player.move?.kind==='dodge' && player.move.t>=.04 && player.move.t<=.28;
-        const guarded=player.meleeBlock && dx*Math.sin(player.angle)+dz*Math.cos(player.angle)<-.35*gap;
-        if (!dodge && !guarded && person.clip===person.attackClip && gap<=1.2 && player.mode==='walk') {
-          damage+=12; counterblow={vx:dx/gap*3.2,vz:dz/gap*3.2,clip:meleeMoves[person.attackClip].reaction};
-          // Somebody who went for the gun has got a hand to it.
-          if (person.grabUntil>walkingTime && player.armed) { disarm = true; person.grabUntil = 0; }
+    if(person.blow){
+      const swing=person.blow;
+      if(person.clip!==swing.clip || !person.once || person.strikeDue==null && swing.time<swing.load){
+        person.blow=null;person.strikeDue=null;
+      }else{
+        const check=swing.time<swing.load && swing.time+dt>=swing.load;
+        const hit=advanceSwing(swing,person,player,dt,check && eyeLine(person,player));
+        if(hit){
+          damage+=12;counterblow=hit;
+          if(person.grabUntil>walkingTime && player.armed){disarm=true;person.grabUntil=0;}
         }
-        person.strikeDue=null;
+        person.strikeDue=swing.time<swing.load?swing.load-swing.time:null;
+        if(swing.time>=swing.end){
+          person.blow=null;person.once=false;
+          show(person,'guard');
+        }
       }
     }
-    if (gap > 1.05) {
+    person.attack=Math.max(0,(person.attack||0)-dt);
+    if(person.blow){
+      person.steerX=person.steerZ=0;
+    } else if (gap > 1.05) {
       // They come at somebody who stays to fight. They do not chase one who backs off down the street: they hold
       // their ground with their hands up until it is plain that it is over.
       const from = person.fightFrom, strayed = from ? Math.hypot(person.x-from.x,person.z-from.z) : 0;
       if (gap < 6.5 && strayed < 8) walkTowards(person,player.x,player.z,Math.min(gap - 0.9, 3.5 * dt),others,(x,z)=>!bodyBlocked(person,x,z));
       else person.steerX = person.steerZ = 0;
-    } else if (dt > 0 && player.mode === 'walk' && (person.attack || 0) <= 0) {
-      person.attack = 0.9;
+    } else if (dt>0 && player.mode==='walk' && !player.reaction && !person.attack &&
+        dx*Math.sin(person.heading)+dz*Math.cos(person.heading)>.86*gap && eyeLine(person,player)){
       person.strikeCounts ??= {hand:Math.floor(random()*handStrikes.length)};
-      const clip=nextStrike(person,random()<.25?'kick':handGroup(person.walkSpeed,gap));
-      person.attackClip=clip;
-      person.strikeDue=clip==='jab'?.38:clip==='cross'?.42:meleeMoves[clip].contact;
+      const group=gap>.88?'hand':handGroup(person.walkSpeed,gap);
+      const clip=nextStrike(person,random()<.25?'kick':group);
+      person.blow=windUp(clip);
+      person.attack=person.blow.end+.44;
+      person.strikeDue=person.blow.load;
       show(person,clip,true);
-    } else person.attack = Math.max(0, (person.attack || 0) - dt);
+    }
     if (person.mad <= 0) {
       // Got out of their car to have it out: said, they walk back to it. With it gone, or taken, they are on foot.
       const car = person.returnsTo;
@@ -2006,6 +2021,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   const striding=clip=>clip==='walk'||clip==='jog'||clip==='sprint';
   function animate(person, dt) {
     if(person.reaction || person.visit?.script && !person.escape && !person.visit.interrupted) return;
+    if(person.blow && person.clip===person.blow.clip && person.once)return;
     if(person.visit && person.venueDuel?.phase==='inside' && !person.sitting){
       person.fade=Math.max(0,(person.fade||0)-dt*5.5);
       if(!person.venueDuel.swing)person.time=(person.time||0)+dt;
@@ -2077,6 +2093,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   }
 
   function rejoin(person) {
+    if(person.blow){person.blow=null;person.once=false;person.strikeDue=null;}
     if (person.robbery) {
       person.state = person.visit ? 'shopping' : 'flee';
       if (person.escape) person.escape.path = null;
@@ -2331,7 +2348,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if (!best.shove) best.shove = [0, 0];
     loseBalance(best,power*impact,walkingTime);
     best.stun = 0.45;
-    best.strikeDue=null;
+    best.strikeDue=null;best.blow=null;
     best.x+=best.shove[0]; best.z+=best.shove[1]; best.shove=[0,0];
     const dx = best.x - x, dz = best.z - z, dist = Math.hypot(dx, dz) || 1;
     best.sitting=false;
@@ -2917,7 +2934,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         if(person.venueDuel?.phase==='waiting' && person.state==='wait' && !person.reaction){
           waitOutside(person,dt,player,others,(x,z)=>!bodyBlocked(person,x,z) && !isRoad(x,z));
         }else if(person.grappled && !person.reaction && person.state!=='down'){
-          person.strikeDue=null;
+          person.strikeDue=null;person.blow=null;person.once=false;
         }else if(person.patioStop){
           stepPatio(person,dt,others);
           if(!person.patioStop)rejoin(person);
@@ -3288,7 +3305,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         if (random() >= chance) { person.taunted = (person.taunted||0)+1; return 'refuses'; }
         person.squared = 0; person.taunted = 0;
         if (fighting) {
-          person.strikeDue = null; person.attack = 0; person.once = false;
+          person.blow = null; person.strikeDue = null; person.attack = 0; person.once = false;
           person.fightFrom = null; person.stomach = undefined; person.mad = 0;
           rejoin(person);
         } else if (person.state==='rest') person.wait = Math.min(person.wait||0, .6);

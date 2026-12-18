@@ -1,6 +1,7 @@
 import {roomLocal,roomPoint,roomHasSight} from './room.js';
 import {roomWalkStep,shopAisle} from './room-walk.js';
-import {handGroup,meleeMoves,nextStrike} from './melee-moves.js';
+import {handGroup,nextStrike} from './melee-moves.js';
+import {windUp,advanceSwing} from './npc-strike.js';
 import {receiveImpulse} from './character-physics.js';
 import {loseBalance,stagger,unsteadyFall,varyFall} from './pedestrian-balance.js';
 
@@ -42,25 +43,15 @@ function inReach(view,a,p,aisle){
 
 function takeSwing(d,sim,p,dt,open){
   const a=d.actor,swing=d.swing;
-  const move=meleeMoves[swing.clip],before=swing.time;
-  swing.time+=dt;
-  pose(a,swing.clip);a.time=swing.time;a.stride=0;
-  if(before<move.contact && swing.time>=move.contact){
-    const dx=p.x-a.x,dz=p.z-a.z,r=Math.hypot(dx,dz)||1;
-    const facing=dx*Math.sin(a.heading)+dz*Math.cos(a.heading)>.73*r;
-    const dodge=p.move?.kind==='dodge' && p.move.t>.035 && p.move.t<.32;
-    const block=p.meleeBlock && dx*Math.sin(p.angle)+dz*Math.cos(p.angle)<-.37*r;
-    if(open && facing && !block && !dodge && !p.reaction && !p.cuffed && !sim.seat){
-      const heavy=move.contact>=.2;
-      sim.hurt(heavy?12:8,'fight');
-      if(!sim.ending){
-        const force=heavy?3.4:2.54;
-        sim.pushPlayer(dx/r*force,dz/r*force,{brace:true,clip:move.reaction||'hitHead'});
-      }
-      d.hits=(d.hits||0)+1;
-    }
+  pose(a,swing.clip);a.stride=0;
+  const hit=advanceSwing(swing,a,p,dt,open);
+  if(hit){
+    sim.hurt(hit.heavy?12:8,'fight');
+    if(!sim.ending)sim.pushPlayer(hit.vx,hit.vz,{brace:true,clip:hit.clip});
+    sim.moveEvents?.push({kind:'counterblow',heavy:hit.heavy});
+    d.hits=(d.hits||0)+1;
   }
-  if(swing.time>=move.seconds){
+  if(swing.time>=swing.end){
     d.swing=null;d.ready=sim.elapsed+.54+.18*((d.seed+d.punches)%4);
     pose(a,'guard');
   }
@@ -68,7 +59,9 @@ function takeSwing(d,sim,p,dt,open){
 
 export function stepInside(d,sim,dt){
   const a=d.actor,p=sim.player,view=d.view;
-  if(!dt || a.reaction || a.sitting || sim.seat){
+  if(!dt)return;
+  if(a.reaction || a.sitting || sim.seat){
+    d.swing=null;
     if(!a.reaction && !a.sitting){pose(a,'guard');a.stride=0;}
     return;
   }
@@ -78,9 +71,12 @@ export function stepInside(d,sim,dt){
   if(open){
     d.path=null;d.stalled=0;pose(a,'guard');a.stride=0;
     if(!face(a,p,dt) || sim.elapsed<d.ready || p.reaction)return;
-    const clip=nextStrike(a,handGroup(0,gap(a,p)));
+    const distance=gap(a,p);
+    let clip=nextStrike(a,handGroup(0,distance));
+    if(clip==='elbowTurn' && distance>.88)clip='bodyHook';
+    if(distance>1.07 && clip!=='jab' && clip!=='cross')clip=d.punches%2?'cross':'jab';
     d.punches=(d.punches||0)+1;
-    d.swing={clip,time:0};
+    d.swing=windUp(clip);
     takeSwing(d,sim,p,dt,true);
     return;
   }
