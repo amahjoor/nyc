@@ -5267,6 +5267,10 @@ function frame(now) {
       else if(!phase && !sim.player.armed && sim.shopping.order)hint=sim.shopping.order.hint??sim.shopping.order.phase;
       else if(!phase && !sim.player.armed && sim.room.grocerySlots && sim.shopping.basket)hint='Unpaid $'+sim.shopping.total(sim.room.place).toFixed(2);
     }
+    if(!hint && started && !subwayVisit && onFoot && !sim.room && !cityView && !mapOpen){
+      if(sim.seat && !sim.seat.bus && !sim.seat.leaving)hint='E · Stand';
+      else if(!sim.seat && !nearbyATM() && nearestSeat())hint='E · Sit';
+    }
     if(facing && driving){
       const about=describePlace(facing.front.place,gfx.hours,closedAfterIncident);
       if(about.status==='OPEN'&&Math.abs(sim.player.speed)<1)shopHere=facing.front.place;
@@ -5539,15 +5543,18 @@ function nearestSeat(){
     }
   }else {
     for(const seat of props?.seats||[])consider(seat);
-    for(const seat of patioSeats){
-      if(seat.moving || seat.tipped || patioStops.occupied(seat))continue;
-      if(Math.abs(seat.x-p.x)>best||Math.abs(seat.z-p.z)>best)continue;
-      if(sim.bystanders.some(d=>d.sitting && d.seat===seat && !(d.absentUntil>sim.elapsed)))continue;
+    const offerStreetSeat=(seat,patio)=>{
+      if(Math.abs(seat.x-p.x)>best||Math.abs(seat.z-p.z)>best)return;
+      if(seat.moving || seat.tipped || patio && patioStops.occupied(seat))return;
+      if(sim.bystanders.some(d=>d.sitting && d.seat===seat && !(d.absentUntil>sim.elapsed)))return;
+      if(!seat.table || seat.table.tipped)return consider(seat);
       const sin=Math.sin(seat.heading), cos=Math.cos(seat.heading);
       const local=pt=>({a:(pt.x-seat.x)*cos-(pt.z-seat.z)*sin,b:(pt.x-seat.x)*sin+(pt.z-seat.z)*cos});
       const table={...local(seat.table),w:.62,d:.62};
       consider(seat,(from,to)=>!crossesFixture(local(from),local(to),table,.06));
-    }
+    };
+    for(const seat of patioSeats)offerStreetSeat(seat,true);
+    for(const seat of streetScans?.seats||[])offerStreetSeat(seat,false);
   }
   return choice;
 }

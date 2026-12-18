@@ -259,6 +259,7 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000,physic
       const draw=propInstance(item,item.count,body,matrix);
       const marks=contacts.slice(first);
       point.propId=body.id;
+      if(chair)body.seat=point;
       body.draw=p=>{
         draw(p);
         const heading=angle+(p.yaw||0);

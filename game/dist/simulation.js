@@ -3027,9 +3027,14 @@ export class Simulation {
           return;
         }
         if(motion){
-          const x=chair.x+motion.dx,z=chair.z+motion.dz;
+          const anchor=chair.seat;
+          const x=anchor?.x??chair.x+motion.dx,z=anchor?.z??chair.z+motion.dz;
           if(Math.hypot(x-seat.x,z-seat.z)>.5){this.seat=null;return;}
-          seat.x=x;seat.z=z;seat.y=chair.y+motion.lift;
+          if(anchor){
+            seat.turn+=turnDelta(seat.heading,anchor.heading);
+            seat.heading=anchor.heading;
+          }
+          seat.x=x;seat.z=z;seat.y=anchor?.y??chair.y+motion.lift;
         }
       }
       if(seat.subway && this.subway)this.subway.walk(player,dt);
