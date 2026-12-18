@@ -1141,7 +1141,8 @@ function startSubway(entrance){
       return subwayStairs.portals.find(e=>e.station===station && e.source.x===x && e.source.z===z && e.kind===kind)
         || subwayStairs.resolve({x,z,kind,stop:platform,station},subway);
     },
-    turnCamera:delta=>{yaw+=delta;},chime:()=>audio.trainDoors(),tapped:()=>audio.fareTap(),pay:()=>saveProgress('Transit fare'),
+    turnCamera:delta=>{yaw+=delta;},chime:()=>audio.trainDoors(),tapped:()=>audio.fareTap(),pay:(label='Transit fare')=>saveProgress(label),
+    reply:(actor,line)=>{announce('“'+line+'”');audio.reply(actor,line);},
     exit:()=>{const name=subwayVisit.hall?'World Trade Center · Oculus':subwayVisit.journey.station.name;finishSubway();announce(name+' · Street exit');}
   });
   sim.subway=subwayVisit;

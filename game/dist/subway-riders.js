@@ -1,13 +1,14 @@
 // These are actors in the same crowd batches as shop staff and sidewalk walkers.
 // Local positions let riders keep their place when a train moves or turns.
-import { dress, seeded } from './crowd.js';
+import {platformAct,carAct,stepAct} from './subway-acts.js';
+import { dress, seeded, figureOf } from './crowd.js';
 import { DOORS, PLATFORM_EDGE, TRAIN_X, WAITING_RIDERS } from './subway-service.js';
 import { CAR_CENTRES, CAR_ROWS, PLATFORM_ROWS } from './subway-seating.js';
 import { localFloor, turnBetween, worldPoint } from './subway-space.js';
 
 export function createSubwayRiders(){
   const platform=[],car=[],visible=[];
-  let station,service,dwell,tick=0;
+  let station,service,dwell,tick=0,platformGuest,carGuest;
   function cast(group,spots,seed,aboard){
     group.length=0;
     const used=new Set((aboard?platform:car).map(actor=>actor.look.member));
@@ -62,20 +63,26 @@ export function createSubwayRiders(){
       const seed=8123+station.index*1171,random=seeded(seed);
       const resting=PLATFORM_ROWS.map(row=>row.seats[Math.floor(random()*row.seats.length)]);
       cast(platform,[...WAITING_RIDERS,[1.24,-8.3],...resting],seed,false);
+      platformGuest=platformAct(station,j.now);
+      if(platformGuest)platform.push(platformGuest);
     }
     if(service!==j.service){
       service=j.service;
       const seed=3401+Math.floor(service?.base||0);
       cast(car,service?passengers(seed):[],seed,true);
+      carGuest=carAct(service);
+      if(carGuest)car.push(carGuest);
     }
+    stepAct(platformGuest,j,dt);
+    stepAct(carGuest,j,dt);
     if(j.doorsOpen && dwell!==j.platform){
       dwell=j.platform;
       // Different doors let passengers get off without meeting the boarding queue.
-      const leaving=car.find(a=>!a.sitting);
+      const leaving=car.find(a=>!a.sitting && !a.act);
       cross(leaving,false);
       if(j.nextPlatform){
         const queue=[platform[1],platform[0],platform[3],platform[2]];
-        const boarding=queue.find(a=>a && !a.sitting && !car.some(b=>!b.sitting && nearestDoor(b)===nearestDoor(a)));
+        const boarding=queue.find(a=>a && !a.sitting && !car.some(b=>!b.sitting && !b.act && nearestDoor(b)===nearestDoor(a)));
         cross(boarding,true);
       }
     }else if(j.phase!=='dwell')dwell=null;
@@ -120,8 +127,16 @@ export function createSubwayRiders(){
       }
     }
   }
-  function draw(view,frame){
+  function draw(view,frame,figures){
     visible.length=0;
+    // Keep airborne props and prompts hidden while the actor's skinned
+    // figure is loading. Leave the player in the cast so loading finishes.
+    const ready=actor=>{
+      if(!actor)return null;
+      actor.act.ready=!figures?.ready || figures.ready(figureOf(actor.look));
+      return actor.act.ready?actor:null;
+    };
+    view.acts?.(ready(platformGuest),ready(carGuest));
     for(const [group,actors] of [[view.station,platform],[view.train,car]]){
       if(!group.visible)continue;
       const f={x:group.position.x,y:group.position.y,z:group.position.z,angle:group.rotation.y};
@@ -134,13 +149,14 @@ export function createSubwayRiders(){
   function clear(x,z,aboard,pad=0){
     return !(aboard?car:platform).some(a=>{
       const dz=Math.abs(a.localZ-z);
-      if(dz>.54+pad)return false;
       const dx=a.localX-x;
+      if(a.act?.score && Math.abs(dx-.65)<.99+pad && dz<.96+pad)return true;
+      if(dz>.54+pad)return false;
       if(dx*dx+dz*dz<(.54+pad)**2)return true;
       if(!a.sitting)return false;
       const knees=dx+.4*Math.sign(a.localHeading);
       return knees*knees+dz*dz<(.39+pad)**2;
     });
   }
-  return {step,draw,visible,clear};
+  return {step,draw,visible,clear,guest:aboard=>aboard?carGuest:platformGuest};
 }

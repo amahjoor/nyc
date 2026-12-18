@@ -1,3 +1,4 @@
+import {offer,tip,nearbyLine} from './subway-acts.js';
 import {trainImpact,stepTrainImpact,impactView} from './subway-impact.js';
 import { payFor, paymentMethod } from './money.js';
 import { FARE, advanceTap, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, TRAIN_X, platformTrainOffset, trainSpans, trackContact, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
@@ -11,7 +12,7 @@ import {createOculusWalk} from './oculus-walk.js';
 import {streetGuide,catchPlatform} from './subway-exit.js';
 import { createSubwayRiders } from './subway-riders.js';
 
-export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit,chime,tapped,view,resolveExit,hubSite=entrance.site,heightAt=()=>entrance.y,stairSurface,turnCamera},tracks) {
+export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit,chime,tapped,reply,view,resolveExit,hubSite=entrance.site,heightAt=()=>entrance.y,stairSurface,turnCamera},tracks) {
   const j=createSubwayJourney(table,entrance,now);
   const guide=streetGuide(j);
   let hall=null,towardFare=false;
@@ -131,10 +132,16 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     const frame=j.aboard?carFrame:platformFrame;
     return boardingSeat(j,sim.player.angle-frame.angle,riders.clear);
   }
+  function tipAction(){
+    if(!j.inside || hall || transfer || guide.active || sim.seat)return null;
+    const heading=sim.player.angle-(j.aboard?carFrame:platformFrame).angle;
+    return offer(riders.guest(j.aboard),j,sim,heading);
+  }
   function seatAction(){
     if(hall)return hall.guiding?'STOP':'EXIT';
     if(guide.active || towardFare)return 'STOP';
     if(sim.seat?.subway)return 'STAND';
+    if(tipAction())return 'TIP $1';
     if(seatHere())return 'SIT';
     if(j.onTrack)return 'STEPS';
     if(!j.aboard && j.station.transferOnly)return 'TRAINS';
@@ -177,6 +184,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     if(sim.player.move?.platformPull)return;
     if(j.onTrack){guide.start(true);return;}
     if(sim.seat?.subway){sim.stand();return;}
+    if(tipAction()){tip(riders.guest(j.aboard),sim,pay,reply);return;}
     const seat=seatHere();
     if(seat){takeTransitSeat(sim,j,j.aboard?carFrame:platformFrame,seat,'subway');return;}
     if(transfer && j.z>=2){chooseTrain();return;}
@@ -329,7 +337,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   function draw(figures){
     if(hall){hall.draw(title,detail,prompt,figures);return;}
     view.update(j,platformFrame,carFrame,lift,transfer?.walking?transfer.path:access);
-    riders.draw(view,platformFrame);
+    riders.draw(view,platformFrame,figures);
     view.contacts?.(riders.visible,j,sim.player,sim.seat);
     if(j.impact){panel.hidden=true;return;}
     const train=j.service, name=train?train.route.name+'  '+train.pattern.headsign:'';
@@ -344,6 +352,16 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     }
     if(sim.player.move?.platformPull){
       prompt.textContent='Climbing onto the platform';return;
+    }
+    if(!guide.active && !transfer && !sim.ending && !interaction?.open){
+      const guest=riders.guest(j.aboard);
+      const line=nearbyLine(guest,j);
+      if(line)reply?.(guest,line);
+      const label=tipAction();
+      if(label){
+        prompt.textContent=(guest.act.billed?guest.act.billed+' · ':'')+'E · '+label+' cash   /   G · Street exit';
+        return;
+      }
     }
     if(guide.active){
       const target=j.aboard?'Exit at the next open doors':j.onTrack?'Reaching the platform edge':
@@ -410,6 +428,11 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     return reach;
   }
   return {
+    get musician(){
+      if(hall || transfer?.walking || j.impact || j.aboard && !j.doorsOpen)return null;
+      const actor=riders.guest(false);
+      return actor?.act.score && actor.act.ready && Number.isFinite(actor.x)?actor:null;
+    },
     get trackAngle(){return platformFrame.angle;},
     stepImpact(p,dt){stepTrainImpact(p,j,platformFrame,dt);},
     impactView(p){return impactView(p,j,platformFrame);},
