@@ -1,8 +1,7 @@
-// Newsstands and fruit stands: the two kinds of place that stand on the
-// sidewalk itself. Where each is licensed is in the city's business licences,
-// already bundled with the other places. A stand is put at the kerb nearest
-// its licensed address, its counter to the sidewalk. What a kiosk or a cart
-// looks like is the common kind, not surveyed.
+// Licensed fruit and news stands share the street furniture registry with
+// market displays. The licensed locations come from city business data.
+import {marketBodies,marketKind,marketSeller} from './street-market.js';
+import {marketView} from './market-view.js';
 import {platform} from './street-platforms.js';
 import * as THREE from './vendor/three.module.min.js';
 import { marketCarts } from './market-carts.js';
@@ -46,11 +45,13 @@ export function planStands(places, kerb, {fronts,lanes,clear}={}) {
 
 /** Where whoever minds a stand is, and the way they face: behind a fruit cart, inside a kiosk, looking at the sidewalk. */
 export function vendorOf(stand) {
+  if(marketKind(stand.kind))return marketSeller(stand);
   const back = stand.kind === 'newsstand' ? .15 : .75;
   return { x: stand.x + stand.nx * back, z: stand.z + stand.nz * back, heading: Math.atan2(-stand.nx, -stand.nz) };
 }
 
 export function standBodies(stand,y) {
+  if(marketKind(stand.kind))return marketBodies(stand,y);
   const {x,z,tx,tz,nx,nz,place}=stand;
   const part=(id,a,b,half,radius,height,ax=tx,az=tz)=>({
     id:'stand:'+place.id+':'+id,kind:'stand',x:x+a*tx+b*nx,z:z+a*tz+b*nz,y,
@@ -73,10 +74,10 @@ export function createStandMesh({ scene = null, physics = null, heightAt = () =>
   scene?.add(mesh);
   const matrix = new THREE.Matrix4(), place = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), colour = new THREE.Color();
   const STEEL = 0x5d6468, GLASS = 0x26313a, PAPER = [0xe8e2d0, 0xc9402f, 0x2f6fb0, 0xe2b93a, 0x3f8f58, 0xd9d4c8];
-  const cartParts=70;
+  const cartParts=70,market=marketView(mesh,heightAt);
   let drawn = 0,carts=null;
   return {
-    mesh,
+    mesh,market,
     get parts() { return drawn; },
     stands:[],
     /** Returns how many stands were drawn whole. */
@@ -85,6 +86,17 @@ export function createStandMesh({ scene = null, physics = null, heightAt = () =>
       const bodies=[],decks=[];
       carts?.begin();
       for (const stand of stands) {
+        if(marketKind(stand.kind)){
+          if(physics){
+            const ground=heightAt(stand.x,stand.z);
+            bodies.push(...standBodies(stand,ground));
+            if(stand.kind==='halalcart'){
+              decks.push(platform('cart:'+stand.place.id,stand.x,ground+2.52,stand.z,stand.tx,stand.tz,3.08,1.42));
+            }
+          }
+          whole++;
+          continue;
+        }
         if (n + (stand.kind==='newsstand'?32:cartParts) > capacity) break;
         const angle = Math.atan2(stand.tx, stand.tz), ground = heightAt(stand.x, stand.z), seed = Math.abs(Math.round(stand.x * 5 + stand.z * 11));
         // (along the kerb, toward the roadway, up from the sidewalk): boxes are w toward the roadway, d along the kerb.
@@ -110,11 +122,12 @@ export function createStandMesh({ scene = null, physics = null, heightAt = () =>
       }
       drawn = mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       this.stands=stands.slice(0,whole);
+      market.update(this.stands);
       carts?.end();
       physics?.replace('stands',bodies);
       physics?.platforms?.replace('newsstands',decks);
       return whole;
     },
-    dispose() { physics?.replace('stands',[]);physics?.platforms?.replace('newsstands',[]);carts?.dispose();box.dispose(); material.dispose(); mesh.dispose(); mesh.removeFromParent(); },
+    dispose() { physics?.replace('stands',[]);physics?.platforms?.replace('newsstands',[]);market.dispose();carts?.dispose();box.dispose(); material.dispose(); mesh.dispose(); mesh.removeFromParent(); },
   };
 }

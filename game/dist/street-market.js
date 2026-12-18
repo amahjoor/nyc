@@ -144,3 +144,31 @@ export function marketBodies(stand,y){
   if(kind==='canal')return [part('bags',.22,-.31,.99,.28,.52),part('wares',.22,.27,1.04,.24,.22)];
   return [part('cart',0,0,.96,.73,2.48),part('ledge',0,.64,1.32,.17,1.04)];
 }
+
+export function vendorAt(vendors,p,time,hours){
+  if(p.armed)return null;
+  let pick=null,best=3.2;
+  for(const v of vendors){
+    const s=v.stand;
+    if(!selling(s.kind,hours) || v.absentUntil>time || v.downUntil>time ||
+       v.reaction?.fall || v.escape || Math.abs((p.y??v.y)-v.y)>1.4)continue;
+    let d=Math.hypot(p.x-v.x,p.z-v.z);
+    if(marketKind(s.kind)){
+      const dx=p.x-s.x,dz=p.z-s.z,front=-dx*s.nx-dz*s.nz;
+      if(front<(s.kind==='halalcart'?.55:-.25))continue;
+      const along=Math.abs(dx*s.tx+dz*s.tz);
+      if(along>2.18)continue;
+      d=Math.hypot(Math.max(0,along-1.08),front-.53)+.62;
+    }
+    if(d<best){best=d;pick=s;}
+  }
+  return pick;
+}
+
+export const marketStops=[
+  {...pugBooth,keywords:'pug booth pet the pug rye bread soho',hours:'9 am – 8 pm'},
+  {name:'Canal Street Vendors',x:-32,z:455,address:'Canal St & Broadway',hours:'9 am – 10 pm',
+    keywords:'Canal Street market fake bags knockoffs Chinatown',kind:'canal'},
+  ...mainCarts.map(p=>({...p,keywords:'Halal cart food gyro over rice 24 hours '+p.address,hours:'Open 24 hours'}))
+].map(p=>({name:p.name,x:p.x,z:p.z,keywords:p.keywords,kind:'place',what:p.kind,
+  detail:p.address+' · '+p.hours}));

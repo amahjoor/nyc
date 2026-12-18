@@ -16,6 +16,8 @@ export const shared = {
   // Transverse unit vector, lamp elevation and track offset for character shading.
   uNycRailBand: { value: new THREE.Vector4(0, 0, 0, 0) },
   // xyz is the nearest engine fire or explosion, w its current light intensity.
+  // Position and strength of the nearest service hatch's strip light.
+  uNycCounter: { value: new THREE.Vector4(0,0,0,0) },
   uNycFire: { value: new THREE.Vector4(0,0,0,0) },
   uNycNight: { value: 0 },
   uNycLights: { value: 0 },
@@ -106,6 +108,7 @@ uniform sampler2D uNycNoise;
 uniform float uNycWet;
 uniform float uNycWetPass;
 uniform vec4 uNycFire;
+uniform vec4 uNycCounter;
 uniform sampler2D uNycLightMap;
 uniform vec4 uNycLightRect;
 uniform sampler2D uNycLand;
@@ -283,6 +286,13 @@ const CITY_LIGHT_GLSL = /* glsl */`
         RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
       #endif
     }
+  }
+  if ( uNycCounter.w > 0.0 ) {
+    vec3 ray = (viewMatrix * vec4(uNycCounter.xyz,1.)).xyz + vViewPosition;
+    float d = max(dot(ray,ray),.36);
+    float nearHatch = max(0.,1. - d * .17);
+    float light = max(.12, dot(geometryNormal,ray) * inversesqrt(d));
+    irradiance += vec3(1.,.828,.612) * (uNycCounter.w*nearHatch*nearHatch*light/d);
   }
   if ( uNycFire.w > 0.0 ) {
     vec3 toFire = ( viewMatrix * vec4( uNycFire.xyz, 1.0 ) ).xyz + vViewPosition;

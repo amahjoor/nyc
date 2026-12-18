@@ -78,6 +78,10 @@ function parasol(s,x,z,y,side,colors,r){
 function truck(shell,metal,light,style){
   const [paper,accent]=cartColors[style];
   wheels(shell);
+  // The cook stands up on the chassis, between the axle boxes.
+  metal.box(0,.256,-.02,2.965,.158,1.255,trim);
+  metal.box(0,.161,-.16,1.725,.161,.91,rubber);
+  for(const x of [-1.248,1.248])metal.box(x,.186,0,.347,.12,.907,steel);
   metal.box(0,.625,0,3.02,.596,1.348,0x9aa0a2);
   for(const z of [-.68,.68]){
     metal.box(0,2.207,z,3.061,.463,.032,chrome);

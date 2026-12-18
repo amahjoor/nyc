@@ -168,6 +168,7 @@ import { createSheds, planSheds, createShedMesh } from './sheds.js';
 import { createPatioStops } from './patio-stops.js';
 import { createDining, planDining, createDiningMesh } from './dining.js';
 import { planStands, vendorOf, createStandMesh } from './stands.js';
+import { marketKind, marketPitches, marketStops, planMarkets, selling, vendorAt } from './street-market.js';
 import { createCollection, planTrash, createTrashMesh } from './trash.js';
 import { aboveTheStreet } from './aloft.js';
 import { cycleBalance, fitCyclist, placeCycle, PEDAL_PERIOD } from './cycling.js';
@@ -412,7 +413,7 @@ function nearbyBusDriver(){
   return null;
 }
 function seatedStreetGuest(person) {
-  return person.sitting && person.seat && !subwayVisit && !onlineCity?.replica &&
+  return person.sitting && person.seat && !person.stand && !subwayVisit && !onlineCity?.replica &&
     !(person.absentUntil>sim.elapsed || person.downUntil>sim.elapsed);
 }
 function guestReady(person){
@@ -3898,8 +3899,7 @@ function syncScene(dt,controls,fieldApproach) {
         sim.seat?.propId!==diner.seat.propId && diningMesh.atTable(diner,sim.elapsed,dt,traffic,leave))bystanders.push(diner);
     }
     patioStops.update(dt,sim,gfx.hours,crowd,started && !onlineCity?.replica && !subwayVisit && !aerialView);
-    // A newsstand is minded from before dawn; a fruit cart through the day.
-    for(const vendor of vendors)if(!(vendor.absentUntil>sim.elapsed) && (vendor.fruit?gfx.hours>=7&&gfx.hours<20:gfx.hours>=5&&gfx.hours<23))bystanders.push(vendor);
+    for(const vendor of vendors)if(!(vendor.absentUntil>sim.elapsed) && selling(vendor.stand.kind,gfx.hours))bystanders.push(vendor);
     extras.push(...bystanders);pedestrians.push(...bystanders);
   }
   if(modelled){
@@ -5373,6 +5373,7 @@ function frame(now) {
     while(peerShots.length && sim.elapsed-peerShots[0].at>.3)peerShots.shift();
   }
   policeScene.update(onlineCity?.replica?{sim,helicopter:onlineCity.air,shots:peerShots}:sim.police,elapsed,started&&!cityView);
+  standMesh?.market.step(lit,sim.elapsed,gfx.state.sunElevation<.09);
   // Shop fronts take the names of the places the registers put behind them.
   // Whose front is whose is worked out again when the places, the buildings
   // or the streets around change, or the player has gone thirty metres.
@@ -5386,8 +5387,9 @@ function frame(now) {
     // room for deep lots, then ignore changes on far-away blocks.
     if(frontsFor && frontsFor.footprints!==footprints && footprints.unchanged(frontsFor.footprints,frontsFor.x,frontsFor.z,360))
       frontsFor.footprints=footprints;
-    if(!frontsFor||frontsFor.places!==placeSource.version||frontsFor.footprints!==footprints||frontsFor.walks!==walks||Math.hypot(lit.x-frontsFor.x,lit.z-frontsFor.z)>30){
-      frontsFor={places:placeSource.version,footprints,walks,x:lit.x,z:lit.z};
+    const marketHours=Number(selling('canal',gfx.hours))+Number(selling('pugbooth',gfx.hours));
+    if(!frontsFor||frontsFor.marketHours!==marketHours||frontsFor.subway!==subway||frontsFor.places!==placeSource.version||frontsFor.footprints!==footprints||frontsFor.walks!==walks||Math.hypot(lit.x-frontsFor.x,lit.z-frontsFor.z)>30){
+      frontsFor={marketHours,subway,places:placeSource.version,footprints,walks,x:lit.x,z:lit.z};
       const isStreet=(x,z)=>Boolean(streetscape?.surfaceAt(x,z));
       const {used:homes,walls:houses}=propertyLife?.houses(footprints,lit)??{walls:[]};
       fronts=solveFrontages(placeSource.near(lit.x,lit.z,250),footprints,isStreet,{homes});
@@ -5407,20 +5409,34 @@ function frame(now) {
       }
       if(standMesh){
         if(walks!==kerbsFor){kerbsFor=walks;kerbIndex=indexKerbs(walks);}
-        const stands=planStands(placeSource.near(lit.x,lit.z,220),(x,z)=>snapToKerb(kerbIndex,x,z,16),{
+        const checks={
           fronts,lanes:cycleRoutes,clear:(x,z,r)=>{
             if(footprints.at(x,z) || footprints.at(x-r,z) || footprints.at(x+r,z) ||
                footprints.at(x,z-r) || footprints.at(x,z+r) || streetscape?.surfaceAt(x,z)==='road')return false;
             const prop=sim.streetObjects.contact(x,z,r,pavingHeight(x,z),null,sim.elapsed,1.5);
             return !prop || prop.body?.kind==='stand';
           },
-        });
+        };
+        const stands=planStands(placeSource.near(lit.x,lit.z,220),(x,z)=>snapToKerb(kerbIndex,x,z,16),checks);
+        stands.push(...planMarkets(lit,marketPitches(subway?.stations),kerbIndex,stands,checks,gfx.hours,standMesh.stands));
         const drawn=standMesh.update(stands);
-        const lastVendors=new Map(vendors.map(v=>[v.stand.place.id,v.absentUntil]));
+        const lastVendors=new Map(vendors.map(v=>[v.stand.place.id,v]));
         vendors=stands.slice(0,drawn).map(stand=>{
-          const spot=vendorOf(stand),random=seeded((Math.round(stand.x*13+stand.z*29)>>>0)||1),look=dress('casual',random,demographics.tracts?demographics.tonesAt(stand.x,stand.z,.3):null);
+          const v=lastVendors.get(stand.place.id);
+          if(v && v.stand===stand)return v;
+          const spot=vendorOf(stand),random=seeded((Math.round(stand.x*13+stand.z*29)>>>0)||1);
+          const tones=demographics.tracts?demographics.tonesAt(stand.x,stand.z,.3):null;
+          const look=dress('casual',random,tones,.3,stand.kind==='pugbooth'?4:null);
           look.kit &= KIT.longHair|KIT.shortSleeves|KIT.woman;
-          return {x:spot.x,y:pavingHeight(spot.x,spot.z),z:spot.z,heading:spot.heading,phase:0,stride:0,look,absentUntil:lastVendors.get(stand.place.id),fruit:stand.kind==='fruitstand',stand};
+          if(stand.kind==='halalcart'){
+            look.height=clamp(look.height,1.57,1.69);
+            look.kit|=KIT.cap|KIT.shortSleeves;
+            look.top=[0xefd13b,0x315232,0xece8dc,0x242634][stand.place.style];
+          }else if(stand.kind==='pugbooth')look.top=0x556184;
+          const y=marketKind(stand.kind)?pavingHeight(stand.x,stand.z):pavingHeight(spot.x,spot.z);
+          const seat=stand.kind==='pugbooth'?{...spot,y,seatKind:'chair',seatHeight:.446}:null;
+          return {...spot,y:y+(stand.kind==='halalcart'?.247:0),phase:0,stride:0,look,
+            absentUntil:v?.absentUntil,downUntil:v?.downUntil,seat,sitting:!!seat,fruit:stand.kind==='fruitstand',stand};
         });
       }
       if(bikeShare&&bikeDocks){
@@ -5481,14 +5497,12 @@ function frame(now) {
     stopHere=null;
     if(started&&!subwayVisit&&!cityView&&!mapOpen&&onFoot&&!sim.room&&!stairHere&&busStops)for(const stop of busStops.stops){if(Math.hypot(stop.x-sim.player.x,stop.z-sim.player.z)<3){stopHere=stop;break;}}
     // A stand that someone is minding, within a couple of steps of its counter.
-    standHere=null;
-    if(started&&!subwayVisit&&!cityView&&!mapOpen&&onFoot&&!sim.room&&!stairHere&&!stopHere)for(const vendor of vendors){
-      const open=vendor.fruit?gfx.hours>=7&&gfx.hours<20:gfx.hours>=5&&gfx.hours<23;
-      if(open&&!sim.player.armed&&!(vendor.absentUntil>sim.elapsed)&&!(vendor.downUntil>sim.elapsed)&&Math.hypot(vendor.x-sim.player.x,vendor.z-sim.player.z)<3.2){standHere=vendor.stand;break;}
-    }
+    // A stair has its own walk-in trigger and a bus uses E. Keeping G
+    // independent leaves vendors beside those entrances reachable.
+    standHere=started&&!subwayVisit&&!cityView&&!mapOpen&&onFoot&&!sim.room&&!sim.seat?
+      vendorAt(vendors,sim.player,sim.elapsed,gfx.hours):null;
     if(stairHere||stopHere||standHere)facing=null;
     let hint='';
-    if(standHere)hint=placeName(standHere.place);
     if(stopHere)hint=stopHere.stop.name+' · '+stopHere.stop.lines.slice(0,5).join(' ');
     if(stopHere && streetBuses){
       for(const bus of streetBuses.vehicles){
@@ -5498,6 +5512,7 @@ function frame(now) {
       }
     }
     if(stairHere)hint=stairHere.oculus?'WORLD TRADE CENTER · OCULUS  /  WALK IN':stairHere.station.name.toUpperCase()+' · '+stairHere.station.routes+(stairHere.entry===false?' · EXIT ONLY':'');
+    if(standHere)hint='G · '+placeName(standHere.place);
     if(started && !subwayVisit && !sim.room && !facing && !stairHere && !stopHere && !standHere && !cityView && !mapOpen){
       hint=policeScene.identify(sim.player,sim.police.officers)||'';
     }
@@ -5887,13 +5902,15 @@ function loadPlaceNames(){
 }
 async function findLocally(query,{limit=6}={}){
   const presets=matchPresets(query,cityPresets());
+  const markets=matchPresets(query,marketStops);
+  if(sim)markets.sort((a,b)=>Math.hypot(a.x-sim.player.x,a.z-sim.player.z)-Math.hypot(b.x-sim.player.x,b.z-sim.player.z));
   const planner=await plannerReady;
   if(planner&&!streetIndex)streetIndex=createStreetIndex(planner.roads);
   await loadPlaceNames();
   const found=searchLocal(query,{streets:streetIndex,places:placeIndex,near:sim?{x:sim.player.x,z:sim.player.z}:null,limit});
   // Several branches of one name are told apart by the street each is on.
   for(const place of found)if(place.kind==='place'&&planner){const road=planner.snap({x:place.x,z:place.z},{maxSnapDistance:300});if(road)place.detail=title(road.name);}
-  return [...presets,...found];
+  return [...presets,...markets.slice(0,limit),...found];
 }
 function focusCityDestination(place){
   // The map flies there from wherever it is: back far enough to show both places, across, and in on the new one.
