@@ -2237,6 +2237,7 @@ function restoreProgress() {
       sim.fishing?.restore(record.fishing);
       work.restore(record.work);
       sim.fitness.restore(record.fitness);
+      sim.creator.restore(record.creator);
       hotelStays.restore(record.hotels);
       pizzaShift?.restore(record.pizzaShift);
       ownership.restore(record.ownership);
@@ -2260,7 +2261,7 @@ function saveProgress(entryName) {
   const cab=sim.ownedCab;
   phoneBank.sync(sim.cash,gfx.clock,typeof entryName==='string'?entryName:undefined);
   if(started)phoneBank.sampleBalance(sim.cash,gfx.hours);
-  const value=JSON.stringify({version:1,cash:sim.cash,reputation:sim.reputation.record(),fitness:sim.fitness.record(),fishing:sim.fishing?.log,ownership:ownership.record(),hotels:hotelStays.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,activePhone:sim.activePhone,favoriteGift:sim.favoriteGift,work:work.record,pizzaShift:pizzaShift?.record||null,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
+  const value=JSON.stringify({version:1,cash:sim.cash,reputation:sim.reputation.record(),fitness:sim.fitness.record(),creator:sim.creator.record(),fishing:sim.fishing?.log,ownership:ownership.record(),hotels:hotelStays.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,activePhone:sim.activePhone,favoriteGift:sim.favoriteGift,work:work.record,pizzaShift:pizzaShift?.record||null,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
   if(value===savedEarnings)return;
   savedEarnings=value;
   try{localStorage.setItem(SAVE_KEY,value);}catch{/* Earnings remain for the current session. */}
@@ -5112,6 +5113,14 @@ function frame(now) {
     const rideControls=paused || traveling || mapOpen || interaction?.open ? null : cityRides;
     hud.city=sim.city;
     hud.update(sim,focusedAim(),rideControls,pizzaShift?.hud(),matchMedia('(pointer:coarse)').matches?'touch':input.lastDevice);
+    const artist=sim.creator;
+    if(artist.followers>=10 && artist.clock>=artist.nextScan && artist.clock>=artist.nextGreeting &&
+       fishingView && !sim.room && sim.player.mode==='walk' && !sim.player.armed && !sim.player.reaction &&
+       !sim.heat && !sim.seat && !sim.fishing?.active && !hud.dialogue && !onlineCity?.replica){
+      artist.nextScan=artist.clock+1.28;
+      const hello=crowd?.passingGreeting?.(sim.player,p=>work.fanGreeting(p));
+      if(hello)hud.exchange(sim,hello.person,hello.turn,audio,PLAYER_LOOK);
+    }
     updateJobDirections();updateDirections();saveProgress();updateLocation();updateTimeButton();hudTime=0;
   }
   const surfaceSwimmer=sim.player.water?.tidal && sim.player.y+1.65>=WATER_LEVEL ? sim.player : null;

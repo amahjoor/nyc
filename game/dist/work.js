@@ -375,6 +375,14 @@ export class Work {
   chatOptions(person){return chatOptions(this,person);}
   focusAbout(person){return focusAbout(this,person);}
   quickTurn(person,kind){return quickTurn(this,person,kind);}
+  fanGreeting(person){
+    const ctx=contextFor(this,person);
+    if(ctx.special || ctx.recent || ctx.room || ctx.entry?.pastEncounter)return;
+    const text=this.sim.creator.recognition(ctx.identity.key);
+    if(!text)return;
+    person.exchange={at:ctx.now,fan:true};
+    return {name:ctx.identity.name,text};
+  }
   spokenTurn(person,text){return spokenTurn(this,person,text);}
 
   rememberHarm(person,kind){

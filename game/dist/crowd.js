@@ -3296,6 +3296,21 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     /** What the people who live here hold against the player, by resident: {what, at, met}. `remember` adds to it. */
     get grudges() { return grudges; },
     remember: resent,
+    // A passing fan must actually be able to see the player. Leave
+    // active conversations, obligations and escape routes undisturbed.
+    passingGreeting(player,greet){
+      for(const p of people){
+        if(p.gone || p.dead || p.eyesOn || p.talkingTo || p.visit || p.sitting || p.reaction || p.fear || p.escape ||
+           p.calling || p.wound || p.avoid || p.run || p.socialContact || p.resident && grudges.has(p.resident.id) ||
+           (p.state!=='walk' && p.state!=='wait') || !trafficAtHeight(player,p.y))continue;
+        const dx=player.x-p.x,dz=player.z-p.z,d=Math.hypot(dx,dz);
+        if(d<1.85 || d>6.4 || dx*Math.sin(p.heading)+dz*Math.cos(p.heading)<.34*d || !eyeLine(p,player))continue;
+        const turn=greet(p);
+        if(!turn)continue;
+        p.eyesOn={x:player.x,y:player.y,z:player.z,until:walkingTime+2.1,follow:player};
+        return {person:p,turn};
+      }
+    },
     /** Cars whose drivers got back in this frame after getting out to have it out with the player. */
     get boarded() { return boarded; },
     get threats() { return threats; },

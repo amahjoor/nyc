@@ -158,6 +158,9 @@ export function greetPerson(work, person) {
       if(person.plan.walk)return 'It’s good to get out together. What’s on your mind?';
       return 'I’m glad we could do this. How’s everything?';
     }
+    const fan=!person.visit && !person.shopIdentity && !person.wound && !person.calling &&
+      !work.sim.room && work.sim.creator?.recognition(key);
+    if(fan)return fan;
     if (state?.closeness>=4) return entry?.playerName ? 'Hey, '+entry.playerName+'! Good to see you again.' : 'Hey! It’s good to see you again.';
   }
   return streetLines.choose(person,greeting);

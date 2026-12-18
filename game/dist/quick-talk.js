@@ -100,6 +100,7 @@ export function contextFor(work,person){
   else if(bump)ctx.special='bump';
   else if(person.yelling || person.scare>2.45)ctx.special='nearMiss';
   else if(state.tension>0 || recent?.sharp || person.recalls)ctx.special='tension';
+  else if(recent?.fan && now-recent.at<16)ctx.special='fan';
   else if(recent?.topic && entry?.followUp)ctx.special='topic';
   else if(recent?.story && recent.beat<3)ctx.special='story';
   else if(!recent && entry?.news && entry.subjects?.at(-1)===entry.news.story)ctx.special='news';
@@ -108,7 +109,7 @@ export function contextFor(work,person){
 }
 
 const labels={
-  check:['Pay check','Refuse'],calling:['Ask to stop','Insult'],hurt:['Check on them','Mock'],
+  fan:['Thank them','Insult'],check:['Pay check','Refuse'],calling:['Ask to stop','Insult'],hurt:['Check on them','Mock'],
   bump:['Apologize','Blame them'],nearMiss:['Check on them','Blame them'],tension:['Make amends','Double down'],
   topic:['Ask more','Insult'],story:['Follow up','Insult'],news:['Check back','Insult'],friend:['Catch up','Insult']
 };
@@ -179,6 +180,9 @@ function spoken(ctx,player,reply,event='ordinary',extra){
 function answer(ctx,kind,result,said){
   const {special,character,voice,recent,state}=ctx;
   const line=said||playerLine(kind,ctx);
+  if(kind==='greet' && special==='fan')
+    return spoken(ctx,said||'Thanks for watching. I appreciate that.',
+      pick(['You got it. Keep making those!','For sure. I’ll be looking for the next one.','My friends are gonna be so jealous. Have a good one!'],ctx,'them'),'connection');
   if(kind==='provoke' || kind==='taunt' || kind==='intimidate'){
     let reply;
     if(result==='fights')reply=pick(retorts.fight,ctx,'them');
@@ -256,7 +260,7 @@ export function rememberExchange(work,person,ctx,turn){
   const after=work.phone?.()?.relationshipFor?.(identity.key) || entry.relationship;
   turn.change=relationshipChange(state,after);
   reactToLine(person,turn);
-  person.exchange={at:now,topic:turn.topic,story:turn.story,beat:turn.beat,sharp:turn.sharp,change:turn.change};
+  person.exchange={at:now,fan:turn.cue==='fan',topic:turn.topic,story:turn.story,beat:turn.beat,sharp:turn.sharp,change:turn.change};
   if(ctx.bump)delete person.streetContact;
   work.save();
   return turn;
@@ -273,7 +277,9 @@ export function quickTurn(work,person,kind,said){
   if(kind==='greet' && ['tension','bump'].includes(ctx.special))kind='apology';
   const result=work.socialReaction?.(person,kind,ctx);
   if(result==='ignores')return;
-  const turn=answer(ctx,kind,result,said);
+  const fan=kind==='greet' && !ctx.special && !ctx.recent && !ctx.entry?.pastEncounter && !ctx.room &&
+    (result==='greets' || !result) && work.sim.creator?.recognition(ctx.identity.key);
+  const turn=fan?spoken(ctx,said||playerLine(kind,ctx),fan,'ordinary',{cue:'fan'}):answer(ctx,kind,result,said);
   turn.result=result;turn.intent=kind;
   return rememberExchange(work,person,ctx,turn);
 }

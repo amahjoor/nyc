@@ -18,6 +18,7 @@ import { motorist, phoneGlance } from './motorists.js';
 import { addMark } from './wound-mark.js';
 import { woundFrom, partForZone } from './street-wounds.js';
 import { Workout } from './workout.js';
+import { CreatorCareer } from './creator-career.js';
 import { Fitness } from './fitness.js';
 import { Shopping,foodId,pantryItem } from './shopping.js';
 import { leaveMovingCar, stepCarExit } from './car-exit.js';
@@ -369,6 +370,7 @@ export class Simulation {
     this.cash = 0;
     this.shopping=new Shopping(this);
     this.fitness=new Fitness(this);
+    this.creator=new CreatorCareer();
     this.workout=new Workout(this);
     this.deliveries = 0;
     this.mission = emptyMission();
@@ -2278,6 +2280,7 @@ export class Simulation {
 
   _tick(input, dt) {
     this.elapsed += dt;
+    this.creator.step(dt);
     if(this.workout.active && this.player.mode!=='walk')this.workout.release();
     this.reputation.step(dt,!this.ending && !this.heat && !this.police.calls.length);
     const p=this.player;
