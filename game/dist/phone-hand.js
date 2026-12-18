@@ -237,7 +237,9 @@ export function createPhoneHand(roomLayer, viewLayer, handset) {
     fit(body,pose,time,seat,filming){
       if(!amount || !preview)return false;
       const lift=THREE.MathUtils.smoothstep(amount,0,1);
-      const touch={x:-shownX*.067,y:shownY*.126,contact:bend,travel:0};
+      // Pointer coordinates are relative to the full case, including
+      // the speaker and home button above and below the active glass.
+      const touch={x:-shownX*.076,y:shownY*.144,contact:bend,travel:0};
       const typing=THREE.MathUtils.smoothstep(pointing,0,.36)*THREE.MathUtils.smoothstep(amount,.37,.91);
       const cue={time,seed:.427,lift,pocket:THREE.MathUtils.smoothstep(amount,0,.45),
         seated:Boolean(seat),touch,typing,film:filming?lift:0};

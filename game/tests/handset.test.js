@@ -61,14 +61,24 @@ test('the holding hand spans the case without obscuring the active display',()=>
     const probe=body(id);
     for(const scale of [.91,1,1.09]){
       let bottom=Infinity,contact=Infinity,thumb=Infinity;
+      const rail={index:Infinity,middle:Infinity,ring:Infinity,pinky:Infinity};
       probeScreen(probe,scale,{time:2,seed:.36,typing:1,lift:1},(name,{x,y,z})=>{
         if(!name.endsWith('_l'))return;
         assert.ok(Math.abs(x)>=.0337 || Math.abs(y)>=.072 || z<glass-.001,name+' covers screen');
         const gap=Math.max(0,Math.abs(x)-.0365,Math.abs(y)-.0755,-.002-z,z-glass);
         if(name==='thumb_03_l')thumb=Math.min(thumb,gap);
+        // The player's frame is a little thicker than the crowd prop.
+        const digit=name.split('_')[0];
+        if(name===digit+'_03_l' && digit in rail){
+          const pad=Math.max(Math.abs(x)-.0372,Math.abs(y)-.0746,-.0047-z,z-.0052);
+          rail[digit]=Math.min(rail[digit],pad);
+        }
         if(name.startsWith('pinky'))bottom=Math.min(bottom,gap);
         contact=Math.min(contact,gap);
       });
+      for(const [digit,depth] of Object.entries(rail)){
+        assert.ok(depth<.0011 && depth>-.0026,[id,scale,digit,depth].join(' '));
+      }
       assert.ok(contact<.001 && bottom<.003);
       assert.ok(thumb<.0012,[id,scale,'thumb gap',thumb].join(' '));
     }

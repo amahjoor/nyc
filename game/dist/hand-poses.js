@@ -112,14 +112,20 @@ export function handsetGrip(rig,scale=1,transfer=0){
   function shape(name,points){
     shapeDigit(rig,rotations,'l',name,points.map(([x,y,z])=>[z,x,y].map((v,j)=>v/scale+offset[j])));
   }
+  // Spread along the rail, so the longer middle finger can curl
+  // without overshooting it. The palm length predicts its reach.
+  const hand=Math.max(-.019,Math.min(.024,rig.bones[rig.index.get('middle_01_l')].t[1]*scale-.102));
   for(const name of ['index','middle','ring']){
     const p=digitChain(rig,rotations,'l',name).joints[0].p;
     const y=(p[2]-offset[2])*scale;
+    const rise=(name==='index'?.029:name==='middle'?.023:.012)+hand*.54;
+    const edge=name==='index'?.057:name==='ring'?.052:.046;
     shape(name,transfer?[[.055,y,-.014],[.049,y,.017],[.026,y,.018]]
-      :[[.021,y,-.017],[.047,y,-.018],[.048,y,.008]]);
+      :[[.021,y+rise*.54,-.019],[name==='middle'?.047:.05,y+rise,-.018],[edge,y+rise*1.18,.009]]);
   }
+  const heel=-.081-hand*.067;
   shape('pinky',transfer?[[.027,-.088,-.012],[.031,-.086,.012],[.019,-.08,.017]]
-    :[[.004,-.083,-.014],[.022,-.084,.002],[.036,-.082,.014]]);
+    :[[.004,heel,-.014],[.022,heel,.002],[.036,heel+.002,.014]]);
   // A fixed thumb pose leaves air between a small hand and the rail.
   // Estimate pad thickness from this hand's last joint and give the
   // larger hands room to curl without covering the screen.
