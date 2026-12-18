@@ -113,3 +113,17 @@ test('a peer sees the patient, carried equipment, grips and moving rear doors an
   assert.equal(peer.actors[0].task,null);
   assert.equal(peer.actors.length,1);
 });
+
+test('a witness call shares the visible gesture and relinquishes the pose as soon as the call ends',()=>{
+  const caller={x:7,y:2,z:11,look:{height:1.68,haircut:'short03'},calling:{active:true,spoken:2.5,talk:5.25}};
+  const row=packActor(caller,1,4,true);
+  assert.ok(validActor(row));
+  const peer=unpackActor(row);
+  assert.deepEqual(peer.replicaCall,{active:true,shop:true,spoken:2.5,talk:5.25});
+  assert.equal(peer.look.haircut,'short03');
+  row[19][2]=-1;
+  assert.equal(validActor(row),false);
+  caller.calling.active=false;
+  Object.assign(peer,unpackActor(packActor(caller,1,4,true)));
+  assert.equal(peer.replicaCall,null);
+});

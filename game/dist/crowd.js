@@ -3044,7 +3044,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         if(!actor.pedestrian || people.length>=capacity)continue;
         const run=nearestRun(actor.x,actor.z);
         if(!run)continue;
-        const person=streetWitness({...actor});
+        const person=streetWitness({...actor,streetRole:null,replicaCall:null});
         if(actor.replicaHaircut){person.replicaHaircut=null;person.seat=null;person.sitting=false;}
         Object.assign(person,{run,clip:null,wait:0,bold:false,sample:0,fade:0,
           look:{...actor.look,member:actor.member%VARIANT_STEP,variant:Math.floor(actor.member/VARIANT_STEP),build:1,pace:1.4}});

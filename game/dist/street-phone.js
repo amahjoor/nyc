@@ -28,7 +28,7 @@ export function createPhoneChecks(){
   return function phoneCheck(actor,look,clip,time,room,busy){
     // A report takes priority over an incidental glance or a conversation.
     // Show the dialling gesture first, then roll the glass up to the ear.
-    const report=actor?.calling;
+    const report=actor?.calling ?? actor?.replicaCall;
     if(report?.shop && report.active && !actor.reaction && !actor.escape){
       const t=report.spoken,left=report.talk-t;
       const seed=(look?.member||0)%23/23;

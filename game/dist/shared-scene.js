@@ -78,6 +78,16 @@ export function packActor(p, member, key, pedestrian=false, driverIndex=-1) {
     row.push([l.haircut || '',visit.item.design.hair,service.stage,round(Math.max(0,service.task.time)),service.duration,
       height,visit.seat.seatKind,round(crown?.x ?? guest.x),round(crown?.y ?? guest.y+height+.92*(guest.look.height || 1.76)/1.76),
       round(crown?.z ?? guest.z),round(service.headScale ?? 1)]);
+  }else if(p.streetRole && !p.reaction){
+    // Only expose what another player can see or act on. Never serialize
+    // the actor references, destinations or callbacks steering the scene.
+    const {phone:h,signal,credit,escort}=p.streetRole;
+    const flags=Number(!!h) | Number(!!h?.rose)<<1 | Number(!!h?.empty)<<2 | Number(!!escort)<<3 | Number(!!h?.goal)<<4;
+    row.push([l.haircut||'','street',flags,signal||0,credit||0,round(h?.seed,1000),round(h?.time),
+      round(h?.lift),round(h?.typing),round(h?.pocket??1),round(h?.grasp),
+      round(h?.goal?.[0],1000),round(h?.goal?.[1],1000),round(h?.goal?.[2],1000)]);
+  }else if(p.calling?.active && !p.reaction && !p.calling.shop){
+    row.push([l.haircut||'','call',round(p.calling.spoken),round(p.calling.talk)]);
   }else if(l.haircut)row.push([l.haircut]);
   return row;
 }
@@ -85,6 +95,21 @@ const hairStages=['settling into the chair','combing sections','cutting hair','s
 const hairId=id=>typeof id==='string' && /^[a-z\d_-]{1,64}$/.test(id);
 const responseTasks=['','carry','notes','evidence','photograph','check','survey','treat','interview'];
 const equipmentTypes=['camera','pad','marker','medicalKit','stretcher','transfer','chair','coveredChair'];
+function validStreet(h){
+  if(!Array.isArray(h) || h[0]!=='' && !hairId(h[0]))return false;
+  if(h.length===4 && h[1]==='call')return finite(h[2],32) && finite(h[3],32) && h[2]>=0 && h[3]>0 && h[2]<=h[3]+.25;
+  return h.length===14 && h[1]==='street' && Number.isInteger(h[2]) && h[2]>=0 && h[2]<=31 &&
+    Number.isInteger(h[3]) && Math.abs(h[3])<=2 && Number.isSafeInteger(h[4]) && h[4]>=0 &&
+    finite(h[6],100) && h[6]>=0 && [h[5],...h.slice(7,11)].every(n=>finite(n,1) && n>=0) &&
+    finite(h[11],1) && finite(h[12],2.5) && finite(h[13],1);
+}
+function streetRole(h){
+  if(h?.length!==14)return null;
+  const flags=h[2];
+  return {escort:!!(flags&8),signal:h[3],credit:h[4],phone:flags&1?{
+    rose:!!(flags&2),empty:!!(flags&4),seed:h[5],time:h[6],lift:h[7],typing:h[8],pocket:h[9],grasp:h[10],
+    goal:flags&16?h.slice(11):null}:null};
+}
 function validResponse(h){
   return Array.isArray(h) && h.length===7 && (h[0]==='' || hairId(h[0])) && responseTasks.includes(h[1]) &&
     h.slice(2,4).every(n=>finite(n,.35) && n>=0) && finite(h[4],1.2) && h[4]>=0 &&
@@ -122,7 +147,7 @@ export const packCraft = ride => [ride.home.id,round(ride.x),round(ride.y),round
   round(Math.atan2(Math.sin(ride.angle),Math.cos(ride.angle)),1000),round(ride.pitch,1000),
   round(ride.roll,1000),round(ride.speed),round(ride.vy),Number(!!ride.grounded),round(ride.t ?? 0,10000)];
 export function validActor(r) {
-  return Array.isArray(r) && (r.length===19 || r.length===20 && (validHaircut(r[19]) || validResponse(r[19]))) && r.slice(0,11).every(v => finite(v,0xffffff)) &&
+  return Array.isArray(r) && (r.length===19 || r.length===20 && (validHaircut(r[19]) || validResponse(r[19]) || validStreet(r[19]))) && r.slice(0,11).every(v => finite(v,0xffffff)) &&
     Number.isInteger(r[4]) && r[4]>=0 && r[4]<100000 && text(r[11],40) &&
     Number.isInteger(r[15]) && (r[15]<64 || (r[15]&15)===1) && (r[15]>>>DRIVER_SHIFT)<=MAX_CARS &&
     r.slice(12,16).every(v=>finite(v,1e8)) && text(r[16],40) && Number.isSafeInteger(r[17]) && r[17]>0 && [0,1].includes(r[18]);
@@ -136,6 +161,7 @@ export function unpackActor(r) {
   const seat=sitting && replicaHaircut?{seatHeight:h[5],seatKind:h[6]}:null;
   const wounds=(flags>>4)&3,job=h?.length===7?h:null;
   return {sceneId:r[17],pedestrian:!!(flags&8),dead:!!r[18],wounds,wounded:wounds>0,x,y,z,heading,member,look,clip:seat?null:clip,time,phase,stride,
+    streetRole:streetRole(h),replicaCall:h?.length===4?{active:true,shop:true,spoken:h[2],talk:h[3]}:null,
     responseRole:!!job,task:job?.[1]||null,contact:job?.[1]==='carry'?{side:job[2],forward:job[3],y:job[4],engage:job[5]}:null,
     frameTilt:job?.[6]||0,seat,replicaHaircut,sitting,cycling:!!(flags&2),subway:!!(flags&4),carry:carry||null,driverIndex:(flags>>>DRIVER_SHIFT)-1};
 }
