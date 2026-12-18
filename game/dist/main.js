@@ -4827,6 +4827,7 @@ function frame(now) {
       if(!sim.busPassenger && !pickup?.active)enterSubwayOnFoot(controls);
       const wasPassenger=Boolean(sim.busPassenger);
       if(sim.fishing?.active?.held && !input.keys.has('KeyE') && !input.padButtons?.[input.ps5?3:15])sim.fishing.release();
+      if(sim.looseBoard)sim.looseBoard.busy=Boolean(phone?.open || phoneHand?.amount || pickup?.active || interaction?.open || pizzaShift?.carry || switchShot.active || cityView);
       sim.step(pickup?.active?{}:controls,dt);
       sim.police.encounters?.step(dt,yaw,!subwayVisit && !sim.busPassenger && !pickup?.active && !cityView &&
         !sim.room && !switchShot.active && !sim.fishing?.active && !sim.ferry?.ride);

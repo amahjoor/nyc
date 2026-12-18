@@ -629,6 +629,9 @@ export class WorldSounds {
       this.play(this.variation('wheelLand')||'deckLand',loose,Math.min(.74,.1+.12*loose.impact),16,
         .91+(loose.taps%3)*.08,true);
     }
+    if(loose?.pickup?.held && this.caughtBoard!==loose && this.playing)
+      this.play('wheelSet',loose,.2,8,1.14);
+    this.caughtBoard=loose?.pickup?.held?loose:null;
     this.looseBoard=loose;this.boardTaps=loose?.taps;
     const board = this.playing && p.mode === 'skate' ? p.board : null;
     if (board && this.board === board) {

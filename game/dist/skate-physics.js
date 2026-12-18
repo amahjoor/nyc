@@ -118,3 +118,60 @@ export function advanceLooseBoard(sim,dt){
     b.vx=b.vy=b.vz=b.spin=b.tip=b.tumble=0;
   }
 }
+
+// A moving skater will pass the deck before a full squat finishes. Choose
+// the nearer rail for the hand at contact, without stopping or turning the
+// player. A fall, jump or obstacle can still interrupt the reach.
+function reachForDeck(p,b){
+  const delay=clamp(.72/Math.max(p.speed,1),.124,.377);
+  const dx=b.x-p.x-(p.velocityX||0)*delay,dz=b.z-p.z-(p.velocityZ||0)*delay;
+  const c=Math.cos(p.angle),s=Math.sin(p.angle);
+  const side=dx*c-dz*s<-.024?-1:1;
+  const ca=Math.cos(b.angle),sa=Math.sin(b.angle);
+  const x=side*.29*c+.353*s-dx,z=.353*c-side*.29*s-dz;
+  const across=Math.cos(b.roll)*(x*ca-z*sa)<0?-.096:.096;
+  const along=clamp(x*sa+z*ca,-.292,.292);
+  return {delay,side,across,along,t:0};
+}
+
+function clearReach(sim,p,b){
+  // Sample the arm's path. The deck can be just across a low fence or
+  // behind a car wheel even when the player's feet are on the same level.
+  for(let i=1;i<=5;i++){
+    const f=i/5,x=p.x+(b.x-p.x)*f,z=p.z+(b.z-p.z)*f,y=p.y+(b.y-p.y)*f+.044;
+    if(sim._contact(x,z,.095,true,y,null,.44) || sim._nearCar(x,z,.095,null,y))return false;
+  }
+  return true;
+}
+
+export function recoverBoard(sim,dt){
+  const p=sim.player,b=sim.looseBoard;
+  if(!b.settled)return;
+  const reach=b.pickup,dx=b.x-p.x,dz=b.z-p.z;
+  if(!reach && dx*dx+dz*dz>1.01)return;
+  const free=p.mode==='walk' && p.grounded && !p.move && !p.standing && !p.water && !p.reaction &&
+    !p.armed && !p.carry && !p.swing && !p.cover && !p.guard && !p.stealth && !sim.ending && !sim.seat &&
+    !sim.busPassenger && !sim.room && !sim.subway && !sim.ferry?.ride && !sim.fishing?.active &&
+    !sim.shopping?.payment && !b.busy;
+  if(reach?.held){
+    reach.t+=dt;
+    if(!free || reach.t>=reach.delay+1.41)sim.looseBoard=null;
+    return;
+  }
+  const high=b.y-p.y;
+  const moving=p.speed>.16 && dx*p.velocityX+dz*p.velocityZ>0;
+  const radius=reach ? 1.055 : moving ? .966:.724;
+  if(!free || high<-.229 || high>.352 || dx*dx+dz*dz>radius*radius){
+    b.pickup=null;return;
+  }
+  if(!reach){
+    if(clearReach(sim,p,b))b.pickup=reachForDeck(p,b);
+    return;
+  }
+  reach.t+=dt;
+  if(reach.t<reach.delay)return;
+  if(!clearReach(sim,p,b)){b.pickup=null;return;}
+  reach.held=true;
+  reach.contact={x:p.x,y:p.y,z:p.z,angle:p.angle};
+  sim._say('Picked up your skateboard.',1.68);
+}

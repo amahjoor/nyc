@@ -518,6 +518,8 @@ test('board contacts follow the push animation, terrain, rail and landing', asyn
   Object.assign(sim.looseBoard,{taps:1,impact:2});
   tick();tick();assert.equal(count('wheelLand.0'),2);
   sim.looseBoard.taps++;tick();assert.equal(count('wheelLand.0'),3);
+  sim.looseBoard.pickup={};tick();assert.equal(count('wheelSet'),0);
+  sim.looseBoard.pickup.held=true;tick();tick();assert.equal(count('wheelSet'),1);
 });
 
 test('driving separates engine load, rolling tires and braking, including passing electric traffic', async t => {

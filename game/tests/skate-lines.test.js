@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene } from '../dist/vendor/three.module.min.js';
+import {recoverBoard} from '../dist/skate-physics.js';
 import { Simulation } from '../dist/simulation.js';
 import { createSkateParks } from '../dist/skate-parks.js';
 import { SKATE_SITES, sitePoint, addSkatePlaces, skateArrival } from '../dist/skate-sites.js';
@@ -309,4 +310,45 @@ test('a loose deck can rebound off the post that threw its rider',()=>{
   advance(sim,5);
   assert.ok(deck.settled && deck.z<p.z && !p.reaction);
   sim.travelTo({x:50,z:12});assert.ok(!sim.looseBoard);
+});
+
+function loose(sim,overrides={}){
+  sim.looseBoard={settled:true,x:.2,y:.096,z:2.62,pitch:0,angle:1.1,roll:0,...overrides};
+  return sim.looseBoard;
+}
+
+test('a walk or sprint over either rail picks up a settled skateboard without remounting',()=>{
+  for(const fps of [10,30,120])for(const run of [false,true])for(const side of [-1,1]){
+    const sim=street(),p=sim.player,b=loose(sim,{x:.33*side,roll:run?Math.PI:0});
+    advance(sim,.8);
+    assert.equal(b.pickup,undefined);
+    advance(sim,3.2,{moveZ:1,run},fps);
+    assert.ok(b.pickup?.held);
+    assert.equal(sim.looseBoard,null);
+    assert.ok(p.z>4 && p.speed>1 && !p.board && p.mode==='walk');
+    assert.ok(sim.toggleSkateboard() && p.board);
+  }
+});
+
+test('recovery waits until the rider is ready and the deck is clear on the same floor',()=>{
+  const sim=street(),p=sim.player,b=loose(sim,{x:0,z:.69});
+  for(const field of ['busy','armed','carry','standing','move','reaction','guard','water']){
+    const target=field==='busy'?b:p;
+    target[field]=true;
+    recoverBoard(sim,.1);
+    assert.ok(!b.pickup,field);
+    target[field]=null;
+  }
+  p.grounded=false;recoverBoard(sim,.1);assert.ok(!b.pickup);p.grounded=true;
+  b.y=2.3;advance(sim,.8);assert.ok(!b.pickup);
+  b.y=-.42;advance(sim,.8);assert.ok(!b.pickup);
+  b.y=.096;
+  sim.streetObjects.replace('fixture',[{id:'post',x:0,y:0,z:.51,height:2,radius:.091}]);
+  advance(sim,.65);
+  assert.ok(!b.pickup);
+  sim.streetObjects.replace('fixture',[]);
+  advance(sim,.2);assert.ok(b.pickup && !b.pickup.held);
+  p.armed=true;advance(sim,.2);assert.ok(!b.pickup);
+  p.armed=false;advance(sim,.53);assert.ok(b.pickup.held);
+  p.armed=true;advance(sim,.1);assert.equal(sim.looseBoard,null);
 });

@@ -11,7 +11,7 @@ import { clearDoor,canStepOut } from './door-clearance.js';
 import { busUnder,busStance,sameBus,leaveBus } from './bus-roof.js';
 import { designFor } from './vehicle-designs.js';
 import { stepDriverTrip } from './driver-work.js';
-import { rollBoard, shedBoard, advanceLooseBoard } from './skate-physics.js';
+import { rollBoard, shedBoard, advanceLooseBoard, recoverBoard } from './skate-physics.js';
 import { meleeMoves, nextStrike, handGroup, strikeContact, strikeSample, followThrough } from './melee-moves.js';
 import { TRICKS, startTrick, animateAir, landTrick } from './skate-tricks.js';
 import { motorist, phoneGlance } from './motorists.js';
@@ -2272,7 +2272,7 @@ export class Simulation {
     this.shopping.tick();
     if(this.looseBoard){
       if(Math.hypot(p.x-this.looseBoard.x,p.z-this.looseBoard.z)>70)this.looseBoard=null;
-      else advanceLooseBoard(this,dt);
+      else{advanceLooseBoard(this,dt);recoverBoard(this,dt);}
     }
     if (this.streetObjects.moving.size) this.streetObjects.step(dt,
       (x,z,r,y)=>this._contact(x,z,r,false,y), (x,z)=>this.groundHeight(x,z), this.elapsed,(body,p)=>this._pressFurniture(body,p));
