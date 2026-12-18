@@ -2791,8 +2791,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const release=!p.reaction && !held && !armed && !p.move && !carry && pizzaShift?.release;
   const boxed=carry==='pizzaBox'||release;
   const eating=mealMotion(carry),lift=eating?.lift||0;
-  const bite=eating && carry==='fork' && seat && !phoneHand?.amount && !ending &&
-    sim.shopping.eating.table && sim.shopping.eating.setting && playerBody.rig.lips;
+  const bite=eating && !phoneHand?.amount && !ending && playerBody.rig.lips &&
+    (carry.startsWith('plate-hand-') || carry==='fork' && seat && sim.shopping.eating.table && sim.shopping.eating.setting);
   const eatingPlate=eating && !eating.handheld && carry.startsWith('plate-');
   beforeBrace(p.reaction,playerFitted);
   beforeDrop(p.reaction,playerFitted);

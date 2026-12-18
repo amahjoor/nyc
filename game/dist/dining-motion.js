@@ -1,6 +1,7 @@
 // Seated dining. The table is measured in the diner’s body frame once
 // per draw. The wrist travels between the food and the posed lips.
 // The chopsticks follow the actual finger span as the wrist rolls.
+import {fitPlayerPastry} from './pastry-motion.js';
 import {biteModel} from './bite-models.js';
 import {plateContact} from './service-timing.js';
 import {Matrix4,Quaternion,Vector3} from './vendor/three.module.min.js';
@@ -82,6 +83,7 @@ function cutlery(props,meal,base,tip,heading,beat,pair){
 // "finish". Ease into the first stroke and out of the last one only.
 // Never clear the final stroke when the portion count changes at contact.
 export function fitPlayerBite(rig,pose,meal,elapsed,matrix,props){
+  if(meal.base?.startsWith('plate-hand-'))return fitPlayerPastry(rig,pose,meal,elapsed,matrix,props);
   const {start,until,duration,setting,utensil,withdraw=0}=meal;
   const t=elapsed-start,left=until-withdraw-elapsed;
   const phase=left<=0?duration:Math.max(0,t)%duration;
