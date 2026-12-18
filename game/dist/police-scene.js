@@ -1,11 +1,17 @@
 import * as THREE from './vendor/three.module.min.js';
 import { planPolicePosts, createPoliceDetails } from './police-details.js';
 import { equipmentFor, animalBody, placeEquipment, createPoliceHelicopter } from './police-equipment.js';
+import { behindPartition } from './room.js';
 import { UNIT } from './police-units.js';
 
 // What of the police is drawn apart from their cars and their officers (which
 // are drawn with the traffic and the crowd): the helicopter and its
 // searchlight, and gunfire.
+const specialists={
+  medical:{id:'medical',name:'Paramedic',duty:'Treat sick and injured people.'},
+  recovery:{id:'recovery',name:'Transport technician',duty:'Bring the stretcher to the vehicle.'},
+  examiner:{id:'examiner',name:'Medical examiner team',duty:'Examine and document the scene.'},
+};
 const FLASH_COUNT = 12, FLASH_LIFE = 0.05;
 // The pool the searchlight throws: its radius on the ground in metres, and how bright (a street lamp is about 3).
 const SEARCHLIGHT = { radius: 10, glow: [2.9, 3.05, 3.4] };
@@ -146,6 +152,14 @@ export function createPoliceScene(scene, heightAt = () => 0) {
         if (post.unit.sworn) police.fieldOfficers.push(actor);
         else context.bystanders?.push(actor);
       }
+      for(const team of police.responders?.teams||[])for(const actor of team.people){
+        if(actor.boarded || actor.dead || actor.absentUntil>context.time || actor.downUntil>context.time ||
+           behindPartition(actor.room,actor) || Math.hypot(actor.x-context.player.x,actor.z-context.player.z)>155)continue;
+        actor.post??={post:'case',unit:UNIT[actor.unit]||specialists[actor.unit],caseId:team.file.id};
+        extras.push({...actor,member:actor.look.member,contactActor:actor});
+        if(actor.exiting)continue;
+        visibleActors.push(actor);pedestrians.push(actor);context.bystanders?.push(actor);
+      }
       context.physics?.replace('working-animals',animals);
     },
     postedNear(player,reach=4){
@@ -156,7 +170,7 @@ export function createPoliceScene(scene, heightAt = () => 0) {
     },
     identify(player, officers) {
       const actor=nearestFacing(player,[...visibleActors,...officers],5);
-      return actor ? (UNIT[actor.unit] || UNIT.patrol).name : null;
+      return actor ? (actor.post?.unit || UNIT[actor.unit] || UNIT.patrol).name : null;
     },
     /** What the searchlight is lighting now, for the light map: [] or one { x, z, y, radius, glow }. */
     spots,

@@ -2480,7 +2480,9 @@ function shotFired(event) {
   }else if(result.actor){
     const actor=result.actor, dead=applyNpcShot(actor,ray,zone,result.view,result.part);
     if(!result.officer && !dead)work.rememberHarm(actor,'shot');
-    if(!result.officer)sim.offence(dead?'killing':'assault',{impactTarget:actor,roomView:result.view,weapon:true,x:actor.x,y:actor.y,z:actor.z,
+    const owner=actor.shotOwner || actor.contactActor || actor;
+    const patient=crowd.people.find(person=>person.shotOwner===owner) || actor.contactActor || actor;
+    if(!result.officer)sim.offence(dead?'killing':'assault',{impactTarget:patient,roomView:result.view,weapon:true,x:actor.x,y:actor.y,z:actor.z,
       message:dead?'You shot somebody dead.':'You shot somebody.'});
     if(!dead)audio.cry(actor);
     // Hit, put out of the fight, or killed: the reticle says which.
@@ -3967,7 +3969,7 @@ function syncScene(dt,controls,fieldApproach) {
     if((!car.onlineDriver || car.chauffeured) && !car.controlled && occupied && mesh.visible){
       driver.localToWorld(driverSeat.set(0,.56,0));
       drawDriver(car,driverSeat,driver.userData.cabin,driver.getWorldQuaternion(driverRotation));
-      if(car.type==='police' && !car._lost && !car.slumped && !car._crewOut && !onlineCity?.replica &&
+      if((car.type==='police' || car._response && car.partner) && !car._lost && !car.slumped && !car._crewOut && !onlineCity?.replica &&
          crowd?.mesh.visible && Math.hypot(car.x-p.x,car.z-p.z)<45){
         const look=car.partner??=patrolAppearance(car.id,1,car.unit);
         if(bodyShop){
@@ -5261,7 +5263,7 @@ function frame(now) {
     if(started && !cityView && !traveling){
       if(walks!==kerbsFor){kerbsFor=walks;kerbIndex=indexKerbs(walks);}
       policeScene.plan({focus:lit,fronts,entrances:subwayStairs?.entrances,walks,kerbs:kerbIndex,park:centralPark?.manifest,parkRegions:landscape?.index?.regions,
-        roads:sim.city.roads,cars:sim.cars,junctions:sim.junctions,cases:sim.police.cases,time:sim.elapsed,ground:groundHeight,
+        roads:sim.city.roads,cars:sim.cars,junctions:sim.junctions,time:sim.elapsed,ground:groundHeight,
         incident:sim.heat>0 ? sim.police.lastKnown : null,
         boardings:BOARDINGS,isWater:(x,z)=>water?.isNavigable(x,z),
         blocked:(x,z)=>sim.isBlocked(x,z,.40),lotAt:(x,z)=>lots()?.at(x,z)});

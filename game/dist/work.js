@@ -448,7 +448,10 @@ export class Work {
       const answers={
         'traffic-agents':'I’m checking the parked cars on this block. Is that your car?',
         'traffic-ops':'I’m helping drivers through this light. Wait for the walk signal before you cross.',
-        scene:'I’m documenting where we found the evidence. Could you leave this patch of pavement clear?',
+        scene:'I’m photographing the evidence before it gets moved. Mind stepping back a little?',
+        medical:'Can you keep that path clear? We’ll need room to turn the stretcher.',
+        examiner:'I’m with the medical examiner’s office. Did you see what happened before the first call?',
+        recovery:'We’re waiting for the examiner to finish. Can you leave us a path back to the van?',
         homicide:'I’m speaking to people who were here before patrol arrived. Did you see what happened?',
         collision:'I’m recording where the collision happened. Please give me room to work.',
         robbery:'I’m following up on a robbery report. I’m looking for people who were here at the time.',
