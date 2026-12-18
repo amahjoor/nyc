@@ -98,7 +98,10 @@ export function handles(frame,view=null,ground=null) {
     if(view){
       const {a,b}=roomLocal(view.plan,p.x,p.z);
       p.a=a;p.b=b;
-      p.y=b>=0?view.floor:(treadHeight(view.entry?.stairs,p.x,p.z)??ground?.(p.x,p.z)??view.floor);
+      // A side street can run downhill behind the door plane for an
+      // entire block. Only project onto the actual indoor floor.
+      const inRoom=b>=0 && b<=view.plan.depth && Math.abs(a)<=view.plan.width*.5;
+      p.y=inRoom?view.floor:(treadHeight(view.entry?.stairs,p.x,p.z)??ground?.(p.x,p.z)??view.floor);
     }else if(ground)p.y=ground(p.x,p.z);
     return p;
   });

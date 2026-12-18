@@ -378,3 +378,18 @@ test('steady progress through successive lights keeps the same car assigned past
   assert.ok(!r.teams.includes(team));
   assert.equal(needsTransport(p),true);
 });
+
+test('a pair that turns down a side street follows the pavement after leaving the shop footprint',()=>{
+  const v=shopOnBlock(longBlock());
+  v.floor=11.8;
+  const downhill=(x,z)=>11.8-(z-5)*.04;
+  const frame={x:11,z:5,half:.42,angle:0};
+  assert.ok(handles(frame,v,downhill).every(p=>p.y===11.8));
+  frame.z+=5;
+  for(const p of handles(frame,v,downhill))assert.equal(p.y,downhill(p.x,p.z));
+  frame.x+=38;frame.z+=7;
+  for(const p of handles(frame,v,downhill)){
+    assert.ok(p.b>v.plan.depth && p.y<v.floor);
+    assert.equal(p.y,downhill(p.x,p.z));
+  }
+});
