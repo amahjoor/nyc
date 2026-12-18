@@ -160,7 +160,7 @@ import { createDining, planDining, createDiningMesh } from './dining.js';
 import { planStands, vendorOf, createStandMesh } from './stands.js';
 import { createCollection, planTrash, createTrashMesh } from './trash.js';
 import { aboveTheStreet } from './aloft.js';
-import { cycleBalance, fitCyclist, PEDAL_PERIOD } from './cycling.js';
+import { cycleBalance, fitCyclist, placeCycle, PEDAL_PERIOD } from './cycling.js';
 import { indexBikeLanes, createLaneMarkings, bikeLaneParking } from './bike-lanes.js';
 import { createBikeTraffic } from './bike-traffic.js';
 import { createSkateboard } from './skateboard.js';
@@ -484,7 +484,7 @@ let viewHeight=0, aloft=false;
 // The week starts on today's real weekday and moves on a day each time the game's clock passes midnight.
 let collection=null, trashMesh=null, weekday=(new Date().getDay()+6)%7, clockWas=null;
 // Citi Bike: the stations, and the docks drawn nearby.
-let bikeWheel=0,bikePedal=0,bikeStopPose;
+let bikePedal=0,bikeStopPose;
 const bikeStance={bank:0,footDown:1,balanceHeading:null};
 let boardMesh=null, bikeLanes=null, bikeTraffic=null, cycleRoutes=null, laneSurfaceRevision=0;
 let bikeShare=null, bikeDocks=null, bikeRows=[], borrowedDock=null;
@@ -2629,7 +2629,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   ownBody=eyeView && p.mode==='walk' && Boolean(ending || arrest>.2 || visibleOnFoot || sim.seat?.bed || dining || interaction?.reading);
   // Keep the seated arms, legs and the wheel grip in the driver's
   // view. The same eye-camera mask already hides the head on foot.
-  const seatedBody=eyeView && driving && !ending && !phoneHand?.amount;
+  const seatedBody=eyeView && (driving || p.mode==='bike') && !ending && !phoneHand?.amount;
   playerBody.setFirstPerson(ownBody || seatedBody ? camera : null);
   mesh.visible=!atmTerminal?.active && Boolean(ownBody || seatedBody || ((p.mode==='walk'||skating||riding||driving)&&!eyeView));
   // What the simulation has just begun is begun here too: a swing, a kick, a vault, a hand to a car door.
@@ -2701,8 +2701,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
       moves.sample('cycleStop',bikePedal,bikeStopPose);
       moves.blend(pose,bikeStopPose,weight*weight*(3-2*weight),pose);
     }
-    mesh.position.y=floor;
-    mesh.rotateZ(bikeStance.bank);
+    const ride=sim.bike.motion;
+    placeCycle(mesh,p,(playerBody.rig.height||1.76)/1.76,bikeStance.bank,ride?.grade,ride?.lift);
   }
   else if(skating){
     const clip=p.board.grind||p.board.manual?'skateBalance':p.board.pushing?'skatePush':'skateRoll';
@@ -2808,7 +2808,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     fitPitchFeet(playerBody.rig,playerFitted,(x,z)=>sportsCourts.floorAt(pickup.courtId,p.x+x*cos+z*sin,p.z-x*sin+z*cos)-p.y);
   }
   if(p.pickupHands)fitBasketballHands(playerBody.rig,playerFitted,p.pickupHands);
-  if(p.mode==='bike')fitCyclist(playerBody.rig,playerFitted,bikePedal*2*Math.PI/PEDAL_PERIOD,bikeStance.footDown);
+  if(p.mode==='bike')fitCyclist(playerBody.rig,playerFitted,bikePedal*2*Math.PI/PEDAL_PERIOD,bikeStance.footDown,sim.bike.motion);
   if(p.reaction?.fall && !ending)fitFallPose(playerBody.rig,playerFitted,p.reaction,p.angle);
   if(p.reaction?.brace && !ending)fitBrace(playerBody.rig,playerFitted,p.reaction,p.angle);
   if(!ending)fitCarExit(playerBody.rig,playerFitted,p,
@@ -3599,7 +3599,10 @@ function syncScene(dt,controls,fieldApproach) {
   harborScene.update(p,started&&!cityView&&!subwayVisit&&!sim.room);
   if(sim.fishing?.active)fishingGear??=createFishingGear(scene);
   fishingGear?.update(!cityView&&!mapOpen?sim.fishing?.active:null,sim.elapsed,playerBody?.rig.height);
-  if(cycling)cycleBalance(bikeStance,p.angle,p.speed,dt);
+  if(cycling){
+    bikePedal=(sim.bike.motion?.phase||0)*PEDAL_PERIOD/(2*Math.PI);
+    cycleBalance(bikeStance,p.angle,p.speed,dt);
+  }
   else if(bikeStance.balanceHeading!==null)Object.assign(bikeStance,{bank:0,footDown:1,balanceHeading:null});
   if(bikeDocks){
     const id=sim.bike?.id??null;
@@ -3609,9 +3612,11 @@ function syncScene(dt,controls,fieldApproach) {
     bikeDocks.rental.visible=Boolean(sim.bike);
     if(sim.bike){
       const at=cycling?p:sim.bike;
-      if(cycling){bikeDocks.rental.scale.setScalar((playerBody?.rig.height||PLAYER_LOOK.height||1.76)/1.76);bikeWheel+=dt*p.speed/(.345*bikeDocks.rental.scale.x);bikePedal+=dt*Math.min(1.55,Math.abs(p.speed)/4.3);}
-      bikeDocks.pedal(bikeWheel,bikePedal*2*Math.PI/PEDAL_PERIOD);
-      bikeDocks.rental.position.set(at.x,at.y,at.z);bikeDocks.rental.rotation.set(0,at.angle,bikeStance.bank,'YXZ');
+      const scale=(playerBody?.rig.height||PLAYER_LOOK.height||1.76)/1.76;
+      const ride=cycling && sim.bike.motion;
+      bikeDocks.rental.scale.setScalar(scale);
+      if(ride)bikeDocks.pedal(ride.travel/(.345*scale)+ride.lift,ride.phase,ride.frontTravel/(.345*scale)+ride.lift);
+      placeCycle(bikeDocks.rental,at,scale,bikeStance.bank,ride?.grade,ride?.lift);
     }
   }
   if(!eyeView&&sim.room&&!sim.seat&&sim.doorway?.take?.heading!=null)p.angle=sim.doorway.take.heading;
@@ -4003,7 +4008,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
     if(pass || entering)headTurn=clamp(angleDifference(yaw,p.angle),-2.8,2.8);
     else if(sim.seat?.bed || sim.seat?.subway || sim.seat?.bus){headTurn=0;headPitch=0;}
     else if(sim.seat||headAnchor?.seatKind){headTurn=clamp(angleDifference(yaw,p.angle),-1.95,1.95);}
-    else{yaw=p.angle;headTurn=0;headPitch=0;}
+    else{yaw=p.angle;headTurn=0;headPitch=p.mode==='bike'?.17:0;}
     headAnchor=anchor;
   }
   if(pass && !ending){
@@ -4048,6 +4053,10 @@ function updateFirstPerson(look,vertical,dt,onPitch){
     let eyeHeight=height-.12+seatEyeOffset(sim.seat,height);
     if(sim.seat && seatedEyeStart!==null)eyeHeight+=(seatedEyeStart-(height-.12))*(1-sim.seat.weight);
     camera.position.set(p.x,(floor??0)+eyeHeight,p.z);
+    if(p.mode==='bike' && playerBody?.mesh.visible){
+      playerBody.eyePosition(eyeGoal);
+      camera.position.set(eyeGoal.x+.05*Math.sin(yaw),eyeGoal.y,eyeGoal.z+.05*Math.cos(yaw));
+    }
     if(p.mode==='walk' && playerBody && (ownBody || phoneCameraActive())){
       // Look input is consumed after posing. Turn the drawn body on this frame
       // before reading its fitted eye sockets, including on a fast mouse turn.
@@ -4107,7 +4116,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
       }
     }
     if(pass)sightPitch+=.27*pass.weight*(1-pass.seat)+.16*Math.sin(pass.weight*Math.PI);
-    camera.rotation.set(-sightPitch+fall*.3,Math.PI+yaw+lookBackTurn,p.mode==='skate' ? -.24*p.board.lean : 0,'YXZ');
+    camera.rotation.set(-sightPitch+fall*.3,Math.PI+yaw+lookBackTurn,p.mode==='skate' ? -.24*p.board.lean : p.mode==='bike'?-.21*bikeStance.bank:0,'YXZ');
   }
   if(pass && !ending){
     const side=door.passenger?{side:door.seatSide,along:door.seatAlong??0}:null;

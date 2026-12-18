@@ -356,6 +356,7 @@ export class Input {
     const keyboardThrottle=forward;
     let walkForward = forward, padJog=false;
     const cycling=this.context()==='bike';
+    let wheelie=cycling && (has('Space') || this.touch.has('climb'));
     let handbrake=(cycling?has('KeyQ','KeyS'):has('Space')) || this.touch.has('brake');
     let run=(cycling?has('CapsLock'):has('ShiftLeft','ShiftRight')) || this.touch.has('run');
     let climb=this.touch.has('climb'), descend=this.touch.has('descend');
@@ -423,8 +424,9 @@ export class Input {
       const pressed=i=>Boolean(pad.buttons[i]?.pressed);
       const combat=walking && this.padAim && !this.weaponControls();
       forward = !walking && (accelerator || reverse) ? accelerator-reverse : walkForward;
+      if(cycling)wheelie ||= dead(pad.axes[1])>.42;
       if(cycling && !ps5){
-        forward=pressed(0) ? 1 : Number(has('KeyW') || this.touch.has('forward'));
+        forward=reverse>.1?-reverse:pressed(0)?1:keyboardThrottle;
         handbrake ||= accelerator>.1 || reverse>.1;
       }
       if(skating){
@@ -517,7 +519,7 @@ export class Input {
     return {
       skateTrick:pop?.name,charge:pop?.charge??load,load,manual,grab,pushFoot,
       duck:this.context()==='drive' && (has('KeyX') || ps5 && this.psControls.ducking),
-      jog: Boolean(this.jogging || padJog), forward, turn, lift: Math.max(-1,Math.min(1,Number(climb) - Number(descend)+padLift)), brake: false, handbrake, jumpPressed, run,
+      jog: Boolean(this.jogging || padJog), forward, turn, lift: Math.max(-1,Math.min(1,Number(climb) - Number(descend)+padLift)), brake: false, handbrake, jumpPressed, run, wheelie,
       // The chase camera looks toward +Z at yaw zero. Its screen-right basis
       // is forward cross up = (-cos(yaw), 0, sin(yaw)), not world +X.
       moveX: Math.sin(cameraYaw) * walkForward - Math.cos(cameraYaw) * turn,

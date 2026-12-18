@@ -27,6 +27,7 @@ import { planJunction, junctionArms, vehicleAspect } from './signal-plan.js';
 import { laneLayout } from './lanes.js';
 import { fitTrafficLanes, fittedOffset } from './traffic-lanes.js';
 import { StreetObjects, roadsidePost } from './street-objects.js';
+import { mountedBike, driveBike, rollBike } from './bicycle-motion.js';
 import { steerHiredCab } from './ride-driving.js';
 import { linkApproaches,junctionSpeed,distanceToEnd } from './traffic-junction.js';
 import {clearsKerb, planTrafficTurn,cornerStation,cornerTarget,guideTraffic} from './traffic-steering.js';
@@ -1670,7 +1671,7 @@ export class Simulation {
       const x = p.x + side * Math.cos(p.angle) * .85, z = p.z - side * Math.sin(p.angle) * .85;
       if (this.isBlocked(x, z, PLAYER_RADIUS) || this._nearCar(x, z, PLAYER_RADIUS, null, p.y)
           || this._unsupportedDeckExit(p, x, z, 'walk')) continue;
-      Object.assign(this.bike, { x: p.x, y: p.y, z: p.z, angle: p.angle });
+      Object.assign(this.bike, { x: p.x, y: p.y, z: p.z, angle: p.angle, motion:null });
       Object.assign(p, { mode: 'walk', x, z, velocityX: 0, velocityZ: 0, speed: 0 });
       this.updateGrounding();
       return true;
@@ -1973,7 +1974,7 @@ export class Simulation {
           if(!this.bikeTraffic.take(bike))return false;
           this.offence('theft',{x:bike.x,y:bike.y,z:bike.z,message:'You took someone’s bicycle.'});
         }
-        this.bike = {id:bike.id,x:bike.x,y:bike.y,z:bike.z,angle:bike.angle,personal:bike.personal};
+        this.bike = {id:bike.id,x:bike.x,y:bike.y,z:bike.z,angle:bike.angle,personal:bike.personal,motion:mountedBike()};
         Object.assign(player, { mode: 'bike', x: bike.x, y: bike.y, z: bike.z, angle: bike.angle, speed: 0, velocityX: 0, velocityZ: 0, vy: 0, slide: 0, swing: 0, reaction:null, standing:null });
         this._say('W pedal · A / D steer · S or Space brake · E ring bell · F get off');
         return true;
@@ -2135,6 +2136,7 @@ export class Simulation {
     // Capping a background-tab pause avoids simulating a long unattended chase.
     this._accumulator += clamp(finite(dt), 0, 0.25);
     const normalized = { forward: clamp(finite(input.forward), -1, 1), turn: clamp(finite(input.turn), -1, 1), lift: clamp(finite(input.lift), -1, 1), moveX: clamp(finite(input.moveX), -1, 1), moveZ: clamp(finite(input.moveZ), -1, 1), brake: Boolean(input.brake), handbrake: Boolean(input.handbrake), run: Boolean(input.run), jog: Boolean(input.jog) };
+    if(this.player.mode==='bike')normalized.wheelie=Boolean(input.wheelie);
     if (Number.isFinite(input.aimYaw)) normalized.aimYaw = input.aimYaw;
     // At 144 Hz some frames contain no physics tick. Carry one press
     // across that gap, scoped to the mode where it was made.
@@ -2973,18 +2975,19 @@ export class Simulation {
   }
 
   _cycle(input, dt) {
-    const p = this.player;
-    const acceleration = input.brake || input.handbrake || input.forward < 0 ? -8 : input.forward * (input.run ? 5 : 3.5) - .4 - .035 * p.speed * p.speed;
-    p.speed = clamp(p.speed + acceleration * dt, 0, 10);
-    p.angle -= input.turn * clamp(p.speed * .7, .65, 2) * dt;
-    p.velocityX = Math.sin(p.angle) * p.speed;
-    p.velocityZ = Math.cos(p.angle) * p.speed;
-    const next = this._resolvePosition(p.x + p.velocityX * dt, p.z + p.velocityZ * dt, .55, null, p, false, dt);
-    if (next.hit || this._nearCar(next.x, next.z, .55, null, p.y)) {
-      p.speed = p.velocityX = p.velocityZ = 0;
-      return;
+    const p=this.player,b=this.bike.motion??=mountedBike();
+    const n=this._sampleSurface?.(p.x,p.z,{mode:'walk',referenceHeight:p.y,transportId:p.transportId})?.normal;
+    const grade=n?.y>.5?clamp(-(n.x*Math.sin(p.angle)+n.z*Math.cos(p.angle))/n.y,-.46,.46):0;
+    driveBike(p,b,input,grade,this.roadWetness,dt);
+    const next=this._resolvePosition(p.x+p.velocityX*dt,p.z+p.velocityZ*dt,.55,null,p,false,dt);
+    const hit=next.hit || this._nearCar(next.x,next.z,.55,null,p.y);
+    if(hit){
+      p.speed=p.velocityX=p.velocityZ=0;
+      b.cadence=0;
+    }else{
+      p.x=next.x;p.z=next.z;
     }
-    p.x = next.x; p.z = next.z;
+    rollBike(b,p.speed,dt);
   }
 
   _walk(input, dt, jumping = false) {

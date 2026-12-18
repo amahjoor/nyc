@@ -126,9 +126,9 @@ export function createBikeParts(parent,capacity){
       steel.dispose();partsPaint.dispose();group.removeFromParent();
     },
     reset(){for(const mesh of group.children)mesh.count=0;},
-    draw(x,y,z,heading,wheel,phase,scale=1,lean=0){
+    draw(x,y,z,heading,wheel,phase,scale=1,lean=0,front=wheel){
       base.position.set(x,y,z);base.scale.setScalar(scale);base.rotation.set(0,heading,lean,'YXZ');base.updateMatrix();
-      for(const axle of [-.52,.52])place(spokes,0,.345,axle,wheel);
+      place(spokes,0,.345,-.52,wheel);place(spokes,0,.345,.52,front);
       for(const side of [-1,1]){
         const [px,py,pz]=pedalPoint(side,phase);
         place(pedals,px,py,pz);place(arms,px*.62,(py+.395)/2,(pz-.03)/2,phase);
@@ -167,7 +167,7 @@ export function createBikeDocks({ scene = null, heightAt = () => 0, capacity = 2
   return {
     group, rental, available,
     setPersonal(personal){rental.geometry=personal ? (personalFrame??=bikeGeometry(true,true)) : sharedFrame;},
-    pedal(wheel,phase){parts.reset();parts.draw(0,0,0,0,wheel,phase);},
+    pedal(wheel,phase,front=wheel){parts.reset();parts.draw(0,0,0,0,wheel,phase,1,0,front);},
     get counts() { return { bikes: bikes.count, parts: posts.count+signals.count+stands.count+plinth.count }; },
     // Only compact the GPU batches. Rental, collision and dock lookup
     // always use the entire row, even when the camera is turned away.

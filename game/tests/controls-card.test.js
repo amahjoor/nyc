@@ -58,7 +58,7 @@ test('each situation gets the controls that apply to it', () => {
   // A car leaves the bicycle and the aircraft out; a bicycle keeps only what a bicycle does.
   assert.ok(labels('drive').includes('Handbrake') && labels('drive').includes('Duck in vehicle'));
   assert.ok(!labels('drive').some(label => /bike|Aircraft/.test(label)));
-  assert.deepEqual(labels('bike'), ['Steer', 'Exit vehicle', 'Hold horn / ring bicycle bell', 'Pedal / brake on bike', 'Sprint on bike', 'Open phone']);
+  assert.deepEqual(labels('bike'), ['Steer', 'Exit vehicle', 'Hold horn / ring bicycle bell', 'Pedal / brake on bike', 'Brake, then walk bike back', 'Bike wheelie', 'Sprint on bike', 'Open phone']);
   assert.ok(labels('fly').includes('Aircraft climb / descend'));
   assert.ok(!labels('walk').some(label => /^Swim/.test(label)) && labels('swim').includes('Swim up / dive'));
 

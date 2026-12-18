@@ -582,7 +582,15 @@ test('bicycle controls pedal with A, sprint on repeated presses and brake with e
   const sample=()=>input.sample(0,.1,false);
   input.keys.add('ShiftLeft');input.keys.add('Space');
   assert.equal(sample().run,false);assert.equal(sample().handbrake,false);
-  input.keys.clear();input.keys.add('CapsLock');assert.equal(sample().run,true);input.keys.clear();
+  assert.equal(sample().wheelie,true);
+  input.keys.clear();input.keys.add('KeyS');
+  assert.equal(sample().forward,-1);assert.equal(sample().wheelie,false);
+  input.keys.clear();input.touch.add('climb');
+  assert.equal(sample().wheelie,true);
+  input.touch.clear();pad.axes[1]=.83;
+  assert.equal(sample().wheelie,true);pad.axes[1]=0;
+  pad.buttons[6].value=.86;assert.equal(sample().forward,-.86);pad.buttons[6].value=0;
+  input.keys.add('CapsLock');assert.equal(sample().run,true);input.keys.clear();
   pad.buttons[0].pressed=true;assert.equal(sample().forward,1);
   pad.buttons[0].pressed=false;assert.equal(sample().forward,0);
   pad.buttons[0].pressed=true;assert.equal(sample().run,true);
