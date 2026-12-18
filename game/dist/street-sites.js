@@ -58,7 +58,7 @@ export function createStreetSites(scene,sim,ground){
   }
   let source,plans=[],lastX=Infinity,lastZ=Infinity,revision,visible=false,building=false;
   const hides=(set,show)=>{for(const site of set)site.view.group.visible=show;};
-  function update(fronts,p,on,version,hours=12){
+  function update(fronts,p,on,version,hours=12,peers){
     const changed=source!==fronts || revision!==version;
     if(changed){
       const previous=source;
@@ -151,7 +151,7 @@ export function createStreetSites(scene,sim,ground){
     }
     for(const s of active.values()){
       s.schedule?.(sim,hours);
-      s.view.update(sim,p,s.open);
+      s.view.update(sim,p,s.open,peers);
     }
   }
   return {update,isCampus,get shops(){return shops;},dispose(){

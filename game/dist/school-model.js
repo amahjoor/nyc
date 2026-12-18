@@ -1,6 +1,8 @@
 import {schoolLevels} from './school-plan.js';
 import {siteKit,parts} from './site-model.js';
-import {schoolFacade,schoolPalette,glaze} from './school-exterior.js';
+import * as THREE from './vendor/three.module.min.js';
+import {schoolFacade,schoolPalette,glaze,entranceDoors} from './school-exterior.js';
+import {schoolDoors,schoolDoorMotion} from './school-doors.js';
 import {schoolLobby,schoolClassrooms,assemblyRooms} from './school-details.js';
 import {furnishSchool} from './school-furniture.js';
 import {schoolLighting} from './school-light.js';
@@ -186,17 +188,51 @@ function partitions(kit,f,level,c,glass){
     const dx=-Math.round(Math.sin(face)),dz=-Math.round(Math.cos(face));
     sign(x+dx*.127,b0+dz*.127,y+2.563,Math.min(r-l-.11,2.56),.355,
       door.id+'   '+door.name.toUpperCase(),{field:c.field,face});
-    // Hold a full-height glazed timber door open against one jamb.
-    const len=1.075;
-    const open=(a,b,up,h,tone,thickness=.085)=>{
-      const u=(a+b)*.5;
-      if(vertical)box(x-dx*u,door.door-door.width/2,b-a,thickness,h,y+up,tone,4);
-      else box(door.door-door.width/2,b0-dz*u,thickness,b-a,h,y+up,tone,4);
-    };
-    open(0,len,.024,.997,oak);open(0,len,2.061,.258,oak);
-    for(const j of [0,len-.184])open(j,j+.184,1.01,1.053,oak);
-    open(0,len,.07,.24,steel,.095);
-    open(len-.26,len-.079,.97,.044,dark,.193);
+  }
+}
+
+// One draw of each door width per material for the whole campus. The
+// solid leaf, window and lever travel together about the jamb.
+function roomDoors(kit,leaves){
+  const types=new Map();
+  for(const leaf of leaves){
+    if(leaf.entry)continue;
+    if(!types.has(leaf.length))types.set(leaf.length,[]);
+    types.get(leaf.length).push(leaf);
+  }
+  for(const [length,list] of types){
+    const m=parts(),window=parts(),w=length-.012,x=length/2;
+    m.box(x,0,w,.074,1.016,.024,oak,4);
+    m.box(x,0,w,.074,.231,2.024,oak,4);
+    for(const a of [.095,length-.095])m.box(a,0,.178,.074,1.021,1.019,oak,4);
+    m.box(x,0,w,.081,.241,.083,steel,5);
+    for(const a of [.185,length-.185])m.box(a,0,.026,.087,.997,1.038,dark,5);
+    for(const h of [1.043,2.015])m.box(x,0,w-.344,.088,.033,h,dark,5);
+    window.quad([.185,0,1.04],[length-.185,0,1.04],[length-.185,0,2.02],[.185,0,2.02],0xffffff);
+    for(const side of [-1,1]){
+      const a=length-.087;
+      m.box(a,side*.044,.099,.021,.263,.817,steel,5);
+      m.rod([a,side*.042,.951],[a,side*.109,.951],.022,steel);
+      m.rod([a,side*.107,.951],[a-.157,side*.107,.951],.017,dark);
+      for(const h of [.204,1.087,2.014])m.rod([.006,side*.038,h],[.006,side*.038,h+.13],.016,steel);
+    }
+    const solid=kit.instances(m,list,'School doors');
+    const glass=glaze(kit,window,kit.group,list.length);
+    const pivot=new THREE.Object3D();
+    for(const [i,leaf] of list.entries()){
+      leaf.update=()=>{
+        pivot.position.set(leaf.a,leaf.y,leaf.b);
+        pivot.rotation.y=leaf.face+leaf.turn*leaf.angle;
+        pivot.updateMatrix();
+        solid.setMatrixAt(i,pivot.matrix);glass.setMatrixAt(i,pivot.matrix);
+        solid.instanceMatrix.needsUpdate=glass.instanceMatrix.needsUpdate=true;
+      };
+      leaf.update();
+    }
+    for(const mesh of [solid,glass]){
+      mesh.computeBoundingSphere();
+      mesh.boundingSphere.radius+=length*2;
+    }
   }
 }
 
@@ -210,7 +246,11 @@ export function* prepareSchool(f){
   const kit=siteKit(f,coating),glass=parts();
   let result;
   try{
-    const open=yield* schoolFacade(kit,f,c,glass,windows);
+    yield* schoolFacade(kit,f,c,glass,windows);
+    const leaves=schoolDoors(f);
+    entranceDoors(kit,c,leaves);
+    roomDoors(kit,leaves);
+    const open=schoolDoorMotion(f,leaves);
     yield* floors(kit,f,c,lights);
     stairs(kit,f,c,lights);
     yield;
@@ -236,12 +276,11 @@ export function* prepareSchool(f){
 
 function schoolView(f,view,open,select){
   let last;
-  return {...view,update(sim,focus=sim.player,access=true){
+  return {...view,update(sim,focus=sim.player,access=true,peers){
     const eye=roomLocal(f,focus.x,focus.z);
     select(eye.a,eye.b,(focus.y??f.floor)-f.floor);
-    const {x,z,y}=sim.player;
     const dt=Math.max(0,Math.min(.25,sim.elapsed-(last??sim.elapsed)));
     last=sim.elapsed;
-    open({...roomLocal(f,x,z),h:access?(y??f.floor)-f.floor:Infinity},dt);
+    open(sim,dt,access,peers);
   }};
 }

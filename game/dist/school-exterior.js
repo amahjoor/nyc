@@ -15,7 +15,7 @@ export function schoolPalette(f){
 
 // A sheet of glazing, kept separate from the opaque geometry so that
 // the classroom, the street and the door on the other side remain visible.
-export function glaze(kit,model,parent=kit.group){
+export function glaze(kit,model,parent=kit.group,count=0){
   const geometry=model.buildGeometry();
   if(!geometry)return;
   geometry.computeVertexNormals();
@@ -25,8 +25,14 @@ export function glaze(kit,model,parent=kit.group){
     const vars='varying vec3 glassEye,glassNormal;\n';
     s.vertexShader=vars+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      glassEye=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
-      glassNormal=mat3(modelMatrix)*normal;
+      vec4 panePoint=vec4(position,1.);
+      vec3 paneNormal=normal;
+      #ifdef USE_INSTANCING
+        panePoint=instanceMatrix*panePoint;
+        paneNormal=mat3(instanceMatrix)*paneNormal;
+      #endif
+      glassEye=cameraPosition-(modelMatrix*panePoint).xyz;
+      glassNormal=mat3(modelMatrix)*paneNormal;
     `);
     s.fragmentShader=vars+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
@@ -38,17 +44,20 @@ export function glaze(kit,model,parent=kit.group){
       diffuseColor.a=.072+.38*edge*edge+.055*sky;
     `);
   };
-  const pane=new THREE.Mesh(geometry,glass);pane.name='School glazing';parent.add(pane);
+  const pane=count?new THREE.InstancedMesh(geometry,glass,count):new THREE.Mesh(geometry,glass);
+  if(count)kit.own(pane);
+  pane.name='School glazing';parent.add(pane);
   kit.own(geometry);kit.own(glass);
+  return pane;
 }
 
-function entranceDoors(kit,f,c,street){
-  const pivots=[];
+export function entranceDoors(kit,c,leaves){
   for(const side of [-1,1]){
     const door=parts(),window=parts(),pivot=new THREE.Group();
-    const jamb=side*1.586,l=-side*.791;
-    pivot.position.set(jamb,street,.065);
-    kit.group.add(pivot);pivots.push(pivot);
+    const leaf=leaves.find(d=>d.entry && d.dir===-side),l=-side*.791;
+    pivot.position.set(leaf.a,leaf.y,leaf.b);
+    leaf.update=()=>{pivot.rotation.y=leaf.turn*leaf.angle;};
+    pivot.name='Entrance door';kit.group.add(pivot);
     const box=(x,w,h,y,color,d=.086)=>door.box(x,0,w,d,h,y,color,5);
     for(const u of [0,-side*1.492])box(u,.127,2.43,0,c.frame);
     for(const [y,h] of [[0,.47],[.967,.102],[2.299,.13]])box(l,1.55,h,y,c.frame);
@@ -62,12 +71,6 @@ function entranceDoors(kit,f,c,street){
     door.box(l,.09,1.24,.093,.071,1.02,slate,5);
     kit.add(door,pivot);glaze(kit,window,pivot);
   }
-  let opened=0;
-  return ({a,b,h},dt)=>{
-    const inside=Math.abs(a)<2.18 && Math.abs(b)<(opened>.3?3.85:3.41) && h<2.17 && h> -2.68;
-    opened=THREE.MathUtils.damp(opened,inside?1:0,inside?9.5:5,dt);
-    pivots[0].rotation.y=1.62*opened;pivots[1].rotation.y=-1.62*opened;
-  };
 }
 
 export function* schoolFacade(kit,f,c,glass,windows){
@@ -198,5 +201,4 @@ export function* schoolFacade(kit,f,c,glass,windows){
   // A belt course hides the join to the surveyed storeys above.
   panel((lo+hi)/2,f.width+.29,top-.044,.178,modern?frame:trim,.53,-.21,modern?5:1);
   if(stone)for(let x=lo+.18;x<hi-.12;x+=.377)panel(x,.178,top-.246,.207,trim,.23,-.313,1);
-  return entranceDoors(kit,f,c,street);
 }

@@ -5556,7 +5556,7 @@ function frame(now) {
   // Keep the last furnished street ready. Do not stream a new block of
   // shops around a private hallway while its walls fill the frame.
   (streetSites||=createStreetSites(scene,sim,pavingHeight)).update(fronts,lit,
-    Boolean(viewOverride)||started&&!cityView&&!aerialView&&!subwayVisit&&!aloft,landscapeRevision+laneSurfaceRevision,gfx.hours);
+    Boolean(viewOverride)||started&&!cityView&&!aerialView&&!subwayVisit&&!aloft,landscapeRevision+laneSurfaceRevision,gfx.hours,onlineLobby?.targets);
   if(tunnelTime<=4 && (!enclosed || !sim.doorway.privateRoom)){
     storefronts?.update(streetSites.shops,lit,gfx.hours,Boolean(viewOverride)||started&&!cityView&&!aerialView,
       landscapeRevision+laneSurfaceRevision,work?.closureRevision,sim.player.mode==='walk'?sim.player:null);

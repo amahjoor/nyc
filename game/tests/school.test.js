@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {schoolPlan} from '../dist/school-plan.js';
 import {schoolSite} from '../dist/school-site.js';
+import {schoolDoors,schoolDoorMotion} from '../dist/school-doors.js';
 
 // Flood from the cross hall at just over the character radius. Check
 // the last metre inside every door, not just the corridor outside.
@@ -143,5 +144,51 @@ test('window benches face into the upper hall and each player can stand up towar
       assert.ok(b>seat.fixture.b+.77);
       assert.ok(site.clearSeatPath(seat,seat,end));
     }
+  }
+});
+
+test('only the touched gate swings, stays off the walker, and closes after the threshold clears',()=>{
+  const f=schoolPlan(building(54,28)),leaves=schoolDoors(f);
+  const walk=schoolDoorMotion(f,leaves),[left,right]=leaves;
+  const sim={player:{mode:'walk'}};
+  function at(a,b,open=true){
+    const [x,z]=roomPoint(f,a,b);
+    Object.assign(sim.player,{x,z,y:f.street});
+    walk(sim,1/60,open);
+  }
+  at(-2,-.6);at(-1,-.6);at(0,-.6);at(.8,-.6);at(.8,-.412);
+  assert.ok(leaves.every(l=>!l.angle));
+  at(.8,-.31);at(.8,-.16);at(.8,.1);
+  assert.ok(right.angle>.5 && right.angle<1.57);
+  assert.equal(left.angle,0);
+  const before=right.angle;
+  for(let i=0;i<150;i++)at(.8,.1);
+  assert.ok(right.angle>=before);
+  for(let i=0;i<182;i++)at(.8,2.27);
+  assert.equal(right.angle,0);
+  at(-.05,1);at(0,.01);
+  assert.ok(right.angle<0 && left.angle<0 && left.angle*left.turn>0 && right.angle*right.turn<0);
+  for(let i=0;i<162;i++)at(0,-2);
+  at(0,-.1,false);
+  assert.ok(leaves.every(l=>!l.angle));
+});
+
+test('a visitor pushes individual classroom leaves from either side, on their own floor only',()=>{
+  const f=schoolPlan(building(54,34)),leaves=schoolDoors(f);
+  const visitor={onlinePeer:'partner'},sim={player:{x:-300,z:-300}};
+  const walk=schoolDoorMotion(f,leaves);
+  assert.ok(leaves.some(l=>l.vertical));
+  for(const leaf of leaves.filter(l=>!l.entry))for(const direction of [1,-1]){
+    const u=leaf.hinge+leaf.dir*leaf.length*.48;
+    const tick=dist=>{
+      const v=leaf.wall+dist*direction;
+      const [x,z]=leaf.vertical?roomPoint(f,v,u):roomPoint(f,u,v);
+      walk(sim,.05,true,[{...visitor,x,z,y:f.floor+leaf.y}]);
+    };
+    tick(-1);tick(-.54);tick(.19);
+    assert.ok(leaf.angle*direction>.4);
+    assert.ok(leaves.every(l=>l===leaf || l.y===leaf.y || !l.angle));
+    for(let i=0;i<54;i++)walk(sim,.05,true);
+    assert.ok(leaves.every(l=>l.angle===0));
   }
 });
