@@ -64,6 +64,7 @@ export const shared = {
   uNycHouses: { value: Array.from({length:4},()=>new THREE.Vector4()) },
   uNycHouseCount: { value:0 },
   uNycSiteCount: { value:0 },
+  uNycSiteSkew: { value:new Float32Array(8) },
   uNycSiteBounds: { value:new THREE.Vector4() },
   uNycSites: { value:Array.from({length:16},()=>new THREE.Vector4()) },
   uNycLandmark: { value:new THREE.Vector4(0,0,0,0) },

@@ -42,9 +42,11 @@ function outlines(site,neighbors){
   return rings;
 }
 
-export function fitSite(front,neighbors,{minWidth,maxWidth,minDepth,maxDepth,opening,neck=0}){
+export function fitSite(front,neighbors,{minWidth,maxWidth,minDepth,maxDepth,opening,neck=0,skew=0}){
   if(!front.building?.polygon || front.width<opening)return;
-  const site=siteFrame(front),rings=outlines(site,neighbors);
+  const site=siteFrame(front);
+  if(skew)site.skew=skew;
+  const rings=outlines(site,neighbors);
   const samples=new Set([.05,maxDepth,minDepth]);
   // The ends of every slice are linear between consecutive vertices.
   // Include both sides of every vertex, even a very narrow recess.

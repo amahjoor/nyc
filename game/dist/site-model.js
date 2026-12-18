@@ -124,7 +124,13 @@ export function siteKit(f,lighting=null){
   const m=parts(),group=new THREE.Group();
   group.name=f.place.name;group.position.set(f.x,f.floor,f.z);
   group.rotation.y=Math.atan2(-f.tz,f.tx);
-  const art=lettering(m,f.kind==='school'?2048:1024);
+  if(f.skew){
+    group.updateMatrix();
+    const e=group.matrix.elements;
+    e[8]+=e[0]*f.skew;e[10]+=e[2]*f.skew;
+    group.matrixAutoUpdate=false;
+  }
+  const art=lettering(m,f.kind==='school'||f.levels>1?2048:1024);
   const owned=new Set();
   if(lighting)owned.add(lighting);
   let plain;

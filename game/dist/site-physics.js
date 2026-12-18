@@ -21,7 +21,13 @@ export function roomContact(f,boxes,a,b,r,y,height){
       u=d===w.l-a?-1:d===a-w.r?1:0;
       v=u?0:d===w.start-b?-1:1;
     }else {u/=d;v/=d;}
-    if(!hit || r-d>hit.depth)hit={nx:f.tx*u-f.nx*v,nz:f.tz*u-f.nz*v,depth:r-d};
+    if(!hit || r-d>hit.depth){
+      if(f.skew){
+        v-=f.skew*u;
+        const mag=Math.hypot(u,v);u/=mag;v/=mag;
+      }
+      hit={nx:f.tx*u-f.nx*v,nz:f.tz*u-f.nz*v,depth:r-d};
+    }
   }
   return hit;
 }

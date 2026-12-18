@@ -345,6 +345,7 @@ uniform int uNycHouseCount;
 uniform int uNycSiteCount;
 uniform vec4 uNycSiteBounds;
 uniform vec4 uNycSites[16];
+uniform float uNycSiteSkew[8];
 uniform vec4 uNycHouses[4];
 uniform vec4 uNycLandmark;
 uniform vec4 uNycLandmarkSize;
@@ -355,7 +356,7 @@ bool nycFrontRoom(vec3 world){
 			vec4 centre=uNycSites[i*2],axis=uNycSites[i*2+1];
 			vec3 p=world-centre.xyz;
 			float b=-dot(p.xz,axis.xy);
-			if(p.y>0. && p.y<axis.z && b>-.4 && b<axis.w && abs(dot(p.xz,vec2(-axis.y,axis.x)))<centre.w)return true;
+			if(p.y>0. && p.y<axis.z && b>-.4 && b<axis.w && abs(dot(p.xz,vec2(-axis.y,axis.x))-uNycSiteSkew[i]*b)<centre.w)return true;
 		}
 	}
 	if(uNycLandmark.w>0.0){

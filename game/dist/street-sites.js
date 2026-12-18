@@ -18,6 +18,7 @@ function publish(sites){
   for(const {plan:f} of sites){
     const base=f.street-.23,high=f.floor+f.ceiling-.07;
     for(const part of f.parts){
+      shared.uNycSiteSkew.value[n]=f.skew||0;
       zones[2*n].set(part.x,base,part.z,part.width/2-.016);
       zones[2*n+1].set(part.nx,part.nz,high-base,part.depth-.04);
       n++;
@@ -48,9 +49,9 @@ export function sitePlans(fronts,ground){
 export function createStreetSites(scene,sim,ground){
   const active=new Map();
   let pending=null,shops=[];
-  const campuses=new Set();
+  const campuses=new Set(),garages=new Set();
   const isCampus=front=>front.place.kind==='school' && campuses.has(front.place.id);
-  const differs=(o,f)=>!o || f.id!==o.id || f.place.name!==o.place.name || f.levels!==o.levels ||
+  const differs=(o,f)=>!o || f.id!==o.id || f.place.name!==o.place.name || f.levels!==o.levels || f.skew!==o.skew ||
     f.campus?.length!==o.campus?.length || Math.hypot(f.x-o.x,f.z-o.z)>.02 ||
     Math.abs(f.floor-o.floor)>.035 || f.width!==o.width || f.depth!==o.depth || f.joint!==o.joint;
   function cancel(){
@@ -67,11 +68,15 @@ export function createStreetSites(scene,sim,ground){
       // Reserve both programme names before the shop queue can build
       // its single-room fallback. Keep the filtered array stable across
       // terrain revisions so the storefront atlas can stay on the GPU.
-      campuses.clear();
-      const include=f=>{for(const place of f.campus||[])campuses.add(place.id);};
+      campuses.clear();garages.clear();
+      const include=f=>{
+        if(f.kind==='parking')garages.add(f.building.id??f.building);
+        for(const place of f.campus||[])campuses.add(place.id);
+      };
       for(const f of plans)include(f);
       for(const {plan:f} of active.values())include(f);
-      const list=campuses.size?fronts.filter(f=>!isCampus(f)):fronts;
+      const list=campuses.size || garages.size?fronts.filter(f=>!isCampus(f) &&
+        !(f.place.kind==='parking' && garages.has(f.building?.id??f.building))):fronts;
       if(previous!==source || list.length!==shops.length || list.some((f,i)=>f!==shops[i]))shops=list;
     }
     if(!on){

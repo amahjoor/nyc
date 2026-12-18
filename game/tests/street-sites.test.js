@@ -21,6 +21,7 @@ test('the scene installs one full garage per lot, holds the floor during a visit
   street.update(fronts,player,true,0);
   const old=sites.active.get('lot0'),slots=sites.spaces.map(s=>s.id),stub={depth:2};
   assert.ok(slots.length>1);
+  assert.equal(street.shops.length,0,'neither parking licence paints a shop over the garage');
   assert.equal(shared.uNycSiteCount.value,1);
   assert.equal(scene.children.length,1);
   assert.equal(sites.contact(f.building,stub,0,1,.25,1,1.78),null);
