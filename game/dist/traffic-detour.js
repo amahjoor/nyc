@@ -40,8 +40,17 @@ function overlaps(p,objects,seconds,leaving=null){
     const moving=Math.abs(o.vx)+Math.abs(o.vz)>.25;
     // A close bumper can already be inside the comfort margin. A
     // straight reverse may increase that gap, never close it further.
-    if(leaving && !moving && x*x+z*z<25 &&
-       (leaving.x-o.actor.x)*sin+(leaving.z-o.actor.z)*cos< -2.1)continue;
+    if(leaving && x*x+z*z<25){
+      const u=leaving.x-o.actor.x,v=leaving.z-o.actor.z;
+      // The car can also be nose-to-door at a shallow angle. In a
+      // straight reverse every axle sample must open up a gap.
+      if(u*sin+v*cos<0 && u*u+v*v<22 && [-1,0,1].every(j=>{
+        const a=u+sin*j*1.17,b=v+cos*j*1.17;
+        const f=clamp(a*o.sin+b*o.cos,-o.axle,o.axle);
+        const q=a-f*o.sin,r=b-f*o.cos;
+        return q*sin+r*cos<0 && (!moving || q*o.vx+r*o.vz<=0);
+      }))continue;
+    }
     const radius=o.width+1.11,reach=o.axle+radius+1.24;
     for(let k=0;k<(moving?4:1);k++){
       const t=k===0?0:k===1?seconds:k===2?Math.max(0,seconds-.52):seconds+.52;
@@ -84,6 +93,7 @@ function candidate(sim,car,frame,shift,back,end,objects){
   const merge=hold+Math.max(5,4.2+Math.abs(shift));
   if(merge>edge.length-1.8 || start<.1)return null;
   const points=[],allowVerge=car.hired && car.rideHurry && !car.transportId;
+  const originSide=(car.x-edge.from.x)*cos-(car.z-edge.from.z)*sin;
   let previous=car,length=0,verge=false;
   function add(p,reverse){
     const step=Math.hypot(p.x-previous.x,p.z-previous.z);
@@ -91,15 +101,19 @@ function candidate(sim,car,frame,shift,back,end,objects){
     const curvature=delta(previous.angle,p.angle)/step;
     if(Math.abs(curvature)>.41)return false;
     const surface=sim.trafficSurface?.(p.x,p.z);
-    const center=Math.abs((p.x-edge.from.x)*cos-(p.z-edge.from.z)*sin);
+    const signed=(p.x-edge.from.x)*cos-(p.z-edge.from.z)*sin,center=Math.abs(signed);
     if(surface && surface!=='road' && surface!=='sidewalk')return false;
     const rx=Math.cos(p.angle)*.95,rz=-Math.sin(p.angle)*.95;
     const left=sim.trafficSurface?.(p.x+rx,p.z+rz);
     const right=sim.trafficSurface?.(p.x-rx,p.z-rz);
-    if(surface==='sidewalk' || left==='sidewalk' || right==='sidewalk'){
+    // The kerb survey can put a bay outside the nominal street width.
+    // A tyre already at that edge may follow it while pulling away.
+    const leavingBay=center>width-.99 && signed*originSide>0 && center<=Math.abs(originSide)+.04 && surface==='road' &&
+      (left==='road' || right==='road');
+    if(!leavingBay && (surface==='sidewalk' || left==='sidewalk' || right==='sidewalk')){
       if(!allowVerge || center>width+1.35)return false;
       verge=true;
-    }else if(center>width-.99 && (left!=='road' || right!=='road'))return false;
+    }else if(!leavingBay && center>width-.99 && (left!=='road' || right!=='road'))return false;
     const at=(length+step)/3.15+(reverse||back?1.35:0);
     if(overlaps(p,objects,at,reverse?car:null) || !clearGround(sim,car,p))return false;
     length+=step;

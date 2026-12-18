@@ -103,6 +103,40 @@ test('a cab boxed in at the nose checks behind, backs up and keeps its itinerary
   }
 });
 
+test('a driver can leave a recessed parking bay without steering deeper into the kerb',()=>{
+  const {sim,lead,actor,edge}=street({width:10.36,avenue:true});
+  Object.assign(lead,{x:-6.05,z:0,angle:-.029});
+  Object.assign(actor,{x:-5.97,z:7.59});
+  sim.cars.push(sim._makeCar('rear','sedan',{x:-6,z:-10},-.003));
+  sim.fitRoads(x=>x> -6.84 && x<4.5?'road':'sidewalk',2);
+  for(let i=0;i<30*14;i++){
+    sim.step({},1/30);
+    assert.ok(lead.x>= -6.09);
+    assert.equal(sim._vehicleHit(lead),null);
+  }
+  assert.ok(lead.z>35 && Math.abs(lead.x-sim._lanePoint(edge,.5).x)<.15);
+});
+
+test('an angled queue on Chrystie breaks a nose-to-door deadlock and files back into traffic',()=>{
+  const sim=new Simulation({bounds:{minX:-550,maxX:550,minZ:-550,maxZ:550},
+    roads:[{id:1,name:'Chrystie',width:20.12,kind:'residential',roadwayType:1,fromLevel:13,toLevel:13,points:[[0,-350],[0,350]]}],
+    buildings:[],spawn:{x:22,z:0,angle:0},missionPoints:[]});
+  const [edge]=sim._graph.edges,x=sim._lanePoint(edge,.5).x;
+  const taxi=sim._makeCar('merging','taxi',{x:x-2.401,z:1.194},.771,edge);
+  const next=sim._makeCar('straight','sedan',{x,z:0},0,edge);
+  const parked=sim._makeCar('kerb','sedan',{x:x-3.594,z:4.88},0);
+  taxi._cruise=next._cruise=7.5;
+  sim.cars=[taxi,next,parked];sim.fitRoads(u=>Math.abs(u)<10?'road':'sidewalk',1);
+  let reversed=false;
+  for(let i=0;i<18*30;i++){
+    sim.step({},1/30);
+    reversed||=next.z<-.55;
+    assert.equal(sim._vehicleHit(next),null);
+    assert.equal(sim._vehicleHit(taxi),null);
+  }
+  assert.ok(reversed && taxi.z>40 && next.z>28);
+});
+
 test('no reversing into a pedestrian, and no driving through an oncoming car',()=>{
   const {sim,lead,opposing,step}=street({at:4.4,width:6.6,hired:true});
   Object.assign(sim.player,{x:lead.x,z:-3.12});
