@@ -6,16 +6,18 @@ To see them: pick **Midtown / Times Square** in the city picker and walk into PA
 
 ## How they are made
 
-Everybody else on the street is drawn from a number. A guest is a design made by hand, in [`dist/guest-cast.js`](../dist/guest-cast.js): a face (the same dials the character designer uses), a skin tone, hair and clothes from the game's own wardrobe. Each has a cast number of their own after the uniforms (`GUEST_MEMBERS` in `human-cast.js`), so the game draws them at every distance the way it draws anybody.
+Each design in [guest-cast.js](../dist/guest-cast.js) combines face and body controls with a wardrobe and an individual hairstyle. Each artist has a cast number after the uniforms in [human-cast.js](../dist/human-cast.js).
 
-| Guest | Hair | Wears | Made from |
-|---|---|---|---|
-| xaviersobased | Loose curls, dyed green | Dark brown long-sleeve, tan cargos, white sneakers | Two pictures supplied for this |
-| Nettspend | Shaggy pale blond, over the face | Black leather jacket, patched light-wash jeans, white sneakers | His public artist pictures |
-| Che | Long black locs | Black leather jacket, leather trousers with red crosses, tall boots, an ear stud | His public artist pictures |
-| DJ Rennessy | Long dark hair, full beard | White tee, dark trousers | One public picture |
+| Guest | Hair and face | Outfit and details |
+|---|---|---|
+| xaviersobased | Deep green curls with an uneven fringe and a light brown moustache | Brown crewneck, tan cargos and white sneakers |
+| Nettspend | Chin-length blond shag with a loose part and blue eyes | Black high-collar leather jacket, light distressed denim, studs and neck ink |
+| Che | Dark twists with one falling across the face | Bare chest, long pendant, tattoos, white waistband and black waxed jeans |
+| DJ Rennessy | Long waves with blond ends and a full beard | Sideways black cap, white tee, forearm ink and dark cargos |
 
-**Loose curls** is new: a fifth barber's cut (`barber-cuts.js`), a full head of curls with a fringe to the brows, over the ears and down to the collar. Barbers and salons sell it to the player for $58.
+The extra strands, cap and jewelry share a fitted mesh in [guest-details.js](../dist/guest-details.js). The worker packs its eight colours into the spare strip of the crowd atlas. [guest-ink.js](../dist/guest-ink.js) draws simplified designs on individual copies of the skin texture. No reference photos ship with the game.
+
+Additional portrait references include [Xavier in The FADER](https://www.thefader.com/2026/02/03/xaviersobased-fader-cover-story-intervew-album-dj-rennessy) and [Nettspend in GQ](https://www.gq.com/story/nettspend-profile).
 
 ## What the game will not do to them
 
@@ -29,7 +31,7 @@ They are real people, so:
 
 ## Looking at them outside the game
 
-The people lab shows any design: start the dev server and open `human-lab.html?d=<design as JSON>&view=body|bust|face&yaw=<radians>`. The lab now waits for clothes from later chapters of the archive collection before drawing.
+Run `npm run dev` from `game/` and open [the people lab](http://localhost:5173/human-lab.html?guest=nettspend&view=bust&clip=modelled&dist=1.45&yaw=.12). Set `guest` to `xaviersobased`, `nettspend`, `che` or `dj-rennessy`. Change `yaw` to inspect the silhouette from the side.
 
 ## Done
 
@@ -42,9 +44,7 @@ The people lab shows any design: start the dev server and open `human-lab.html?d
 
 ## Left
 
-- [ ] A second pass on each face with more pictures. DJ Rennessy was made from one picture, and nobody has confirmed it is him.
 - [ ] xaviersobased's other look: natural dark curls, a green and white headband and a lime basketball vest over a white tee. The wardrobe has no vest and no headband.
-- [ ] A backwards cap for DJ Rennessy (the only hats are fedoras), and hair in two colours for him and for Nettspend.
 - [ ] Che's red leather set. The wardrobe's leather is black.
 - [ ] They dance. Holding a microphone and performing to the room is not built.
 - [ ] The room plays the game's own records. None of their music is in the game.
