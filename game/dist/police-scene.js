@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { planPolicePosts, createPoliceDetails } from './police-details.js';
 import { equipmentFor, animalBody, placeEquipment, createPoliceHelicopter } from './police-equipment.js';
 import { behindPartition } from './room.js';
+import {gearRows,gearDisplay} from './response-gear.js';
 import { UNIT } from './police-units.js';
 
 // What of the police is drawn apart from their cars and their officers (which
@@ -22,6 +23,7 @@ export function createPoliceScene(scene, heightAt = () => 0) {
   scene.add(field);
   const sharedEquipment=new Map(), sharedField=new THREE.Group();
   scene.add(sharedField);
+  const showGear=gearDisplay(field);
   let previousPlan;
   const visibleActors=[], deployedIds=new Set();
   function nearestFacing(player,actors,reach){
@@ -160,6 +162,7 @@ export function createPoliceScene(scene, heightAt = () => 0) {
         if(actor.exiting)continue;
         visibleActors.push(actor);pedestrians.push(actor);context.bystanders?.push(actor);
       }
+      showGear(gearRows(police.responders?.teams,context.player,extras));
       context.physics?.replace('working-animals',animals);
     },
     postedNear(player,reach=4){
