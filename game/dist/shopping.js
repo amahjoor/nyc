@@ -253,7 +253,8 @@ export class Shopping{
   payCharges(place){
     const due=this.charges(place);
     if(this.sim.room?.place.id!==place.id || this.eating || this.order || !due || !this.canPay(due))return false;
-    if(this.basket.charges.some(line=>line.item) && !this.atRegister(place))return false;
+    const till=this.sim.room.register && this.sim.room.style==='clothes';
+    if((till || this.basket.charges.some(line=>line.item)) && !this.atRegister(place))return false;
     const tender=this.pay(due,place.name);
     if(!tender)return false;
     this.settleCharges(place,tender);

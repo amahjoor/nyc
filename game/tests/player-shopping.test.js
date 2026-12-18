@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { planRoom,buildRoom } from '../dist/interiors.js';
 import { populateShop } from '../dist/shop-life.js';
 import { startCounterOrder,stepCounterOrder,stepServiceJobs } from '../dist/facility-visits.js';
+import { browseShop } from '../dist/shop-preview.js';
 import { menuFor } from '../dist/menu.js';
 import {openFoodCounter} from '../dist/food-counter.js';
 import { Shopping,diningTable,pantryItem } from '../dist/shopping.js';
@@ -370,7 +371,7 @@ test('collecting counter food with no cash can cause a single reported walkout',
 
 test('clothing and haircut services can be taken before checkout',()=>{
   for(const kind of ['clothes','barber']){
-    const {sim,bag,room,view,sales}=store(kind);
+    const {sim,bag,room,view,sales,checkout}=store(kind);
     try{
       const item=fittingStock(room.place)[0];sim.cash=0;
       const sale=(_place,price)=>sales.push(price);
@@ -382,10 +383,42 @@ test('clothing and haircut services can be taken before checkout',()=>{
         assert.equal(bag.charges(room.place),item.price);
       }
       sim.cash=item.price;
+      if(kind==='clothes'){
+        assert.equal(bag.payCharges(room.place),false);
+        checkout();
+      }
       assert.ok(bag.payCharges(room.place));assert.equal(bag.payCharges(room.place),false);
       assert.equal(sim.cash,0);assert.deepEqual(sales,[item.price]);
     }finally{view.group.userData.dispose();}
   }
+});
+
+test('the bill takes priority over nearby clothing, even when short of cash',()=>{
+  const {sim,bag,room,view,go,checkout,sales}=store('clothes',7,12,'UNIQLO');
+  try{
+    const item=fittingStock(room.place).find(t=>t.sku==='cotton-sky');
+    const saved=[];
+    let pick,rows;
+    const interaction={openList(title,next,choose){rows=next;pick=choose;}};
+    const open=()=>browseShop({sim,interaction,title:room.name,menu:menuFor(room.place),
+      start:item.sku,available:()=>true,getLook:()=>({}),applyLook:()=>{},sale:(_shop,n)=>sales.push(n),save:()=>saved.push(sim.cash)});
+    go(2.1,1.98);
+    open();
+    pick(rows.find(row=>row.item?.sku===item.sku));
+    assert.deepEqual(rows.map(row=>row.name),['Wear it and pay at checkout','Back to selection']);
+    pick(rows[0]);assert.equal(sim.cash,100);assert.equal(bag.charges(room.place),22);
+    assert.ok(rows.find(row=>row.checkout).disabled);
+    checkout();
+    sim.cash=20;open();
+    assert.equal(rows[0].name,'Pay outstanding bill');
+    assert.ok(rows[0].disabled);assert.match(rows[0].note,/Short \$2\.00/);
+    sim.cash=100;open();
+    assert.equal(rows[0].name,'Pay outstanding bill');
+    assert.equal(rows[0].disabled,false);pick(rows[0]);
+    assert.equal(sim.cash,78);assert.equal(bag.basket,null);
+    assert.deepEqual(saved,[100,78]);assert.deepEqual(sales,[22]);
+    assert.equal(sim.purchases[item.sku],1);
+  }finally{view.group.userData.dispose();}
 });
 
 test('a doughnut is handed over in paper and eaten in the hand even at a dining table',()=>{

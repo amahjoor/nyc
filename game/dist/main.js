@@ -795,6 +795,7 @@ function nearbyATM(){
 function shopSpot(){
   const room=sim.room;
   if(!room?.things || (room.core && Math.abs(sim.player.y-room.floor)>.5))return null;
+  if(sim.shopping.charges(room.place)>0 && sim.shopping.atRegister(room.place))return null;
   const at=roomLocal(room,sim.player.x,sim.player.z);
   let best=null,near=1.35;
   for(const thing of room.things){
@@ -5314,6 +5315,10 @@ function frame(now) {
       else if(phase==='offered')hint='The clerk is holding out the cash';
       else if(!phase && !sim.player.armed && sim.shopping.order)hint=sim.shopping.order.hint??sim.shopping.order.phase;
       else if(!phase && !sim.player.armed && sim.room.grocerySlots && sim.shopping.basket)hint='Unpaid $'+sim.shopping.total(sim.room.place).toFixed(2);
+      else if(!phase && !sim.player.armed && sim.shopping.basket && sim.room.register){
+        const place=sim.room.place,due=sim.shopping.charges(place);
+        if(due>0)hint=(sim.shopping.atRegister(place)?'G · Pay $':'At the register · $')+due.toFixed(2);
+      }
     }
     if(!hint && started && !subwayVisit && onFoot && !sim.room && !cityView && !mapOpen){
       if(sim.seat && !sim.seat.bus && !sim.seat.leaving)hint='E · Stand';

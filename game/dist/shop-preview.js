@@ -244,7 +244,9 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
     const due=sim.shopping.charges(shop),room=sim.room,reg=room?.register;
     if(!due)return [];
     const near=sim.shopping.atRegister(shop) || (!reg && !sim.shopping.basket?.charges?.some(line=>line.item));
-    return [{name:'Pay outstanding bill',note:'$'+due.toFixed(2)+(near?'':' · At the register'),disabled:!near,checkout:()=>{
+    const short=due-purchaseLimit(sim);
+    const note='$'+due.toFixed(2)+(!near?' · At the register':short>0?' · Short $'+short.toFixed(2):'');
+    return [{name:'Pay outstanding bill',note,disabled:!near||short>0,checkout:()=>{
       if(sim.shopping.payCharges(shop)){save();return;}
       back();
     }}];
@@ -253,7 +255,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
     stay();tryOn(null);fitting(null);
     const rows=shelves.map(section=>({name:section.name,note:section.items.length+(section.items.length===1?' piece':' pieces'),section}));
     if(others.length)rows.push({name:shelves.length?'Everything else':'Browse',note:others.length+(others.length===1?' item':' items'),rest:true});
-    rows.push(...checkout(()=>directory(selected)));
+    rows.unshift(...checkout(()=>directory(selected)));
     interaction.openList(title,rows,row=>row.checkout?row.checkout():row.rest?catalog():rack(row.section),{cash:sim.cash,index:selected,available,message:'Choose a section. What you look at, you try on.'});
   };
   const rack=(section,selected=0,note='')=>{
@@ -285,8 +287,9 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       };
       if(ownsWearable(sim,item))return acquire(false);
       stay();preview(item);
+      const counter=cutting||!sim.room.register||sim.shopping.atRegister(shop);
       interaction.openList(item.name,[
-        {name:item.slot==='hair'?'Pay for the cut':'Buy and wear',note:price(item),disabled:purchaseLimit(sim)<item.price,unpaid:false},
+        ...(counter?[{name:cutting?'Pay for the cut':'Buy and wear',note:price(item),disabled:purchaseLimit(sim)<item.price,unpaid:false}]:[]),
         {name:item.slot==='hair'?'Get the cut and pay later':'Wear it and pay at checkout',note:price(item)+' due',unpaid:true},
         {name:'Back to selection',back:true},
       ],choice=>choice.back?rack(section,at):acquire(choice.unpaid),{cash:sim.cash,available,onRotate:delta=>fitting(section.slot,delta),message:cutting?'Drag to turn · ← → Hair color':'',
@@ -300,7 +303,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
     stay();tryOn(null);fitting(null);
     const rows=others.map(item=>({name:item.name,note:price(item),item}));
     const bill=checkout(()=>catalog(selected));
-    if(bill.length && !bill[0].disabled)rows.unshift(...bill);
+    if(bill.length && sim.shopping.atRegister(shop))rows.unshift(...bill);
     else rows.push(...bill);
     if(shelves.length)rows.push({name:'Back to sections',back:true});
     interaction.openList(title,rows,row=>{
@@ -376,6 +379,12 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       status.textContent='3D preview unavailable on this device.';
     }
   };
+  // The till can be within reach of a garment or a display. On arrival
+  // keep the bill visible and leave the worn outfit alone until browsing.
+  if(sim.shopping.charges(shop)>0 && sim.shopping.atRegister(shop)){
+    if(shelves.length)return directory();
+    return catalog();
+  }
   const featured=start && samples.find(item=>item.sku===start && item.model==='keepsake');
   if(featured)return inspect(featured);
   const at=start && shelves.find(section=>section.items.some(item=>item.sku===start));
