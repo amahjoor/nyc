@@ -70,12 +70,12 @@ export function createRoomCamera(){
   const ray=new THREE.Ray(),bounds=new THREE.Box3(),hit=new THREE.Vector3();
   let lastRoom=null,reach=0,tilt=0,work=0;
   let training=null,requested=0,assist=0,correction=0;
-  let chair,shoulder=1,company=0;
+  let chair,shoulder=1,company=0,duel=0;
   return function update(camera,room,p,yaw,centre,vertical,dt,seat,working=false,workout=null,listener=null){
     const stairs=room.stairs;
     const sameStairs=stairs && (room.venue?lastRoom?.place===room.place:lastRoom?.property===room.property);
     const changed=lastRoom!==room && !sameStairs;
-    if(changed){tilt=0;work=0;company=0;chair=null;}
+    if(changed){tilt=0;work=0;company=0;duel=0;chair=null;}
     lastRoom=room;
     // Raise the same orbit over the worktop for the duration of a shift.
     // Switching stations, hand poses and tickets never changes its direction.
@@ -107,11 +107,11 @@ export function createRoomCamera(){
     // A centred view hides the face opposite the player. Pick the open
     // shoulder once per chair, then ease out of it when looking away.
     let facing=0;
-    if(listener && seat){
+    if(listener && !mounted && !working){
       const x=listener.x-p.x,z=listener.z-p.z,d=Math.max(.1,Math.hypot(x,z));
-      facing=THREE.MathUtils.smoothstep((x*sin+z*cos)/d,.65,.98)*(seat.weight??1);
-      if(chair!==seat && facing>.01){
-        chair=seat;
+      facing=THREE.MathUtils.smoothstep((x*sin+z*cos)/d,.65,.98)*(seat?.weight??1);
+      if(chair!==(seat||listener) && facing>.01){
+        chair=seat||listener;
         const origin={x:p.x,y:p.y+1.19,z:p.z};
         const space=side=>roomRayDistance(room,origin,
           ray.direction.set(-sin-side*cos*.68,.28,-cos+side*sin*.68).normalize(),2.46);
@@ -119,8 +119,11 @@ export function createRoomCamera(){
       }
     }else if(!seat)chair=null;
     company=THREE.MathUtils.damp(company,facing,8,dt);
-    slope+=company*.118;
-    const side=THREE.MathUtils.lerp((.146+.143*work)*inside*(1-mounted),.68*shoulder,company);
+    // Open up the angle as the other person closes to arm's length.
+    // The same collision ray still limits the orbit in a tight aisle.
+    duel=THREE.MathUtils.damp(duel,listener && !seat?facing:0,8,dt);
+    slope+=company*.118+duel*.18;
+    const side=THREE.MathUtils.lerp((.146+.143*work)*inside*(1-mounted),(.68+.42*duel)*shoulder,company);
     const dx=-sin-side*cos,dz=-cos+side*sin;
     const db=-dx*room.nx-dz*room.nz,da=dx*room.tx+dz*room.tz-skew*db;
     const onStair=stairs && b>room.depth;
@@ -178,7 +181,7 @@ export function createRoomCamera(){
     const eye=focus+slope*reach+Math.max(0,2.59-focus-slope*reach)*rise;
     camera.position.set(x+dx*reach,floor+eye,z+dz*reach);
     const lead=1.44*(1-THREE.MathUtils.smoothstep(reach,.23,1.67))*(1-mounted);
-    const offset=side*reach*(.82-.62*company);
+    const offset=side*reach*(.82-.62*company)-.22*duel*shoulder;
     camera.lookAt(x+sin*lead-cos*offset,floor+focus-(.083+tilt+.31*work)*lead,z+cos*lead+sin*offset);
     camera.near=.025;camera.fov=57+15*close;camera.updateProjectionMatrix();
   };

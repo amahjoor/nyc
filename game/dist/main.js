@@ -4596,7 +4596,10 @@ function updateCamera(dt,roomTilt) {
   if(indoorView){
     const working=pizzaShift?.state?.venue.id===sim.room.place.id && !sim.seat && !p.armed;
     const lean=sim.seat?.bed?.lean||0;
-    const listener=seatedListener(sim.seat,lockedPerson||hud.dialogue?.person);
+    const duel=work?.disputes?.current;
+    const opponent=lockedPerson && fightingFocus(lockedPerson)?lockedPerson:duel?.phase==='inside'?duel.actor:null;
+    const listener=sim.seat?seatedListener(sim.seat,lockedPerson||hud.dialogue?.person):
+      !p.armed && opponent && !opponent.sitting && Math.hypot(opponent.x-p.x,opponent.z-p.z)<3.1?opponent:null;
     followInRoom(camera,sim.room,p,yaw,playerCentreHeight()-.287*lean,roomTilt,dt,sim.seat,working,sim.workout.active,listener);
     chaseHeight=null;chaseEyeOffset=null;snapChase=false;return;
   }

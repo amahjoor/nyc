@@ -338,3 +338,26 @@ test('seated conversation eases onto the open shoulder and keeps both faces sepa
     assert.ok(Math.abs(camera.position.x-p.x)<.42);
   }
 });
+
+test('the dining room orbit keeps both fighters in view without cutting when one steps in',()=>{
+  for(const side of [-1,1]){
+    const camera=new THREE.PerspectiveCamera(60,1.6,.025,6500),update=createRoomCamera();
+    const room={x:0,z:0,a:side*2.5,b:3.1,width:6,depth:7,things:[],floor:0,nx:0,nz:-1,tx:1,tz:0};
+    const p={x:room.a,z:room.b,y:0},rival={x:p.x,z:p.z+1.17};
+    for(let i=0;i<80;i++){
+      update(camera,room,p,0,.98,0,1/60,null,false,null,rival);
+      assert.ok(Math.abs(camera.position.x)<room.width/2);
+    }
+    const face=actor=>new THREE.Vector3(actor.x,1.6,actor.z).project(camera);
+    for(const gap of [1.17,.84,.68]){
+      rival.z=p.z+gap;
+      update(camera,room,p,0,.98,0,1/60,null,false,null,rival);
+      camera.updateMatrixWorld();
+      assert.ok(Math.abs(face(rival).x)<.8 && Math.abs(face(p).x)<.8);
+      assert.ok(Math.abs(face(rival).x-face(p).x)>.14);
+    }
+    const before=camera.position.clone();
+    update(camera,room,p,0,.98,0,1/60);
+    assert.ok(camera.position.distanceTo(before)<.54);
+  }
+});
