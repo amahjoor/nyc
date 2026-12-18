@@ -5,27 +5,29 @@ import {roomPoint} from './room.js';
 export function trainingMachines(room,geometry,floor,moving){
   const position=geometry.attributes.position,vertices=position.array;
   const hand=room.tx*room.nz-room.tz*room.nx>0 ? 1:-1;
-  let current=null,parts;
+  const occupied=new Map();
   function dirty({start,end}){
     // A hidden room may go many frames between renderer uploads.
     if(!position.updateRanges.some(r=>r.start===start && r.count===end-start))
       position.addUpdateRange(start,end-start);
   }
-  return function update(a,frame){
+  return function update(a,frame,owner=null){
     const machine=a?.blend>0?a.machine:null;
-    if(current!==machine){
-      if(current){
-        for(const part of parts){
-          vertices.set(part.rest,part.start);
-          dirty(part);
-        }
-        if(parts.length)position.needsUpdate=true;
+    let parts=occupied.get(machine)?.parts;
+    for(const [fixture,entry] of occupied){
+      if(entry.owner!==owner || fixture===machine)continue;
+      for(const part of entry.parts){
+        vertices.set(part.rest,part.start);
+        dirty(part);
       }
-      current=machine;
-      parts=machine?moving.filter(p=>p.fixture===machine)
-        .map(p=>({...p,rest:vertices.slice(p.start,p.end)})):null;
+      if(entry.parts.length)position.needsUpdate=true;
+      occupied.delete(fixture);
     }
-    if(!machine || !parts.length)return;
+    if(!machine)return;
+    if(!parts)parts=moving.filter(p=>p.fixture===machine)
+      .map(p=>({...p,rest:vertices.slice(p.start,p.end)}));
+    if(occupied.get(machine)?.owner!==owner)occupied.set(machine,{owner,parts});
+    if(!parts.length)return;
     const {angle}=a.spot,dx=Math.sin(angle),dz=Math.cos(angle);
     const [fa,fb]=machine.face||[0,-1];
     const offset=machine.shape==='spinBike' ? .12:0;

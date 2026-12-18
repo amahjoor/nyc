@@ -136,3 +136,34 @@ test('handheld weights, boxing gloves and pulley lines are released along with t
     assert.ok(!body.trainingKit && !a.cleanup);
   }
 });
+
+test('returning one set leaves equipment on the neighbouring station exactly as it is',()=>{
+  const rig=build(),r={tx:1,tz:0,nx:0,nz:1,x:500,z:-356};
+  const bike=start(drills.find(d=>d.id==='ride'),.087);
+  const press=start(drills.find(d=>d.id==='squat'),.39);
+  press.machine.a=-2;
+  const vertices=[],props=roomProps(r,0,vertices,[]);
+  for(const a of [bike,press]){
+    props.draw(a.machine);
+    a.spot=trainingSpot(r,a.machine);
+  }
+  const g=new BufferGeometry(),pos=new Float32BufferAttribute(vertices,3);
+  const update=trainingMachines(r,g.setAttribute('position',pos),0,props.moving);
+  const raw=pos.array.slice();
+  const active=a=>fitWorkout(rig,resting(rig),a);
+  update(bike,active(bike),bike);
+  const cycling=pos.array.slice();
+  update(press,active(press));
+  assert.notDeepEqual(pos.array,cycling);
+  update(null);
+  assert.deepEqual(pos.array,cycling);
+  // A new occupant may already own the bike when last frame's
+  // attachment is retired. Releasing the former owner must be safe.
+  bike.phase=.21;
+  update(bike,active(bike));
+  const riding=pos.array.slice();
+  update(null,null,bike);
+  assert.deepEqual(pos.array,riding);
+  update(null);
+  assert.deepEqual(pos.array,raw);
+});
