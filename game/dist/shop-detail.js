@@ -55,6 +55,7 @@ import {dinerDetails,dinerFixture} from './diner-detail.js';
 import {roastShelves} from './roast-shelves.js';
 import {fitCafe,cafeFixture,brewWare} from './cafe-detail.js';
 import {lunchRoom,lunchFixture} from './lunch-detail.js';
+import {collectionFixture} from './clothing-fixtures.js';
 import {fashionInterior,fashionFixture,fittingMirror} from './fashion-interiors.js';
 import {salonFitOut,salonDetails} from './salon-detail.js';
 import { diningDetails } from './dining-detail.js';
@@ -355,7 +356,7 @@ export function shopDetails(room,y) {
   else if(PENDANT_LIGHTS.has(room.style))pendants(model,room);
   const salon=Boolean(room.finish?.portrait);
   if(salon)salonFitOut(model,room);
-  if(room.style==='clothes'||salon||room.light?.track)displayLighting(model,room);
+  if((room.style==='clothes'&&room.finish?.house!=='basics')||salon||room.light?.track)displayLighting(model,room);
   if(room.light?.strip && (room.finish?.cycle || room.finish?.department)){
     for(const side of [-1,1])model.box(side*room.width*.26,room.depth*.5,.082,room.depth-.9,.014,2.929,room.light.strip,7);
   }
@@ -414,7 +415,7 @@ export function shopDetails(room,y) {
       if(room.finish?.merchant && merchantFixture(model,t,room))return true;
       if(room.finish?.studio && studioFixture(model,t,room))return true;
       if(room.finish?.diner && dinerFixture(model,t,room))return true;
-      if(house && fashionFixture(model,t,house))return true;
+      if(house && (fashionFixture(model,t,house)||collectionFixture(model,t,room)))return true;
       if(lunch && lunchFixture(model,t,room,crystal))return true;
       if(cafe && cafeFixture(model,t,room,pot))return true;
       if(salon && salonDetails(model,t))return true;

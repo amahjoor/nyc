@@ -353,3 +353,6 @@ export function garmentFixture(m,t,r,crystal,turns){
   }
   return true;
 }
+
+// The same machine and hangers at a shop's alteration desk or vintage rail.
+export {machine as sewingMachine,rail as garmentRack};

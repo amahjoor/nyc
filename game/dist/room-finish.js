@@ -436,6 +436,18 @@ function paintSide(ctx, room, side, span) {
   if(room.finish.cafe && room.finish.cafe!=='roast')return cafeWall(ctx,room,span,side);
   if(room.finish.family)return lunchWall(ctx,room,span,side);
   if(room.finish.counterService)return kitchenWall(ctx,room,span,side);
+  if(room.finish.house==='basics'){
+    ctx.fillStyle=room.wall;ctx.fillRect(0,0,span,CEILING);
+    const labels=side>0?['COTTON','FINE KNIT','TROUSERS','OUTERWEAR']:['BASICS','CREW NECK','OXFORD','FITTING'];
+    for(let i=0,n=0;i<span;i+=.874,n++){
+      ctx.fillStyle='#d5d0c8';ctx.fillRect(i,.26,.009,2.84);
+      if(i+.85<span&&n%3===1){
+        ctx.fillStyle=room.finish.feature;ctx.fillRect(i,.55,.87,.205);
+        inscription(ctx,labels[Math.floor(n/3)%labels.length],i+.432,.654,.78,.1,'Arial, sans-serif',room.finish.ink);
+      }
+    }
+    return;
+  }
   if(room.finish.house==='gallery'){
     ctx.fillStyle=room.wall;ctx.fillRect(0,0,span,CEILING);
     ctx.fillStyle='#dccbb3';ctx.fillRect(0,2.87,span,.23);

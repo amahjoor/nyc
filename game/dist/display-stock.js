@@ -96,8 +96,8 @@ export function fittingGlass(room){
 export function fashionBays(room){
   const {finish,width,depth}=room, style=finish.house;
   const sides=[];
-  if(!style || style==='loft')return sides;
-  const art=style==='gallery'?[5,7,15,12]:style==='track'?[6,13,15,5]:[4,13,5,6];
+  if(!style || style==='loft' || style==='basics'||style==='trail')return sides;
+  const art=style==='gallery'?[5,7,15,12]:style==='track'?[6,13,15,5]:style==='resale'?[11,8,14,12]:[4,13,5,6];
   let j=(finish.seed>>>14)%art.length;
   for(const side of [-1,1]){
     const start=Math.max(.16,room.returns?.find(r=>r.side===side)?.length||0);

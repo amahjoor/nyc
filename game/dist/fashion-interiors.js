@@ -171,6 +171,38 @@ function tracks(m,room){
   }
 }
 
+function collectionLights(m,{finish,width,depth,returns}){
+  const basics=finish.house==='basics',w=width;
+  const rows=Math.ceil(depth/2.2),length=(depth-.24)/rows;
+  for(let i=0;i<rows;i++){
+    const b=.12+(i+.5)*length;
+    if(basics){
+      const cols=Math.floor(w/1.9),span=(w-.34)/cols;
+      for(let j=0;j<cols;j++){
+        const x=(j-(cols-1)/2)*span;
+        m.box(x,b,span-.182,length-.21,.041,3.026,0xb9baba,metal);
+        m.box(x,b,span-.241,length-.257,.023,3.01,0xfffcf0,lit);
+      }
+    }else{
+      m.box(0,b,w-.05,.184,.167,2.905,grain,oak);
+      for(const s of [-1,1])m.box(s*.414,b,.062,length,.042,2.867,0xffdb92,lit);
+    }
+  }
+  for(const side of [-1,1]){
+    const start=Math.max(.14,returns?.find(r=>r.side===side)?.length||0);
+    const x=side*(w*.5-.046),len=depth-start-.134,b=start+len/2;
+    if(len<=.12)continue;
+    m.box(x,b,.061,len,.134,.01,basics?steel:grain,basics?metal:oak);
+    for(let y=2.694;y<2.98;y+=.097)m.box(x,b,.078,len,.052,y,basics?paper:honey,oak);
+    m.box(x-side*.03,b,.045,len,.027,2.666,basics?0xfffbf3:0xffd285,lit);
+  }
+  if(!basics)for(let x=-w/2+.047;x<w/2-.03;x+=.132){
+    m.box(x,depth-.055,.084,.082,1.70,.013,honey,oak);
+  }
+  m.box(0,.103,w-.03,.146,.71,2.341,basics?0xefece9:grain,basics?metal:oak);
+  m.box(0,.131,w-.03,.076,.024,2.331,basics?finish.feature:0xffd283,basics?0:lit);
+}
+
 function girders(m,room) {
   for(let i=0,b=2.87;b<room.depth-.178;b+=3,i++){
     const span=room.width-.145;
@@ -214,6 +246,7 @@ export function fittingMirror(m,room){
 export function fashionInterior(m,room){
   const {width:w,depth:d,finish}=room;
   const museum=finish.house==='gallery', track=finish.house==='track';
+  if(finish.house==='basics'||finish.house==='trail')return collectionLights(m,room);
   if(track)tracks(m,room);
   else if(!museum)girders(m,room);
   for(const print of fashionBays(room)){
