@@ -99,7 +99,7 @@ function primary(ctx){
   if(!t.together && !m.permission && t.free && !ctx.state.tension)
     return choice('ask','Ask to sit',t.counter?'Is this stool free?':'Mind if I sit with you?');
   if(m.permission==='no' || m.patience>0 || ctx.state.tension>0)return;
-  if(t.together && !m.used.has('friendly') && (m.mood==='curious' || m.mood==='wary'))return friendly;
+  if(t.together && !t.familiar && !m.used.has('friendly') && (m.mood==='curious' || m.mood==='wary'))return friendly;
   if(m.follow && !m.used.has('follow:'+m.follow[1]))return choice('follow','Follow up',m.follow[1]);
   if(t.phase && !m.used.has(key(t)))return current(t);
   if(!m.used.has('regular'))return regular;
@@ -116,6 +116,15 @@ export function tableOptions(work,ctx){
     if(m.permission==='no' || m.patience)add(apologize);
     if(t.together && !t.counter)add(leave);
   }else{
+    const answers=t.together && ctx.recent?.answers;
+    // Leave the order question on quick greet for an invited diner.
+    // The full conversation always offers both answers.
+    if(answers && m.mood==='invited')add(primary(ctx));
+    if(answers){
+      for(const [i,[line,reply]] of answers.slice(0,2).entries()){
+        add({...choice('answer'+i,'Answer them',line),reply,short:answers[2]});
+      }
+    }
     add(primary(ctx));
     if(t.phase && !m.used.has(key(t)))add(current(t));
     if(t.phase==='menu' && m.used.has(key(t)) && !m.used.has('suggest')){
@@ -172,6 +181,10 @@ function regularLine(ctx){
 
 function resolve(ctx,action,person){
   const t=ctx.table,m=t.m,id=action.id;
+  if(action.reply){
+    m.used.add('friendly');
+    return action.reply;
+  }
   if(id==='ask')return askToJoin(ctx);
   if(id==='suggest'){
     if(t.phase!=='menu' || !person.visit)return 'Too late. I already put my order in.';
@@ -209,6 +222,11 @@ function parse(options,text){
   const exact=options.all.find(o=>o.line===text);
   if(exact)return exact;
   const q=text.toLowerCase().replace(/[’']/g,'');
+  const short=q.trim().replace(/[!?.]+$/,'');
+  if(/^(?:yes|yeah|yup|yep|sure|no|nope|nah)$/.test(short)){
+    const id=short.startsWith('n')?'answer1':'answer0';
+    return options.all.find(o=>o.id===id && o.short);
+  }
   let id;
   if(/\b(?:join you|sit (?:here|down|with you)|(?:chair|seat|stool) (?:free|taken|open))\b/.test(q))id='ask';
   else if(/\b(?:regular|come here (?:often|a lot)|first time here)\b/.test(q))id='regular';

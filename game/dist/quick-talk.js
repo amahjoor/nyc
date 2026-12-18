@@ -270,7 +270,7 @@ export function rememberExchange(work,person,ctx,turn){
   const after=work.phone?.()?.relationshipFor?.(identity.key) || entry.relationship;
   turn.change=relationshipChange(state,after);
   reactToLine(person,turn);
-  person.exchange={at:now,thread:turn.thread,fan:turn.cue==='fan',topic:turn.topic,story:turn.story,beat:turn.beat,sharp:turn.sharp,change:turn.change};
+  person.exchange={at:now,answers:turn.answers,thread:turn.thread,fan:turn.cue==='fan',topic:turn.topic,story:turn.story,beat:turn.beat,sharp:turn.sharp,change:turn.change};
   if(ctx.bump)delete person.streetContact;
   work.save();
   return turn;

@@ -71,9 +71,10 @@ export function atTable(work,person,ctx){
   if(m.permission && ctx.now>m.expires && !together)m.permission=null;
   const counter=Boolean(person.spot.counterPlace);
   const busy=Boolean(person.laptop || person.reading || person.onPhone || person.tableTalk || person.phoneBreak);
-  const familiar=Boolean(ctx.state.closeness>=5 && !ctx.state.tension || person===view.companion);
+  const friend=ctx.state.closeness>=4 || person===view.companion;
+  const familiar=Boolean(friend || ctx.entry?.pastEncounter || ctx.entry?.playerName || ctx.entry?.outcome);
   const {phase,item}=course(view,person);
-  return {view,person,m,phase,item,together,counter,free,busy,familiar,bar:room.kind==='bar',
+  return {view,person,m,phase,item,together,counter,free,busy,familiar,friend,bar:room.kind==='bar',
     drink:counter && room.kind==='bar' || item?.effect==='drink' || /^drink-|^mug|^cup/.test(person.carry||'')};
 }
 
@@ -111,8 +112,8 @@ export function seatedListener(seat,focused){
 
 function welcome(ctx,asked){
   const {state,character:c,table:t}=ctx,{m}=t;
-  if(t.familiar)return 'known';
   if(state.tension>=4 || m.permission==='no' || m.patience>=3)return 'angry';
+  if(t.friend && !state.tension)return 'known';
   if(m.permission==='yes')return 'invited';
   // A counter stool is a public seat. Nobody owns the next one.
   const roll=hashOf(m.seed+'/mood/'+m.visits)%100;
@@ -121,6 +122,7 @@ function welcome(ctx,asked){
   if(!asked && open<15 && !t.counter)return 'angry';
   if(open<35)return 'private';
   if(open<65)return 'wary';
+  if(t.familiar)return 'familiar';
   if(open<90)return 'curious';
   return 'warm';
 }
@@ -136,16 +138,68 @@ export function fresh(ctx,pool,tag){
   return pool[start];
 }
 
+// Keep a question and both responses together. Only this greeting can
+// accept a short "yes" or "no", and only until the next exchange.
+const replies=new Map();
+function question(line,yes,agree,no,disagree,short=true){
+  replies.set(line,[[yes,agree],[no,disagree],short]);
+  return line;
+}
+const room=question('There you go. You got enough room?',
+  'Plenty. Thanks for making space.','Course. My bag was getting a little too comfortable.',
+  'It’s a little tight.','Yeah, whoever squeezed in this table has very short legs.');
+const well=question('How’s it going?',
+  'Finally getting a minute to myself.','Oh, I know that feeling. I took the long way here on purpose.',
+  'I’ve had better days.','I hear you. We can sit here and let the day go by for a bit.',false);
 const welcomes={
-  known:['There you are. I was just thinking about you.','You made it. Tell me everything.','Oh, my day just got better.','Hey, good to see you. How’s your week going?'],
-  invited:['There you go. You got enough room?','I’m glad you asked. Most people just pull up a chair.','You’re good there? I can scoot over.','There we go. Busy in here today.'],
-  warm:['Hey, welcome to the table. You live around here?','I was getting tired of my own company anyway.','Look at that, I’ve got company. How’s it going?','Well, hello. First time here?'],
-  curious:['Do we know each other, or are we about to?','I’m trying to place you. Do you work around here?','You meeting somebody too?','Hey, have we met? I’m terrible with faces.'],
-  wary:['Hey. Just so you know, I’m only here for a minute.','Um, hi. Are you looking for someone?','Hey. Give me a little elbow room, yeah?','Sorry, did you say something to me?'],
+  known:['There you are. I was just thinking about you.','You made it. Tell me everything.','Oh, my day just got better.',
+    question('Hey, good to see you. How’s your week going?',
+      'Got something good in the works.','Look at you trying not to smile. I can tell it’s big.',
+      'I’m hanging on by a thread.','You can call me before it gets that bad, you know.',false)],
+  familiar:['Hey, I remember you.','Oh, hey. Small city sometimes.','Oh, you again. I remember that face.',
+    'I thought I recognized you.'],
+  invited:[room,'I’m glad you asked. Most people just pull up a chair.',
+    question('You’re good there? I can scoot over.',
+      'I’m all set. Thanks.','Perfect. Elbows on your own side and we’ll be friends.',
+      'My knees are right up against the table.','Same here. It’s like flying coach.'),
+    'There we go. Busy in here today.'],
+  warm:[
+    question('Hey, welcome to the table. You live around here?',
+      'Yeah, a couple blocks away.','So we’re neighbors. I’m the one who keeps holding the door from way too far away.',
+      'No, I’m just passing through.','Take your time. Best part of this neighborhood is watching who goes by.'),
+    'I was getting tired of my own company anyway.',well,
+    question('Well, hello. First time here?',
+      'Yeah. Anything I should know?','It gets loud in here. Pick a spot where you can read lips.',
+      'No, I come here a lot.','Then how come I’ve never seen you? I practically pay rent here.')],
+  curious:[
+    question('Do we know each other, or are we about to?',
+      'We’re about to. Hi.','Well, hello. I like the confidence.',
+      'I was just looking for a seat.','And here I thought I had a familiar face.',false),
+    question('I’m trying to place you. Do you work around here?',
+      'Yeah, right down the street.','That explains it. We must cross paths about twice a day.',
+      'No, I’m off the clock and far from work.','Smart. Nobody ever popped in here to ask you to cover a shift.'),
+    question('You meeting somebody too?',
+      'Yeah. Running late, as usual.','Same. My cousin’s been two stops away for half an hour.',
+      'No, flying solo.','That’s the way to do it. Nobody to wait for.'),
+    question('Hey, have we met? I’m terrible with faces.',
+      'Maybe we’ve passed each other on the train.','Oh, that’s possible. I remember people by what they read.',
+      'No, but we can fix that.','Well, now we’ve met. That was easy.')],
+  wary:['Hey. Just so you know, I’m only here for a minute.',
+    question('Um, hi. Are you looking for someone?',
+      'Yeah, I thought you were somebody else.','Happens all the time. I’ve got a very common back of the head.',
+      'No. Mind if I take a minute here?','Okay. Just a minute.'),
+    'Hey. Give me a little elbow room, yeah?',
+    question('Sorry, did you say something to me?',
+      'Yeah. Just wanted to say hi.','Oh. Hey. Sorry, I was miles away.',
+      'No, just thinking out loud.','Okay, good. I thought I missed something.')],
   private:['Hey, I could use some quiet. Long day.','Sorry. I just need a few minutes to myself.','Nothing personal. I’m taking a little break from people.'],
   angry:['You always just sit at somebody else’s table?','Excuse me. I’m sitting here. You could’ve asked.','Do I look like I’m waiting for you?','Hey. That seat wasn’t an invitation.'],
   refused:['I just told you I wanted to sit alone.','You asked me. I said no. What was the point of asking?','Come on. We just talked about that chair.'],
-  counter:['Hey. If I’m in your way, say something.','How’s it going?','You all right there? It’s tight on this side.','Hey. I’ll give you a little room.'],
+  counter:['Hey. If I’m in your way, say something.',well,
+    question('You all right there? It’s tight on this side.',
+      'Yeah, I’ve got room.','You’re a better judge of distance than the last guy. He nearly took my eye out.',
+      'I’m balancing on about half a stool.','It’s a squeeze. First person to get up throws the whole row off.'),
+    'Hey. I’ll give you a little room.'],
 };
 export function arrivalLine(ctx){
   const t=ctx.table;if(!t?.together)return;
@@ -159,7 +213,7 @@ export function arrivalLine(ctx){
   if(m.visits && m.permission!=='no')text=intrusion?'You’re back. I still need a minute.':'Back already?';
   m.visits++;m.last=text;m.mood=mood;m.permission=null;
   if(intrusion)m.patience+=mood==='angry'?2:1;
-  return {text,sharp:intrusion,cue:intrusion?'insult':'listen',name:ctx.identity.name};
+  return {text,answers:replies.get(text),sharp:intrusion,cue:intrusion?'insult':'listen',name:ctx.identity.name};
 }
 
 export function askToJoin(ctx){

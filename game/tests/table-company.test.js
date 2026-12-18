@@ -122,3 +122,37 @@ test('a café guest waits to be visible before greeting the player and speaks on
   assert.ok(w.welcomeAtTable()?.turn.text);
   assert.ok(!w.welcomeAtTable());
 });
+
+test('guests can lead the conversation and a reply belongs only to their current question',()=>{
+  const prompts=new Set();
+  for(let i=1;i<=300;i++){
+    for(const choice of [0,1]){
+      const {w,guest,sit,ctx}=scene(i,i%4===0);
+      if(i%3===0)w.quickTurn(guest,'greet');
+      const greeting=sit();
+      if(!greeting?.answers)continue;
+      prompts.add(greeting.text);
+      const [line,reply]=greeting.answers[choice];
+      assert.ok(w.chatOptions(guest).includes(line));
+      const spoken=greeting.answers[2] && i%2 ? (choice?'Nah.':'Yeah!'):line;
+      const answer=w.spokenTurn(guest,spoken);
+      assert.equal(answer.text,reply);
+      assert.equal(answer.player,spoken);
+      assert.equal(ctx().recent.answers,undefined);
+      assert.ok(!w.chatOptions(guest).includes(line));
+      assert.ok(!w.chatOptions(guest).some(q=>q.includes('we’ve met')));
+    }
+  }
+  assert.ok(prompts.size>=11);
+});
+
+test('an acquaintance is recognized without greeting a past victim like an old friend',()=>{
+  const {w,guest,ctx,sit}=scene(16);
+  w.quickTurn(guest,'greet');
+  ctx().entry.pastEncounter='This player took your wallet.';
+  assert.ok(ctx().table.familiar);
+  assert.ok(!ctx().table.friend);
+  assert.ok(sit());
+  assert.notEqual(ctx().table.m.mood,'known');
+  assert.ok(!w.chatOptions(guest).some(q=>q.includes('we’ve met')));
+});
