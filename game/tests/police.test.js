@@ -1,3 +1,4 @@
+import {stepServiceJobs} from '../dist/facility-visits.js';
 import { drivingCity } from './fixtures/parked-cab.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -1348,4 +1349,69 @@ test('partners shoulder to shoulder beside a recessed storefront can step away a
     }
   }
   assert.fail('the patrol never reached the door');
+});
+
+test('re-entering a diner does not create an officer at the unpaid table',()=>{
+  for(const outcome of ['return','lost customer','no clerk','no patrol']){
+    const {sim,view,enter,stand,post,police}=shopFixture();
+    const spot={a:-1,b:1.38,role:'server',da:0,db:-1};
+    const [x,z]=roomPoint(view.plan,spot.a,spot.b);
+    const server=view.clerk={x,y:0,z,spot,heading:0,bold:true,look:{member:42,height:1.72}};
+    Object.assign(view.plan,{kind:'eat',staff:[spot],seats:[]});
+    view.plan.place.kind='american';
+    Object.assign(view,{actors:[server],occupied:new Set(),claims:new Map(),cleanups:[],player:sim.player});
+    if(outcome==='no clerk')server.gone=true;
+    if(outcome!=='no patrol')post(2,-11);
+    sim._random=()=>.14;
+    enter();
+    assert.ok(sim.shopping.charge(view.plan.place,17.25,()=>{}));
+    stand(0,-.02);
+    assert.ok(sim.leaveRoom());
+    assert.equal(police.officers.length,0);
+    assert.equal(sim.stars,0);
+    if(outcome==='return'){
+      enter();stand(0,4);advance(sim,11);
+      assert.equal(sim.shopping.charges(view.plan.place),17.25);
+      assert.equal(police.calls.length,0);
+      assert.equal(police.officers.length,0);
+      assert.equal(sim.stars,0);
+      continue;
+    }
+    stand(0,-23);
+    if(outcome==='no clerk'){
+      advance(sim,11);enter();stand(0,4);advance(sim,9);
+      assert.equal(police.officers.length,0);
+      assert.equal(sim.stars,0);
+      continue;
+    }
+    assert.ok(until(sim,16,()=>server.calling?.active)>0);
+    assert.equal(police.calls[0].caller,server);
+    enter();stand(-3,5);
+    assert.equal(sim.stars,0);
+    assert.equal(police.officers.length,0);
+    const patrol=police.fieldOfficers[0];
+    assert.ok(until(sim,12,()=>sim.stars>0)>1);
+    if(!patrol){
+      advance(sim,12);
+      assert.equal(police.officers.length,0);
+      assert.equal(patrols(sim).length,0);
+      continue;
+    }
+    assert.equal(police.officers.length,1);
+    const o=police.officers[0];
+    assert.equal(o.fieldActor,patrol);
+    let previous=roomLocal(view.plan,o.x,o.z);
+    assert.ok(previous.b< -9);
+    const time=until(sim,18,()=>{
+      // In the game the clerk update takes over once the caller gets
+      // back inside. They still have to walk away from the entrance.
+      stepServiceJobs(view,sim.elapsed);
+      const now=roomLocal(view.plan,o.x,o.z);
+      assert.ok(Math.hypot(now.a-previous.a,now.b-previous.b)<.15);
+      if(now.b>=0 && previous.b<0)assert.ok(Math.abs(now.a)<.5);
+      previous=now;
+      return o.room===view;
+    });
+    assert.ok(time>1,'the posted officer must walk to the doorway');
+  }
 });
