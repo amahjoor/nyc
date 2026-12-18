@@ -190,6 +190,20 @@ function swingingHair(mesh,guide,angles){
   }
 }
 
+// The uniform recipe is known before its wearer reaches the camera.
+// Resolve exactly the same shared maps as the full rig without constructing
+// a second skeleton or uploading the geometry twice.
+export function outfitMaps(built){
+  const textures=new Set();
+  for(const piece of built.pieces){
+    const material=materialFor(piece,built.look);
+    if(material.map)textures.add(material.map);
+    if(material.normalMap)textures.add(material.normalMap);
+    material.dispose();
+  }
+  return textures;
+}
+
 /**
  * Returns { mesh, bones, rig, pose(local), dispose }: a group standing at the
  * origin facing +Z. `pose` takes what body-motion.js gives: each bone's turn

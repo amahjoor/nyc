@@ -104,6 +104,22 @@ export function streetTraces(scene,roomLayer,contact){
     const trace=record(actor,sim,floor,now,useJoint?anchor.x:actor.x,useJoint?anchor.z:actor.z,.055-.003*age,true);
     if(trace)source.drops++;
   }
+  // Can be linked on the way down to street level. No draw or contact
+  // is submitted until a real mark exists.
+  function prepare(){
+    if(mesh)return mesh;
+    mesh=new InstancedMesh(spots(),new MeshStandardMaterial({vertexColors:true,roughness:.47,side:DoubleSide,
+      polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),TRACE_LIMIT);
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.name='Street traces';
+    mesh.visible=false;
+    mesh.count=0;
+    mesh.receiveShadow=true;
+    mesh.frustumCulled=false;
+    mesh.layers.enable(roomLayer);
+    scene.add(mesh);
+    return mesh;
+  }
   function update(sim,visible,people,extras,officers,down){
     const now=sim.elapsed;
     if(sim!==world || clock>now){
@@ -133,16 +149,7 @@ export function streetTraces(scene,roomLayer,contact){
       for(const [key,t] of sources)if(now-t.seen>5)sources.delete(key);
     }
     if(!traces.length)return;
-    if(!mesh){
-      mesh=new InstancedMesh(spots(),new MeshStandardMaterial({vertexColors:true,roughness:.47,side:DoubleSide,
-        polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),TRACE_LIMIT);
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-      mesh.name='Street traces';
-      mesh.receiveShadow=true;
-      mesh.frustumCulled=false;
-      mesh.layers.enable(roomLayer);
-      scene.add(mesh);
-    }
+    prepare();
     mesh.count=0;
     for(let i=traces.length-1;i>=0;i--){
       const t=traces[i],age=now-t.at,distance=Math.hypot(t.x-sim.player.x,t.z-sim.player.z);
@@ -157,5 +164,5 @@ export function streetTraces(scene,roomLayer,contact){
     mesh.visible=mesh.count>0;
     if(mesh.visible)mesh.instanceMatrix.needsUpdate=true;
   }
-  return {update};
+  return {update,prepare};
 }

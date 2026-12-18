@@ -42,6 +42,9 @@ export function createPoliceScene(scene, heightAt = () => 0) {
   const beam = new THREE.Mesh(beamShape, beamMaterial); beam.visible = false; beam.frustumCulled = false; scene.add(beam);
   const spots = [], spot = { x: 0, z: 0, y: 0, radius: SEARCHLIGHT.radius, glow: SEARCHLIGHT.glow };
   const flashMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  // The crossed blades are additive. Front and back can be drawn in
+  // the same pass without a second shader or any sorting difference.
+  flashMaterial.forceSinglePass=true;
   // The flash at a muzzle: a tongue of burning gas thrown forward and a few short spikes out to the sides, white where
   // it is hottest and fading to orange at its tips. It points along +Z, the way the shot goes, and is a hand's length long.
   const flashShape = (() => {
@@ -70,7 +73,7 @@ export function createPoliceScene(scene, heightAt = () => 0) {
   }
   const down = new THREE.Vector3(0, -1, 0), toward = new THREE.Vector3();
   return {
-    helicopter, details,
+    helicopter, details, flash:flashes[0],
     captureEquipment(){
       const rows=[];
       for(const actor of details.actors){

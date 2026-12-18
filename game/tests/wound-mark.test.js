@@ -126,3 +126,14 @@ test('moving trails share one bounded draw and leave room for settled contacts',
   assert.equal(settled,27);
   assert.equal(scene.children.length,1);
 });
+
+test('a prepared trace remains invisible and reuses its geometry at the first contact',()=>{
+  const scene=new Group(),sim={elapsed:5,player:{x:0,z:0}};
+  const traces=streetTraces(scene,2,()=>false);
+  const mesh=traces.prepare();
+  assert.equal(traces.prepare(),mesh);
+  assert.equal(mesh.count,0);assert.equal(mesh.visible,false);
+  traces.update(sim,true,[{x:1,y:0,z:1,dead:true,wounds:1}]);
+  assert.equal(scene.children.length,1);
+  assert.equal(mesh.count,1);assert.equal(mesh.visible,true);
+});

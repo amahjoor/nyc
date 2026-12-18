@@ -332,3 +332,35 @@ test('waking fades exposure back from darkness without resetting the sky or came
   assert.deepEqual(camera.position,position);
   graphics.dispose();
 });
+
+test('a street effect and a uniform do not compile or upload together, and a late image cannot block the queue',async()=>{
+  const {graphics:g,renderer}=setup(),calls=[];
+  const flash=new THREE.Mesh(),pool=new THREE.Mesh();
+  const late=new THREE.Texture(),coat=new THREE.Texture(),boot=new THREE.Texture();
+  let complete;
+  coat.image={width:1536,decode(){return new Promise(resolve=>complete=resolve);}};
+  boot.image={width:1024};
+  Object.assign(renderer,{getRenderTarget:()=>null,compile:o=>calls.push(o),initTexture:t=>calls.push(t)});
+  g.localShadows=true;
+  g.queueStreetEffects(flash,()=>pool);
+  g.queueStreetTextures([late,coat,boot,coat]);
+  g._preparePiece();
+  assert.deepEqual(calls,[flash]);
+  g._preparePiece();
+  assert.deepEqual(calls,[flash,pool]);
+  g._preparePiece();g._preparePiece();
+  assert.deepEqual(calls,[flash,pool,boot]);
+  complete();await Promise.resolve();
+  g.indoors=true;
+  g._preparePiece();
+  assert.equal(calls.length,3);
+  g.indoors=false;g._preparePiece();
+  assert.deepEqual(calls,[flash,pool,boot,coat]);
+  g.queueStreetTextures([boot,coat]);
+  g.elapsed+=23;
+  late.image={width:512};
+  g._preparePiece();
+  assert.equal(g.pendingMaps.size,0);
+  assert.equal(calls.length,4);
+  g.dispose();
+});

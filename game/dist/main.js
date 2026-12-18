@@ -82,7 +82,7 @@ import { createCityLife, manhattanCore, characterAt } from './citylife.js';
 import { createStreetSigns } from './street-signs.js';
 import { createCrowd, dress, seeded, KIT } from './crowd.js';
 import { createHumanShop } from './human-shop.js';
-import { createHumanMesh } from './human-mesh.js';
+import { createHumanMesh, outfitMaps } from './human-mesh.js';
 import {createCafeQuestions} from './cafe-questions.js';
 import { foodPreviewOptions,openFoodCounter,openInventory } from './food-counter.js';
 import { stepCounterOrder } from './facility-visits.js';
@@ -3468,6 +3468,7 @@ async function loadUniform(member,preview=false){
   try{built=await bodyShop.member(member,'near');}
   catch{uniformBuilds.delete(member);return;}
   uniformBuilds.set(member,built);
+  if(renderer.initTexture)gfx.queueStreetTextures(outfitMaps(built));
   if(preview)gfx.prepareStreetOutfit(createHumanMesh(built,built.look));
 }
 function assistDriver(body,officer){
@@ -3826,6 +3827,11 @@ function syncScene(dt,controls,fieldApproach) {
   policeScene.drawDetails(!onlineCity?.replica && started && !cityView && !aloft && !traveling, paused || mapOpen ? 0 : dt,
     {ground:groundHeight,physics:sim.streetObjects,blocked:(x,z)=>sim.isBlocked(x,z,.33),people:crowd?.people || [],player:p,waterLevel:WATER_LEVEL,
       bystanders:sim.bystanders,time:sim.elapsed,incident:sim.heat>0 ? sim.police.lastKnown : null},extras,pedestrians,sim.police);
+  if(bodyShop && renderer.initTexture && (sim.heat || sim.police.calls.length)){
+    for(const a of sim.police.fieldOfficers){
+      if(a.look && !a.ride && Math.hypot(a.x-p.x,a.z-p.z)<77)loadUniform(a.look.member);
+    }
+  }
   avatar.visible=!atmTerminal?.active && (skating||(p.mode==='walk'||cycling||openRide)&&!modelled)&&!sim.seat&&!eyeView;avatar.position.set(p.x,playerFloor,p.z);avatar.rotation.y=p.angle;
   animatePerson(avatar,Math.abs(p.speed)>.1,elapsed,Math.abs(p.speed)/3);
   pizzaShift?.simpleCarry(avatar,avatar.visible && !playerBody && p.mode==='walk');
@@ -4032,7 +4038,10 @@ function syncScene(dt,controls,fieldApproach) {
   if(onlineCity?.replica && subwayVisit)cityActors.push(...subwayVisit.actors);
   if(sharedDrivers)cityActors.push(...sharedDrivers);
   shotFigures=cityActors;
-  traces??=streetTraces(scene,ROOM_LAYER,woundContact);
+  if(!traces){
+    traces=streetTraces(scene,ROOM_LAYER,woundContact);
+    gfx.queueStreetEffects(policeScene.flash,traces.prepare);
+  }
   traces.update(sim,!traveling && !cityView && !aloft && !subwayVisit,crowd?.people,cityActors,
     onlineCity?.replica?null:sim.police.officers,onlineCity?.replica?null:sim.police.downOfficers);
   const bodies=onlineCity?.replica?onlineCity.actors:pedestrians;

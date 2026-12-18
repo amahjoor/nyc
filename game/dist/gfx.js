@@ -304,15 +304,51 @@ export class Graphics {
     this.outfit={body,pieces};
   }
 
+  queueStreetEffects(...effects) {
+    (this.effects??=[]).push(...effects);
+  }
+
+  // Geometry can be ready long before its images. Schedule at most
+  // one upload per street frame and never wait for a decode in render().
+  queueStreetTextures(textures) {
+    if(!this.renderer.initTexture)return;
+    const queue=this.pendingMaps??=new Map();
+    const seen=this.queuedMaps??=new WeakSet();
+    for(const texture of textures){
+      if(seen.has(texture))continue;
+      seen.add(texture);
+      queue.set(texture,{expires:this.elapsed+20});
+    }
+  }
+
+  _prepareTexture() {
+    for(const [map,state] of this.pendingMaps){
+      if(this.elapsed>state.expires){this.pendingMaps.delete(map);continue;}
+      if(!map.image?.width || state.decoding)continue;
+      if(map.image.decode && !state.ready){
+        state.decoding=true;
+        const ready=()=>{state.decoding=false;state.ready=true;};
+        map.image.decode().then(ready,ready);
+        return;
+      }
+      this.pendingMaps.delete(map);
+      this.renderer.initTexture(map);
+      return;
+    }
+  }
+
   _preparePiece() {
-    const pieces=this.outfit?.pieces;
-    if(!pieces?.length || this.overview || !this.localShadows || this.indoors || this.subwayInterior ||
+    const pieces=this.outfit?.pieces,effects=this.effects;
+    if((!pieces?.length && !effects?.length && !this.pendingMaps?.size) || this.overview || !this.localShadows || this.indoors || this.subwayInterior ||
         this.underwater || (this.accelerated && !this.post?.targets?.scene))return;
-    try{this.prepareLayer(pieces.pop());}
+    const entry=effects?.length ? effects.shift() : pieces?.pop();
+    try{
+      if(!entry)this._prepareTexture();
+      else this.prepareLayer(typeof entry==='function' ? entry() : entry);
+    }
     catch(error){
       // Optional warm-up must never stop a game on a limited driver.
-      pieces.length=0;
-      console.warn('Could not prepare the street wardrobe',error);
+      console.warn('Could not prepare a street material',error);
     }
   }
 
@@ -327,6 +363,7 @@ export class Graphics {
       if (renderer.isWebGLRenderer) this.sky.renderPanorama(renderer);
       if (renderer.capabilities) renderer.toneMappingExposure = Math.min(3,exposure);
       renderer.render(scene, camera);
+      this._preparePiece();
       return;
     }
     renderer.info.reset();
@@ -354,6 +391,8 @@ export class Graphics {
   }
 
   dispose() {
+    this.pendingMaps?.clear();
+    this.effects=null;
     this.outfit?.body.dispose();
     this.outfit=null;
     this.rain?.dispose();
