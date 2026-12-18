@@ -186,3 +186,19 @@ export const marketStops=[
 ].map(p=>({name:p.name,x:p.x,z:p.z,keywords:p.keywords,kind:'place',what:p.kind,
   categoryName:p.kind==='halalcart'?'Halal cart':p.kind==='pugbooth'?'Pug booth':'Street market',
   detail:p.address+' · '+p.hours}));
+
+// A search pin points to a named corner. Land on the public side of the
+// loaded serving window, with the player facing the seller. addressArrival
+// still validates space, water, cycle lanes and an onward walking route.
+export function marketDoor(pin,stands){
+  const stop=marketStops.find(p=>p.x===pin.x && p.z===pin.z);
+  if(!stop)return;
+  let nearest,best=52;
+  for(const s of stands||[]){
+    if(s.kind!==stop.what || s.kind!=='canal' && s.place.name!==stop.name)continue;
+    const d=Math.hypot(s.x-stop.x,s.z-stop.z);
+    if(d<best){nearest=s;best=d;}
+  }
+  if(!nearest)return;
+  return {...marketPoint(nearest,0,.25),nx:-nearest.nx,nz:-nearest.nz};
+}

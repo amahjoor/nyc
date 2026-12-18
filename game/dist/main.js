@@ -171,7 +171,7 @@ import { planStands, vendorOf, createStandMesh } from './stands.js';
 import { marketTrade } from './market-trade.js';
 import { pugPostcard } from './pug-postcard.js';
 import { fitPetHand } from './pug-stroke.js';
-import { marketKind, marketPoint, marketPitches, marketStops, planMarkets, selling, vendorAt } from './street-market.js';
+import { marketDoor, marketKind, marketPoint, marketPitches, marketStops, planMarkets, selling, vendorAt } from './street-market.js';
 import { createCollection, planTrash, createTrashMesh } from './trash.js';
 import { aboveTheStreet } from './aloft.js';
 import { cycleBalance, fitCyclist, placeCycle, PEDAL_PERIOD } from './cycling.js';
@@ -6112,7 +6112,7 @@ async function travel(place,recovery=null){
     let arrival;
     if(!place.boarding && !place.busExit && !place.roadPilot && !runUp && !recovery &&
       (place.mapPin || place.kind==='place' || String(place.id||'').startsWith('nycpad:'))){
-      const door=coreArrivalDoor(place)??fronts.find(f=>Math.hypot(f.place.x-place.x,f.place.z-place.z)<.8);
+      const door=marketDoor(place,standMesh?.stands)??coreArrivalDoor(place)??fronts.find(f=>Math.hypot(f.place.x-place.x,f.place.z-place.z)<.8);
       arrival={pin:place,streets:streetscape,door,search:place.name!=='Map pin'};
     }
     sim.setActiveCity({roads,buildings,missionPoints:destinationsFor(roads,target)},

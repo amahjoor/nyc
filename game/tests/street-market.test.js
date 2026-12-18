@@ -61,3 +61,14 @@ test('bus boarding, benches and the path out of the shelter take priority over a
   const [s]=planMarkets(p,[p],kerbs,[],{shelters:[shelter],stops:[{x:p.x+6,z:p.z}]},4,old);
   assert.ok(s.x<p.x-5.6);
 });
+
+test('map arrivals face the correct serving window or the first row on Canal',async()=>{
+  const {marketDoor,marketStops}=await import('../dist/street-market.js');
+  for(const stop of [marketStops[0],marketStops[1],marketStops[2]]){
+    const p=stop.what==='canal'?canalMarket[0]:stop;
+    const stand={kind:p.kind==='place'?p.what:p.kind,x:p.x,z:p.z,place:p,nx:0,nz:1,tx:1,tz:0};
+    assert.equal(marketDoor(stop,[]),undefined);
+    const door=marketDoor(stop,[stand]);
+    assert.ok(door && door.nz===-1 && door.z<stand.z);
+  }
+});
