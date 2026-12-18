@@ -209,11 +209,18 @@ test('the nearest trunk in the lane wins across cells and stops affecting traffi
   const at=(id,x,y,z)=>({id,x,y,z,radius:.321,height:5});
   const first=at('first',.34,2,24);
   objects.replace('tree',[at('far',-.6,2,27),at('below',0,-5,17),at('outside',1.5,2,19),first]);
-  const check=()=>objects.laneTree(0,13,2,0,1,16,.92);
+  const check=()=>objects.laneObstacle(0,13,2,0,1,16,.92);
   assert.deepEqual(check(),{body:first,side:-1});
   objects.replace('tree',[]);
   assert.equal(first.loaded,false);
   assert.equal(check(),null);
+  for(const kind of ['signalPole','lamp','hydrant']){
+    const post=at(kind,-.23,2,18);
+    objects.replace(kind,[post]);
+    assert.deepEqual(check(),{body:post,side:1});
+    objects.replace(kind,[]);
+    assert.equal(post.loaded,false);
+  }
 });
 
 test('ordinary traffic knocks a basket aside and slows to scrape around a mature tree', () => {

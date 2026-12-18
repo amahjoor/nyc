@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Simulation} from '../dist/simulation.js';
+
+function street({queue=1,width=10,at=12,bike=false,hired=false,hurry=false}={}){
+  const sim=new Simulation({bounds:{minX:-550,maxX:550,minZ:-550,maxZ:550},
+    roads:[{id:1,name:'Canal St',width,points:[[0,-350],[0,350]]}],buildings:[],spawn:{x:18,z:10,angle:0},missionPoints:[]});
+  const [edge,opposing]=sim._graph.edges;
+  const lane=z=>sim._lanePoint(edge,(350+z)/700);
+  const cars=Array.from({length:queue},(_,i)=>sim._makeCar('driver'+i,hired?'taxi':'sedan',lane(-i*8),0,edge));
+  for(const c of cars)Object.assign(c,{_pace:.42,hired,rideHurry:hurry,_cruise:7.7,y:0});
+  sim.cars=[...cars];
+  const actor=bike?{...lane(at),edge:{lane:{}},speed:0,heading:0,y:0}:sim._makeCar('parked','sedan',lane(at),0);
+  if(bike)sim.setWalkers([actor]);else sim.cars.push(actor);
+  sim.fitRoads(x=>Math.abs(x)<=width/2?'road':'sidewalk',1);
+  let left=0,back=0,signal=false;
+  const lead=cars[0],x=lead.x;
+  function step(seconds,check=()=>{},hz=30){
+    for(let i=0;i<seconds*hz;i++){
+      const old=cars.map(c=>[c.x,c.z,c.angle]);
+      sim.step({},1/hz);
+      for(const [j,c] of cars.entries()){
+        const [a,b,angle]=old[j];
+        assert.ok(Math.hypot(a-c.x,b-c.z)<8/hz,'no jumps');
+        assert.ok(Math.abs(Math.sin(angle-c.angle))<2.5/hz,'bounded turn rate');
+        assert.equal(sim._vehicleHit(c),null);
+        if(bike)assert.equal(sim._nearCar(actor.x,actor.z,.45,null)?.car===c,false);
+      }
+      signal||=!!lead.indicator;
+      left=Math.max(left,lead.x-x);
+      back=Math.min(back,lead.z);
+      check(lead);
+    }
+    return {back,left,signal};
+  }
+  return {sim,cars,actor,lead,edge,opposing,x,step};
+}
+
+test('a file of ordinary drivers passes a stranded cyclist or empty car and rejoins its block',()=>{
+  for(const bike of [true,false]){
+    const {cars,step,x,edge}=street({queue:3,bike});
+    const result=step(43);
+    assert.ok(result.signal && result.left>1.8);
+    for(const car of cars){
+      assert.equal(car._edge,edge);
+      assert.ok(car.z>25 && Math.abs(car.x-x)<.2);
+    }
+  }
+});
+
+test('a cab boxed in at the nose checks behind, backs up and keeps its itinerary',()=>{
+  for(const hz of [15,60]){
+    const {sim,lead,edge,step,x}=street({at:4.4,hired:true});
+    const route=lead._route;
+    const {back,signal}=step(16,undefined,hz);
+    assert.ok(back< -1.2 && back>= -4 && signal);
+    assert.ok(lead.z>30 && Math.abs(lead.x-x)<.12);
+    assert.equal(lead._edge,edge);
+    assert.equal(lead._route,route);
+    assert.equal(sim._vehicleHit(lead),null);
+  }
+});
+
+test('no reversing into a pedestrian, and no driving through an oncoming car',()=>{
+  const {sim,lead,opposing,step}=street({at:4.4,width:6.6,hired:true});
+  Object.assign(sim.player,{x:lead.x,z:-3.12});
+  assert.equal(step(6).back,0);
+  sim.player.x=18;
+  const oncoming=sim._makeCar('passing','sedan',sim._lanePoint(opposing,.435),Math.PI,opposing);
+  oncoming.speed=oncoming._cruise=9;
+  sim.cars.push(oncoming);
+  step(3,c=>assert.ok(c.z<.5));
+  step(17);
+  assert.ok(lead.z>23);
+});
+
+test('only a hurried cab uses a clear verge and it yields again if the player steps into the gap',()=>{
+  const {sim,lead,step,x}=street({width:4,hired:true,at:8});
+  step(7);
+  assert.ok(lead.z<2 && !lead._bypass);
+  lead.rideHurry=true;
+  let cut=false;
+  step(5,c=>{
+    if(!cut && c._bypass?.verge){
+      cut=true;
+      Object.assign(sim.player,{x:x+2.35,z:7.2});
+    }
+    assert.equal(sim._nearCar(sim.player.x,sim.player.z,.46,null)?.car===c,false);
+  });
+  assert.ok(cut && lead.z<5);
+  sim.player.x=18;
+  step(20);
+  assert.ok(lead.z>18 && Math.abs(lead.x-x)<.2);
+});

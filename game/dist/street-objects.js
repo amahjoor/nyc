@@ -3,6 +3,8 @@ import {furnitureModel,pushFurniture,stepFurniture} from './loose-furniture.js';
 // Local contact shapes for streamed street furniture. Dimensions are in metres.
 // Breakaway and drag values are tuned for gameplay.
 const CELL = 6;
+const roadsidePosts=new Set(['tree','hydrant','lamp','signalPole']);
+export const roadsidePost=body=>body && roadsidePosts.has(body.kind) && !body.pose;
 // No string allocation for each step. Signed cell coordinates in the
 // city fit in 16 bits, including negative blocks.
 const cellKey=(i,j)=>i*65536+j;
@@ -42,7 +44,7 @@ export class StreetObjects {
   replace(group, bodies) {
     for (const body of this.groups.get(group) || []) {
       this._index(body, false);
-      if(body.kind==='tree')body.loaded=false;
+      if(roadsidePosts.has(body.kind))body.loaded=false;
       if(this.byId.get(body.id)===body)this.byId.delete(body.id);
       if (body.pose && !body.pose.settled) {
         // Finish the movement after the mesh streams out. Drop the GPU references.
@@ -95,9 +97,9 @@ export class StreetObjects {
     return nearest;
   }
 
-  // Only immovable trunks on this road level. A bin on the same
-  // approach must not hide the tree behind it from an incoming car.
-  laneTree(x,z,y,sin,cos,range,radius){
+  // Only upright posts on this road level. A movable bin in front
+  // of a traffic signal must not hide the pole from an incoming car.
+  laneObstacle(x,z,y,sin,cos,range,radius){
     const endX=x+sin*range,endZ=z+cos*range;
     const loZ=Math.floor((Math.min(z,endZ)-radius)/CELL);
     const hiZ=Math.floor((Math.max(z,endZ)+radius)/CELL);
@@ -107,7 +109,7 @@ export class StreetObjects {
       const cell=this.grid.get(cellKey(i,j));
       if(!cell)continue;
       for(const body of cell){
-        if(body.kind!=='tree' || Math.abs(body.y-y)>1.72)continue;
+        if(!roadsidePost(body) || Math.abs(body.y-y)>1.72)continue;
         const dx=body.x-x,dz=body.z-z,along=dx*sin+dz*cos;
         if(along<=0 || along>range)continue;
         const across=dx*cos-dz*sin;
