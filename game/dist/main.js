@@ -89,6 +89,7 @@ import { stepCounterOrder } from './facility-visits.js';
 import { promptTableService } from './table-service.js';
 import { browseShop, changeClothes } from './shop-preview.js';
 import { createStreetLitter } from './street-litter.js';
+import { createStreetSites } from './street-sites.js';
 import { createStreetScans } from './street-scans.js';
 import { ownedPhone } from './core-products.js';
 import { favoriteGift } from './city-gifts.js';
@@ -568,6 +569,8 @@ function streetSurface(x,z,options) {
   const deck=roadPilot?.sampleSurface(x,z,{...options,kind:'bridge'}) ?? streetDetail?.sampleSurface(x,z,options)
     ?? (walking ? subwayStairs?.surfaceAt(x,z) : null);
   if(deck)return deck;
+  const premises=sim?.sites?.surfaceAt(x,z,options);
+  if(premises)return premises;
   const skateFloor=walking && skateParks?.surfaceAt(x,z);
   if(skateFloor)return skateFloor;
   const courtFloor=walking && sportsCourts?.surfaceAt(x,z);
@@ -771,7 +774,7 @@ function phoneCameraActive(){return phone?.open && phone.screen==='camera';}
 // Trying clothes on in a shop. `tryOnLook` is the design the player's body is drawn with while a piece is being looked
 // at (their own with that piece in it), or null. `fitting` is the camera's part in it, `{slot, turn, fresh}`: which part
 // of them is being chosen, how far round them the camera has been turned, and whether it has only just come round.
-let tryOnLook=null, fitting=null, streetLitter=null, streetScans=null;
+let tryOnLook=null, fitting=null, streetLitter=null, streetScans=null, streetSites=null;
 // For each part: how high on the body the camera looks (a share of their height), how far back it stands (the same), and
 // how much it rises for each metre it stands back.
 const FITTING={top:[.68,.8,.06],bottom:[.32,.95,.08],shoes:[.07,.5,.4],bag:[.6,.85,.06]};
@@ -1545,6 +1548,9 @@ function action(name,event) {
   if(name==='skate'){if(!mapOpen&&sim.toggleSkateboard()){input.skating=sim.player.mode==='skate';headAnchor=undefined;snapChase=true;}return;}
   if(name==='cash'){hud.showStatus(sim.cash,null,phoneBank.checking/100);return;}
   if(name==='interact' && sim.player.mode==='bike' && event?.code==='KeyE' && !tripAction(sim) && !sim.canDropPaper()){action('horn');return;}
+  if(name==='interact' && !tripAction(sim) && sim.sites.interact()){
+    saveProgress('Parking');return;
+  }
   if(name==='interact' && sim.player.mode==='drive' && event && !tripAction(sim) && !sim.canDropPaper()){action('horn',event);return;}
   if(['vehicle','interact','boardCab','takeCab'].includes(name)){
     const vehicleOnly=name!=='interact', resolving=name==='boardCab' || name==='takeCab';
@@ -2236,7 +2242,7 @@ function createMissionMarker() {
 // Cars parked at the kerb around the player. About seven spaces in ten are
 // taken, always the same ones, so a street looks the same on every visit.
 const PARKED_RANGE=150, PARKED_LIMIT=130, PARKED_SHARE=.72;
-let parkedAt=null, parkedSource=null, parkedCount=0, parkingInput=null, parkingRevision=-1, cycleParking=[];
+let parkedAt=null, parkedSource=null, garageSpaces=null, parkedCount=0, parkingInput=null, parkingRevision=-1, cycleParking=[];
 function availableKerbParking() {
   let spaces=streetscape?.parking()||noStreetFurniture;
   if(buses && streetscape){
@@ -2256,13 +2262,15 @@ function refreshParkedCars() {
   const spaces=availableKerbParking(), p=sim.player;
   // Travel and recovery reseed the simulation's cars; notice and park again.
   if(parkedCount&&!sim.cars.some(car=>car._kerb))parkedAt=null;
-  if(spaces===parkedSource&&parkedAt&&Math.hypot(p.x-parkedAt.x,p.z-parkedAt.z)<16)return;
+  if(spaces===parkedSource&&garageSpaces===sim.sites.spaces&&parkedAt&&Math.hypot(p.x-parkedAt.x,p.z-parkedAt.z)<16)return;
+  garageSpaces=sim.sites.spaces;
   parkedSource=spaces;parkedAt={x:p.x,z:p.z};
   const near=[];
   for(const space of spaces){
-    if(space.fill>=PARKED_SHARE)continue;
+    if(space.fill>=PARKED_SHARE || sim.sites.driveway(space))continue;
     const d=Math.hypot(space.x-p.x,space.z-p.z);if(d<PARKED_RANGE)near.push([d,space]);
   }
+  for(const space of garageSpaces)if(space.fill<PARKED_SHARE)near.push([Math.hypot(space.x-p.x,space.z-p.z),space]);
   near.sort((a,b)=>a[0]-b[0]);
   parkedCount=sim.syncParkedCars(near.slice(0,PARKED_LIMIT).map(entry=>entry[1]));
 }
@@ -4604,6 +4612,7 @@ function updateCamera(dt,roomTilt) {
 function interactionPrompt() {
   const p=sim.player, trip=tripAction(sim);
   const interact=touch=>({touch}), vehicle=touch=>({key:'F',touch});
+  if(sim.sites.visit()?.car)return interact('PAY');
   const route=sim.escapePrompt();
   if(route)return interact(sim.escapeGuide?'STOP':route==='Climb down'?'DOWN':'UP');
   const harbor=sim.ferry?.prompt();
@@ -4969,7 +4978,7 @@ function frame(now) {
   const closeLights=streetGlow.update(routePlanner?.streetGrid,camera,lit,overhead?viewHeight:0,
     gfx.state.lightsOn,renderer.domElement?.height||viewportHeight);
   streetLife.update(lit,{lights:gfx.state.lightsOn*closeLights,cars:sim.cars,overview:!streetVisible,
-    rooms:storefronts?.rooms,player:sim.player,
+    rooms:storefronts?.rooms,player:sim.player,sites:sim.sites,
     spots:signSpill.length ? policeScene.spots.concat(signSpill) : policeScene.spots});
   if(!enclosed)streetLife.submit(streetCamera,gfx.state.keyDirection);
   const birdsOut=started&&!cityView&&!aloft&&!traveling&&!switchShot.active&&!sim.room&&!subwayVisit&&!immersed&&gfx.state.sunElevation>-2;
@@ -5336,6 +5345,8 @@ function frame(now) {
     }
     const kitchen=pizzaShift?.prompt();
     if(kitchen && !tripAction(sim))hint='E · '+kitchen.label+(kitchen.op==='clock'?'   G · Order food':'');
+    const parking=sim.sites.visit();
+    if(parking && !tripAction(sim))hint=parking.hint;
     const escape=sim.escapePrompt();
     if(escape){
       hint='E · '+escape;
@@ -5397,6 +5408,8 @@ function frame(now) {
   if(work && work.now()>=work.nextReopening)work.updateClosures();
   // Keep the last furnished street ready. Do not stream a new block of
   // shops around a private hallway while its walls fill the frame.
+  (streetSites||=createStreetSites(scene,sim,pavingHeight)).update(fronts,lit,
+    Boolean(viewOverride)||started&&!cityView&&!aerialView&&!subwayVisit&&!aloft,landscapeRevision+laneSurfaceRevision);
   if(tunnelTime<=4 && (!enclosed || !sim.doorway.privateRoom)){
     storefronts?.update(fronts,lit,gfx.hours,Boolean(viewOverride)||started&&!cityView&&!aerialView,
       landscapeRevision+laneSurfaceRevision,work?.closureRevision,sim.player.mode==='walk'?sim.player:null);
@@ -5409,7 +5422,7 @@ function frame(now) {
   const flashed=sim.cameraFlash&&sim.elapsed-sim.cameraFlash.at<.11;
   if(flashed!==cameraFlashing){cameraFlashing=flashed;$('world').style.filter=flashed?'brightness(2.2)':'';}
   props.group.visible=crowd.mesh.visible&&!streetHidden;
-  if(props.group.visible&&!aloft)props.update(streetscape?.walks()||noStreetFurniture,lit,signs.poles,bikeRows,cycleRoutes);
+  if(props.group.visible&&!aloft)props.update(streetscape?.walks()||noStreetFurniture,lit,signs.poles,bikeRows,cycleRoutes,sim.sites);
   setVehicleLamps(gfx.state.lightsOn);
   openShowroom(storefronts?.landmark,shared,subwayStairs?.openings);
   const furnishedRooms=storefronts?.rooms;
@@ -5421,7 +5434,7 @@ function frame(now) {
   if(aloft)for(const thing of [crowd?.mesh,signs?.group,props?.group,subwayStairs?.group,busStops?.group,shedMesh?.mesh,diningMesh?.mesh,standMesh?.mesh,bikeDocks?.group,trashMesh?.mesh])if(thing)thing.visible=false;
   if(figures)figures.group.visible=crowd.mesh.visible;
   streetLife.updateContacts(lit,{enabled:streetVisible&&!shotIsHigh(),roomOnly:enclosed?sim.doorway:null,
-    cars:sim.cars,buses:subwayVisit?undefined:streetBuses?.roadBuses,
+    cars:sim.cars,pendingModels:parkedCars?.pendingModels,buses:subwayVisit?undefined:streetBuses?.roadBuses,
     people:crowd.mesh.visible?crowd.people:[],rooms:storefronts?.rooms,posedJoint:figures?.posedJoint,
     cycles:bikeTraffic?.bicycles,docked:bikeDocks?.available,rental:sim.bike,hydrants:props.hydrants,baskets:props.bases,
     patio:diningMesh?.mesh.visible?diningMesh.contacts:[],
@@ -6003,7 +6016,8 @@ async function boot() {
     nearWater:water.isTidal,hour:()=>gfx.hours,
   });
   cityBirds=createCityBirds({scene,heightAt:groundHeight,openWater:water.isNavigable,onTakeoff:at=>audio.wingbeats(at),onCall:(family,at)=>audio.effect(family,at,family==='gull'?.48:.4,family==='gull'?105:31,true)});
-  streetLife=createStreetLife({scene,renderer,physics:sim.streetObjects,getLamps:()=>streetscape?.lamps()||noStreetFurniture,getTrees:()=>streetscape?.trees()||noStreetFurniture});
+  streetLife=createStreetLife({scene,renderer,physics:sim.streetObjects,getLamps:()=>streetscape?.lamps()||noStreetFurniture,getTrees:()=>streetscape?.trees()||noStreetFurniture,
+    kerbHeight:(x,z)=>streetscape?.surfaceAt(x,z)==='sidewalk' && !footprints.at(x,z)?pavingHeight(x,z):null});
   parkedCars=createParkedCars({capacity:PARKED_LIMIT+8,library:vehicleMeshes});scene.add(parkedCars.group);
   distantTraffic=createDistantTraffic({library:vehicleMeshes});scene.add(distantTraffic.group);
   let phoneControlBeforeMenu;
@@ -6052,6 +6066,7 @@ async function boot() {
   work.outsideWeather=()=>({rain:gfx.wetness});
   work.exchangeEnded=(person,turn)=>hud.exchange(sim,person,{...turn,player:null},audio,PLAYER_LOOK);
   work.socialReaction=respondToPlayer;
+  sim.sites.minutes=()=>work.record.tradingDay*1440+work.record.businessMinute;
   ownership=new Ownership(sim,{day:()=>work.record.tradingDay,save:saveProgress});
   propertyLife=createPropertyLife({sim,keys:ownership,scene,ground:groundHeight,vehicles:vehicleMeshes,prepareLayer:mesh=>gfx.prepareLayer(mesh),menu:()=>interaction,notice:announce,arrange:arrangeHome,
     dealerFront:item=>solveFrontages([{...item,kind:'dealer'}],footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z)))[0],

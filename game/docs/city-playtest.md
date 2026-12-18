@@ -27,7 +27,8 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Watch an officer checking traffic. Their gaze, hands and attention should move with the work.
 - [x] Park next to a post and approach the door. Check for a restricted opening or another safe way in. Try a complete vehicle arrest, from a stop and a chance to comply through getting out and being cuffed.
 - [x] Match a booked taxi's name and portrait to the person behind the wheel. Get in, listen for the driver's question and choose a destination, including the map pin, without reopening the phone.
-- [ ] Drive into a mapped parking garage, leave a car, return to it, settle the fee and exit. Check what happens when someone tries to leave without paying.
+- [x] Drive into the garage at 258–262 Lafayette Street at low speed. Take the straight bay, use **F** to get out, return to the same car and stop short of the arm. **E** pays at the reader in the car or on foot. Watch the balance, arm and ticket through the exit. Try an unpaid crossing and a second visit with too little money. Check the narrow driveway on Mott and the turn from inside 111 Varick.
+  The layouts fit the mapped lots, with one shared floor for duplicate listings. Short or obstructed lots can keep their street frontage. Prices are in-game borough bands inspired by [NYC DOT municipal garages](https://www.nyc.gov/html/dot/html/motorist/parkinglist.shtml). An owned car keeps its ticket and bay in Autos. Payment buys 20 city minutes to leave.
 - [x] Drive along a flat street, downhill, under a bridge and past traffic. Watch the camera for jolts while driving, looking around and aiming.
 - [ ] Find different convertibles in traffic. Check the open roof, glass, seated occupants, doors and camera in each.
 - [ ] Aim and fire from a car while steering. Check the view, bodywork, other occupants, hits and police response.
