@@ -104,8 +104,10 @@ The [city fleet overview](https://home4.nyc.gov/assets/dcas/downloads/pdf/fleet/
 - [x] Press **E** at track level to climb back onto the platform. Try walking into the ledge and the yellow rungs at both ends. Check that **G** continues toward the street and a stopped train stays solid.
 - [x] In first and third person, watch a train arrive from either direction at Prince Street. Look for a route marker, white headlights and red tail lights. On impact the camera pulls back for the roll and keeps the player in frame on the ground. The cab takes inspiration from [Antenna Design’s R211](https://www.antennadesign.com/work/transit/r211-subway-car).
 - [x] Listen for acceleration, coasting, braking and doors. Browser audio check with a shortened PATH approach, one leg and terminal hold, plus tests for both announcement banks, pauses, late loads and missing audio. Try longer rides to check station pronunciation.
-- [ ] Visit several stations and ride a few lines. Look for musicians, short performances and people asking for change. Try tipping and walking past.
+- [x] During the day, try 34 St–Herald Sq, Jackson Heights or Union Square and listen from the stairs. Look for **City Sessions** banners. The steel pan and bucket kit play original pieces. At noon on the first timetable day, the D and M at Herald Square have different passengers on the Coney Island and Middle Village trips. Look for a juggling act during the ride or a passenger asking for change. Face them and press **E** to offer a dollar in cash or walk past. Check that the station music fades with distance and that the previous act stays at the platform.
 - [ ] Bail from a skateboard. Walk up to the loose board and recover it without accidentally getting back on.
+
+The booking mix draws on [MTA Music’s performing arts program](https://www.mta.info/agency/arts-design/music). The in-game performers, songs and schedules are original. The car acts are separate from the station series.
 
 ## Shopping and phones
 

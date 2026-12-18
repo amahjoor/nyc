@@ -121,6 +121,7 @@ import { createConversationCamera } from './conversation-camera.js';
 import { castWalkStyle, patrolAppearance, OFFICERS } from './human-cast.js';
 import { carriedItems,createFoodHand,createContainerTosses } from './carried-items.js';
 import {fitPlayerBite} from './dining-motion.js';
+import {fitSubwayTip} from './subway-tip.js';
 import {fitFareTap} from './fare-tap.js';
 import {fitPurchase} from './gift-motion.js';
 import {carryPizzaBox} from './box-motion.js';
@@ -2857,8 +2858,11 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     const item=fitPurchase(playerBody.rig,playerFitted,carry,sim.elapsed,Boolean(seat),playerBody.meshes);
     playerItems.add(carry,item.position,0,item.rotation);
   }
-  if(walking && subwayVisit?.journey.tap && !phoneHand?.amount && !carry)
-    fitFareTap(playerBody.rig,playerFitted,subwayVisit.journey,p,playerItems);
+  if(walking && subwayVisit && !phoneHand?.amount && !carry){
+    const j=subwayVisit.journey;
+    if(j.gift)fitSubwayTip(playerBody.rig,playerFitted,j,p,playerItems);
+    else if(j.tap)fitFareTap(playerBody.rig,playerFitted,j,p,playerItems);
+  }
   let jaw;
   if(bite){
     mesh.updateMatrix();

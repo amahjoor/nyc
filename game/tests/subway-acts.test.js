@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {Matrix4} from '../dist/vendor/three.module.min.js';
+import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
 import {createSubway} from '../dist/subway.js';
 import {Simulation} from '../dist/simulation.js';
 import {figureOf} from '../dist/crowd.js';
@@ -9,6 +9,7 @@ import {platformAt,worldPoint} from '../dist/subway-space.js';
 import {platformAct,carAct,stepAct,nearbyLine,offer,tip} from '../dist/subway-acts.js';
 import {subwayScore} from '../dist/subway-score.js';
 import {fitSubwayAct,cascade} from '../dist/subway-motion.js';
+import {fitSubwayTip,tipAt,tipDuration} from '../dist/subway-tip.js';
 import {handProbe} from './hand-probe.js';
 
 const network=createSubway(JSON.parse(readFileSync(new URL('../dist/transit.json',import.meta.url))));
@@ -74,6 +75,7 @@ test('a musician keeps their spot and outfit, leaves the aisle open and accepts 
   visit.interact();
   assert.equal(sim.cash,9);
   assert.deepEqual(payments,['Subway tip']);
+  assert.ok(j.gift && j.gift.actor===actor);
   assert.equal(dialogue[0],actor.act.thanks);
   tip(actor,sim);
   assert.equal(sim.cash,9);
@@ -111,6 +113,37 @@ test('the act on board speaks once, clears the opening and packs up before the d
       assert.equal(sim.cash,0);
       assert.equal(offer(guest,j,sim,-Math.PI/2),null);
     }
+  }
+});
+
+test('a released tip follows its target even as the train turns and the giver steps away',()=>{
+  const sample=handProbe('idle',null)(7019);
+  const guests=network.table.departures(stop('D17'),noon).map(carAct).filter(Boolean);
+  for(const actor of [platformAct(stop('D17'),noon),...guests]){
+    const j={x:actor.localX+(actor.aboard?1:-1.7),z:actor.localZ,gift:{actor,t:0,angle:.49}};
+    const p={angle:.49+actor.localHeading+Math.PI};
+    let placed=null;
+    const items={add(id,v,yaw,q){
+      assert.equal(id,'cash');
+      placed=new Vector3(.044,0,-.017).applyQuaternion(q).add(v);
+    }};
+    const run=t=>{
+      j.gift.t=t;placed=null;
+      sample(t,new Matrix4(),(rig,pose)=>fitSubwayTip(rig,pose,j,p,items),()=>{});
+    };
+    run(.39);
+    assert.ok(placed?.y>.87 && placed.z>.17);
+    run(.466);
+    assert.ok(j.gift.from);
+    j.gift.angle+=.71;p.angle+=1.12;j.z+=.33;
+    const end=tipDuration(actor.act.kind);
+    run(end-.000001);
+    const [x,y,z]=tipAt(actor.act),a=actor.localHeading;
+    const target=new Vector3(actor.localX-j.x+x*Math.cos(a)+z*Math.sin(a),y,actor.localZ-j.z-x*Math.sin(a)+z*Math.cos(a));
+    target.applyAxisAngle(new Vector3(0,1,0),j.gift.angle-p.angle);
+    assert.ok(placed.distanceTo(target)<.0001);
+    run(end);
+    assert.equal(placed,null);
   }
 });
 

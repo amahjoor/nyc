@@ -75,7 +75,7 @@ function inReach(actor,j,extra=0){
 
 export function offer(actor,j,sim,heading){
   if(!inReach(actor,j) || sim.ending || sim.seat || sim.player.move || sim.player.reaction ||
-      !sim.player.grounded || actor.act.tipped)return null;
+      sim.player.armed || sim.player.carry || !sim.player.grounded || actor.act.tipped)return null;
   const x=actor.localX-j.x,z=actor.localZ-j.z;
   if(x*Math.sin(heading)+z*Math.cos(heading)<.56*Math.hypot(x,z))return null;
   return actor.act.kind==='change'?'Give $1':'Tip $1';
@@ -91,6 +91,7 @@ export function tip(actor,sim,pay,reply){
   act.tipped=true;act.ack=3.51;
   pay?.(label);
   reply?.(actor,act.thanks);
+  return true;
 }
 
 export function nearbyLine(actor,j){

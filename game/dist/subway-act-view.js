@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {builder} from './metalwork.js';
 import {PAN_FRONT,PAN_ROWS,PAILS,drumPoint,malletAt} from './subway-score.js';
+import {tipAt,tipDuration} from './subway-tip.js';
 import {cascade,cupAt} from './subway-motion.js';
 
 const steel=0x9eacb1,rim=0xdce2df,black=0x202430,brass=0xd89a3d;
@@ -150,6 +151,11 @@ function setup(parent,kind,material,fittings){
       }
     };
   }else if(kind==='juggle'){
+    // An upturned cap at the unused door keeps the aisle clear.
+    m.turn([[.02,.002],[.089,.021],[.122,.116],[.113,.119],[.106,.108],[.071,.024],[0,.021]],0x243c59,0,24,[.241,0,.276]);
+    m.add(new THREE.SphereGeometry(.1,12,8).scale(.87,.079,1.1).translate(.241,.109,.421),0x213e63);
+    m.turn([[.122,.093],[.124,.114],[.112,.122],[.107,.115]],cream,0,24,[.241,0,.276]);
+    freshMesh(group,m.geometry(),material,'Tip cap');
     const balls=[0xf9442f,0x2197ff,0xffd120].map((tone,i)=>{
       const ball=builder();
       ball.add(new THREE.SphereGeometry(.036,14,10),tone);
@@ -167,10 +173,15 @@ function setup(parent,kind,material,fittings){
     m.turn([[0,-.059],[.031,-.059],[.045,.072],[.041,.074],[.027,-.016],[0,-.016]],cream,0,20);
     m.turn([[.034,-.032],[.039,.002],[.041,.028]],0xb07b4e,0,20);
     m.turn([[.042,.066],[.047,.069],[.046,.073],[.041,.074]],rim,0,20);
-    m.box(.012,.041,0,.052,.011,.076,0x82a77d,0,.97,.057);
     const cup=freshMesh(group,m.geometry(),material,'Paper cup');
     step=a=>cup.position.fromArray(cupAt(a));
   }
+  const note=builder();
+  note.box(0,0,0,.15,.002,.065,0x7f9c73);
+  note.box(0,.0014,0,.137,.001,.052,0xc1cca5);
+  note.rod([0,.001,0],[0,.003,0],.014,0x678a6a,0,.014,10,true);
+  const gift=freshMesh(group,note.geometry(),material,'One dollar');
+  gift.rotation.set(.037,.62,kind==='change'?1.45:.032);
   let current;
   return {group,pose(actor){
     const a=actor.act;
@@ -181,6 +192,8 @@ function setup(parent,kind,material,fittings){
       book?.(a);
     }
     step(a);
+    gift.visible=a.tipped && a.ack<=3.51-tipDuration(a.kind);
+    if(gift.visible)gift.position.fromArray(tipAt(a));
   }};
 }
 

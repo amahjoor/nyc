@@ -184,7 +184,12 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     if(sim.player.move?.platformPull)return;
     if(j.onTrack){guide.start(true);return;}
     if(sim.seat?.subway){sim.stand();return;}
-    if(tipAction()){tip(riders.guest(j.aboard),sim,pay,reply);return;}
+    if(j.gift)return;
+    if(tipAction()){
+      const actor=riders.guest(j.aboard);
+      if(tip(actor,sim,pay,reply))j.gift={actor,t:0,angle:(j.aboard?carFrame:platformFrame).angle};
+      return;
+    }
     const seat=seatHere();
     if(seat){takeTransitSeat(sim,j,j.aboard?carFrame:platformFrame,seat,'subway');return;}
     if(transfer && j.z>=2){chooseTrain();return;}
@@ -244,6 +249,10 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     }
     const visibleStation=leg && platformFrame===leg.to?leg.station:j.station;
     riders.step(j,visibleStation,dt);
+    if(j.gift){
+      j.gift.t+=dt;j.gift.angle=(j.aboard?carFrame:platformFrame).angle;
+      if(j.gift.t>=1.075 || j.gift.actor!==riders.guest(j.aboard) || p.reaction)j.gift=null;
+    }
     if(sim.seat?.subway){
       const frame=j.aboard?carFrame:platformFrame;
       const turn=turnBetween(before.frame.angle,frame.angle);
@@ -346,6 +355,9 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       j.phase==='departing'?name+' · Departing':j.phase==='waiting'?name+' · '+clockTime(train.time):j.phase==='dwell'?(j.aboard?j.platform.name+' · ':name+' · ')+'Train at platform':
       j.station.routes+' · '+clockTime(j.now);
     detail.textContent=state;
+    if(j.gift){
+      prompt.textContent=j.gift.actor.act.kind==='change'?'Gave $1':'Tipped $1';return;
+    }
     if(towardFare){
       prompt.textContent='Walking to fare control · Move or E to stop';
       return;
