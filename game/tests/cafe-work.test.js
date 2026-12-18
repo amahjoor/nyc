@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cafeDraft,drafts,keyPressure,keys} from '../dist/cafe-draft.js';
+import {cafeDraft,deskSession,drafts,keyPressure,keys} from '../dist/cafe-draft.js';
 import {drinkAtSeat} from '../dist/service-timing.js';
 import {tableSip} from '../dist/drink-motion.js';
 import {roomLocal} from '../dist/room.js';
@@ -139,4 +139,22 @@ test('opposite guests share a table and leave guests across an aisle alone',()=>
     if(new Set(guests.map(g=>g.diningTable)).size>1)otherTables++;
   }
   assert.ok(turns>300 && otherTables>180);
+});
+
+test('an interrupted typist finishes the sip, looks up, then resumes the exact draft',()=>{
+  for(const fps of [20,60,120]){
+    const mark={interval:11,duration:2,offset:0},desk={index:2};
+    let state=deskSession(desk,mark,.1,false);
+    for(let i=1;i<=4*fps;i++)state=deskSession(desk,mark,.1+i/fps,true);
+    assert.equal(state.draft.listening,1);
+    assert.ok(state.clock>=2 && state.clock<2.06);
+    assert.ok(!tableSip(mark,state.clock));
+    const page=state.draft.screen.slice();
+    state=deskSession(desk,mark,45,true);
+    assert.deepEqual(state.draft.screen,page);
+    assert.equal(state.draft.pressed,null);
+    for(let i=1;i<=fps;i++)state=deskSession(desk,mark,45+i/fps,false);
+    assert.ok(state.clock>2.5 && state.clock<2.7);
+    assert.equal(state.draft.listening,0);
+  }
 });

@@ -80,3 +80,31 @@ export function cafeDraft(desk,mark,time){
   const screen=[page,index+(blink?.5:0),stroke?.key.id??-1,depth];
   return {time:t,age,amount,touch,drag,review,screen,draft,stroke,pressed:before};
 }
+
+// Finish a sip before turning, then leave the cursor on the same
+// sentence through the conversation. Ease back into the typing pose
+// before the next keystroke instead of skipping ahead by a whole page.
+const pauses=new WeakMap();
+export function deskSession(desk,mark,time,talking){
+  let state=pauses.get(desk);
+  if(!state || state.mark!==mark || time<state.time){
+    state={time,mark,held:0,turn:0};
+    pauses.set(desk,state);
+  }
+  const dt=time-state.time;
+  const elapsed=sipElapsed(mark,state.time-state.held);
+  const look=!!talking && elapsed>=mark.duration;
+  if(look || state.turn>0)state.held+=dt;
+  state.time=time;
+  state.turn=Math.max(0,Math.min(1,state.turn+dt*(look?3:-2.5)));
+  const clock=time-state.held;
+  const draft=cafeDraft(desk,mark,clock);
+  draft.listening=ease(state.turn);
+  const weight=1-draft.listening;
+  if(weight<1){
+    draft.amount*=weight;
+    draft.screen[3]*=weight;
+    draft.pressed=null;
+  }
+  return {clock,draft};
+}

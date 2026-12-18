@@ -31,7 +31,7 @@ import {fitWheelWork} from './wheel-motion.js';
 import {fitBrowsing} from './browse-motion.js';
 import {fitStockPick} from './stock-motion.js';
 import {fitPianist} from './piano-motion.js';
-import {cafeDraft} from './cafe-draft.js';
+import {deskSession} from './cafe-draft.js';
 import {fitTyping} from './cafe-typing.js';
 import {fitReader} from './reading-motion.js';
 import {fitOrderPad} from './order-pad.js';
@@ -680,11 +680,12 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       // The shared walking pose only has a left grip. Keep this order
       // fitted on both meshes, from the barista's pass to the first sip.
       const fitCup=distance<NEAR || actor?.visit?.cupRight!=null || actor?.serviceOwner?.cupRight!=null;
-      const drinking=placed && fitCup && sheetSeats[clip] && entry.rig?.lips &&
-        fallCount<capacity && tableSip(mark,dailyTime,actor.visit?.task);
       const desk=placed && actor.laptop;
-      const draft=desk && cafeDraft(desk,mark,dailyTime);
-      const typing=draft && distance<NEAR && sheetSeats[clip] && entry.rig && !actor.suspendCarry;
+      const session=desk && deskSession(desk,mark,dailyTime,actor.talkingTo || speechPartner?.(actor));
+      const draft=session?.draft,listening=(draft?.listening||0)>.03;
+      const drinking=placed && fitCup && sheetSeats[clip] && entry.rig?.lips &&
+        fallCount<capacity && tableSip(mark,session?.clock??dailyTime,actor.visit?.task);
+      const typing=draft && draft.listening<1 && distance<NEAR && sheetSeats[clip] && entry.rig && !actor.suspendCarry;
       if(desk){
         props.add('cafeLaptop',point.set(desk.x,desk.y,desk.z),desk.heading,null,null,null,draft.screen);
         if(room>=0)counterShade(room,point,.148);
@@ -775,7 +776,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const company=clip==='walk' && distance<10?walkingCompany(actor):null;
       const turn=actor?.cafeQuestion;
       const answering=turn && (turn.reading || turn.patio && turn.reading==null);
-      const social=actor && !responder && !answering && !desk && distance<10 && entry.rig && !reaction && !working && !cutting && !browsing &&
+      const social=actor && !responder && !answering && (!desk || listening) && distance<10 && entry.rig && !reaction && !working && !cutting && !browsing &&
         !customer && !trial && !fitting && !exchanging && !examine && !notes && !playing && !arranging && !keying && !pressing && !seatedTask && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip] || company)?
         conversation.cue(actor,member,room,words || (beat?.answering && !beat.mood && [.24]),beat?.target || speechPartner?.(actor),company):null;
       const limp=!reaction && actor?.limp && entry.rig && distance<36 && !actor.sitting ? actor.limp : 0;
@@ -1083,7 +1084,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
         if((room>=0 || mark?.patio || actor?.patioStop) && room===currentRoom){
-          if((typing || drinking) && distance<7 && !serving)tableSound?.(actor,placed,drinking,draft,dailyTime);
+          if((typing || drinking) && distance<7 && !serving)tableSound?.(actor,placed,drinking,listening?null:draft,dailyTime);
           if(phone && check.mode==='text' && distance<4)handsetSound?.(actor,check,dailyTime);
         }
         if((serving || phone || typing) && room>=0)counterHands(room,entry.rig,world,matrix);
@@ -1107,7 +1108,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const marks=actor?.wound?markCode(actor.wound):actor?.wounds?1:0;
       to.anim.setW(at,room+(raised?.5:0)+marks/MARK_SCALE);
       let attention=0,gaze=null;
-      if(actor && entry.rig && distance<13 && !typing && !ride && !trial && !fitting && !bite && !customer && !working && !notes && !cutting && !reaction && !soccerGrip && !hands && (!hurrying || actor.eyesOn)){
+      if(actor && entry.rig && distance<13 && (!typing || listening) && !ride && !trial && !fitting && !bite && !customer && !working && !notes && !cutting && !reaction && !soccerGrip && !hands && (!hurrying || actor.eyesOn)){
         let aim=glances.pose(actor,member,clip,x,y,z,heading,height||entry.height,room,social,rest);
         gaze=deviceGaze||aim;
         attention=gaze?.attention||0;

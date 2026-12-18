@@ -128,7 +128,7 @@ export function fitTyping(rig,pose,desk,matrix,frame,drink){
     const {wrist,q,digits}=type(rig,side,scale,frame);
     const target=wrist.clone().divideScalar(scale).add(origin);
     reachHand(rig,pose,chain,side,'piano_ready',q,target,{
-      offset:[0,0,0],rotations:digits,pole:new Vector3(side==='l'?.924:-.924,-.657,-.279)
+      offset:[0,0,0],rotations:digits,amount:1-(frame.listening||0),pole:new Vector3(side==='l'?.924:-.924,-.657,-.279)
     });
   };
   if(!drink){hand('l');hand('r');return;}
