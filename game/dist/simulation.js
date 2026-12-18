@@ -535,7 +535,10 @@ export class Simulation {
   }
 
   /** People in the roadway, as { x, z }. Traffic slows and stops for them. */
-  setWalkers(walkers = [], people = walkers) { this._walkers = walkers; this._people = people; }
+  setWalkers(walkers = [], people = walkers) {
+    this._crossers = this._walkers = walkers;
+    this._people = people;
+  }
 
   setRoadBuses(buses) { this._roadBuses = buses; }
 
@@ -2319,6 +2322,13 @@ export class Simulation {
     if(!this.ferry?.ride)this.distanceTravelled += distance(before, this.player);
     this._trafficTimer = (this._trafficTimer || 0) - dt;
     if (!this.onlineReplica && this._trafficTimer <= 0) { this._trafficTimer = .5; this._balanceTraffic(); }
+    // Field crews cross live lanes outside marked crossings. Include
+    // their current positions even on ticks between crowd updates.
+    const crews=this.police.responders.people;
+    if(crews.length || this._crewCrossing){
+      this._crewCrossing=crews.length>0;
+      this._walkers=crews.length?(this._crossers||[]).concat(crews.filter(a=>!a.room && !a.boarded && !a.dead)):this._crossers;
+    }
     // In the standalone simulation, cars can move walkers within the
     // fleet loop. Only buffer walkers advanced by the crowd between ticks.
     const drivers=this.cars.length>=32 ? (this._neighbours??=new TrafficNeighbours())

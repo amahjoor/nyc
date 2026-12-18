@@ -1,6 +1,7 @@
 import {roomLocal,roomPoint} from './room.js';
 import {shopAisle,turnInPlace} from './room-walk.js';
 import {followFloor} from './character-physics.js';
+import {waitForTraffic} from './vehicle-path.js';
 import {canStepOver} from './pedestrian-motion.js';
 
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -49,11 +50,14 @@ export function pose(actor,clip,dt,face=null) {
   }
   actor.time+=dt;
   actor.fade=Math.max(0,(actor.fade||0)-dt*4.5);
-  if(clip!=='walk' && clip!=='jog' && clip!=='soccerShuffleLeft' && clip!=='soccerShuffleRight')actor.speed=actor.stride=0;
+  if(clip!=='walk' && clip!=='jog' && clip!=='soccerShuffleLeft' && clip!=='soccerShuffleRight')
+    actor.speed=actor.stride=actor.gaitX=actor.gaitZ=0;
 }
 
 export function stepPace(actor,previous,dt,face=null) {
   const moved=gap(previous,actor);
+  // Carriers can be backing up or side-stepping while facing the patient.
+  actor.gaitX=(actor.x-previous.x)/dt;actor.gaitZ=(actor.z-previous.z)/dt;
   actor.speed=moved/dt;actor.stride=Math.min(1,actor.speed/1.3);
   const along=face && moved>.001 ?
     (Math.sin(actor.heading)*(actor.x-previous.x)+Math.cos(actor.heading)*(actor.z-previous.z))/moved : 1;
@@ -88,7 +92,8 @@ export function reachPosition(police,actor,dest,view,pace,dt,reach=.19) {
   if(street){
     const d=gap(actor,street);
     const speed=Math.min(pace,d*5);
-    if(d>reach || view)police._streetStep(actor,street,speed,dt);
+    if((d>reach || view) && !waitForTraffic(sim,actor,actor.footRoute?.path[0]||street,speed))
+      police._streetStep(actor,street,speed,dt);
     const h=sim._sampleSurface?.(actor.x,actor.z,{mode:'walk',referenceHeight:actor.y})?.elevation ??
       sim.groundHeight(actor.x,actor.z);
     followFloor(actor,h,dt);

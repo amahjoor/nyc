@@ -6,6 +6,7 @@ import {carryAisle,carryStreet,handles,stepLitter,frameGrip} from './stretcher.j
 import {crewExits,stepCrewExit,finishExit} from './patrol-exit.js';
 import {roomLocal} from './room.js';
 import {aroundPeople,shopAisle} from './room-walk.js';
+import {waitForTraffic} from './vehicle-path.js';
 import {carPoint} from './car-door.js';
 
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -227,7 +228,10 @@ function stepCarry(police,team,dt) {
       stage(team,'carrying');
     }
   }else if(team.phase==='carrying'){
-    arrived=stepLitter(frame,team.path,dt);
+    const next=team.path.find(p=>gap(frame,p)>2.12)||team.path.at(-1);
+    const wait=next && people.some(a=>!a.room && waitForTraffic(police.sim,a,
+      {x:a.x+next.x-frame.x,z:a.z+next.z-frame.z},1.34));
+    if(!wait)arrived=stepLitter(frame,team.path,dt);
   }else{
     frame.load=clamp((time-.64)/1.96);
     car.rearAccess=clamp((3.25-time)/.58);

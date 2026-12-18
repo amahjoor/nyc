@@ -458,3 +458,27 @@ test('losing a van during a transfer leaves one patient and a new pickup at the 
     assert.equal(s.police.cases.some(c=>c.handoff),false);
   }
 });
+
+test('a responding pair checks for traffic before walking into a lane and looks past an overhead vehicle',()=>{
+  for(const dt of [1/10,1/30,1/60])for(const bus of [true,false]){
+    const s=longBlock();
+    const a={x:-2.12,y:0,z:3,angle:Math.PI/2,heading:Math.PI/2,time:0,phase:0};
+    const goal={x:4,z:3};
+    const vehicle={x:0,z:-4,angle:0,speed:9,y:0};
+    if(bus)s._roadBuses=[vehicle];else s.cars.push(vehicle);
+    for(let i=0;i<.64/dt;i++){
+      reachPosition(s.police,a,goal,null,1.72,dt);
+      vehicle.z+=vehicle.speed*dt;
+      assert.equal(a.x,-2.12);
+    }
+    for(let i=0;i<7/dt && a.x<3.8;i++){
+      vehicle.z+=vehicle.speed*dt;
+      reachPosition(s.police,a,goal,null,1.72,dt);
+      if(a.x>-1.5)assert.ok(vehicle.z>3+(bus?6:2.3));
+    }
+    assert.ok(a.x>3.78);
+    a.x=-2.12;vehicle.z=-4;vehicle.y=6;
+    reachPosition(s.police,a,goal,null,1.72,dt);
+    assert.ok(a.x>-2.12 && a.gaitX>0);
+  }
+});

@@ -1804,3 +1804,22 @@ test('jumping into a reversal plants the braking foot then pushes off once',()=>
     assert.ok(!p.grounded && p.vy>3.8,'forward jumps leave immediately');
   }
 });
+
+test('traffic waits for a medic between crossing updates and releases the lane when they board',()=>{
+  const sim=new Simulation(crossing()),edge=edgeInto(sim,[0,400],[0,0]);
+  const car=lone(sim,edge,238);
+  sim.cars=[car];
+  car.y=0;car._cruise=car.speed=9;
+  const medic={x:car.x,z:car.z-19,y:0,gaitX:0,gaitZ:0};
+  const crossingList=[{x:400,z:400,y:0}];
+  sim.setWalkers(crossingList,[]);
+  sim.police.responders.people.push(medic);
+  sim._trafficTimer=15;
+  for(let i=0;i<180;i++)sim.step({},1/30);
+  assert.ok(car.speed<.6 && car.z-medic.z>car.identity.asset.design.L/2);
+  assert.equal(crossingList.length,1);
+  sim.police.responders.people.length=0;
+  for(let i=0;i<180;i++)sim.step({},1/30);
+  assert.ok(car.z<medic.z-6);
+  assert.equal(sim._walkers,crossingList);
+});

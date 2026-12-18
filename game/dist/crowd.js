@@ -30,6 +30,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { uploadInstances } from './street-instances.js';
 import { seatClip, seatHeight } from './seating.js';
 import { crossingAspect } from './signal-plan.js';
+import {meetsVehicle,vehicleMotion,vehicleSweepsPath} from './vehicle-path.js';
 import { trafficAtHeight } from './road-level.js';
 import { releasePatio, stepPatio } from './patio-stops.js';
 import { PedestrianGrid, clearTravel, hasStandingRoom, limitPedestrianStep, localWalkRoute, pedestrianRadius, recoverStandingRoom, routeSpace, smoothWalkRoute, walkTowards } from './pedestrian-motion.js';
@@ -50,32 +51,6 @@ const CROSSING_RECHECK = .3;
 const CURB_OFFSETS = [0,-.7,.7,-1.4,1.4,-2.1,2.1];
 const ROAD_DETOUR_WIDTH = 1.4;
 const assumedRoad = () => true;
-
-// Test a walk against a vehicle's footprint in the moving vehicle's frame.
-function meetsVehicle(x, z, dx, dz, width, length) {
-  if ((!dx && Math.abs(x)>width) || (!dz && Math.abs(z)>length)) return false;
-  const x1 = dx ? (-width-x)/dx : -Infinity, x2 = dx ? (width-x)/dx : Infinity;
-  const z1 = dz ? (-length-z)/dz : -Infinity, z2 = dz ? (length-z)/dz : Infinity;
-  return Math.max(0,Math.min(x1,x2),Math.min(z1,z2)) <= Math.min(1,Math.max(x1,x2),Math.max(z1,z2));
-}
-
-function vehicleMotion(car) {
-  const sin=Math.sin(car.angle||0), cos=Math.cos(car.angle||0);
-  const physical=car.controlled || car._loose>0 || car.mode==='drive' || car.mode==='skate';
-  const stationary=(car._kerb || car.parked) && !physical;
-  const speed=stationary?0:car.speed||0;
-  const vx=physical?(car.velocityX??sin*speed):sin*speed;
-  const vz=physical?(car.velocityZ??cos*speed):cos*speed;
-  return {car,sin,cos,vx,vz,speed:Math.hypot(vx,vz)};
-}
-
-function vehicleSweepsPath(motion, x, z, dx, dz, duration, delay, width, length) {
-  const {car,sin,cos,vx,vz}=motion;
-  const fromX=x-car.x-vx*delay, fromZ=z-car.z-vz*delay;
-  const stepX=dx-vx*duration, stepZ=dz-vz*duration;
-  return meetsVehicle(fromX*cos-fromZ*sin,fromX*sin+fromZ*cos,
-    stepX*cos-stepZ*sin,stepX*sin+stepZ*cos,width,length);
-}
 
 function crossingObstructed(person, x, z, cars) {
   const duration=Math.hypot(x-person.x,z-person.z)/Math.max(.8,(person.look.pace || 1.4)*1.15);
