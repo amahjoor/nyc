@@ -33,3 +33,16 @@ test('only real doors are seats and a reserved rear seat cannot fill up on the w
   assert.deepEqual(nearestPassengerSeat(cab,{x:0,z:-2},[[-1,0],[-1,-.76]]),{side:1,along:-.76});
   assert.equal(nearestPassengerSeat(cab,at(),[[-1,0],[-1,-.76],[1,-.76]]),null);
 });
+
+test('a roadster has one passenger seat, even when two players request it together',()=>{
+  const driver=at(),first=at(),second=at(),people=[driver,first,second];
+  const car={x:0,z:0,angle:0,identity:{make:'Mazda',model:'MX-5'}};
+  driver.ride=[id,'sedan',0,0,0,0,0,'#007799','coupe','Mazda','MX-5',1990];
+  assert.deepEqual(nearestPassengerSeat(car,{x:2,z:-1}),{side:-1,along:0});
+  first.seat=claimSeat(first,back,people,100);
+  assert.deepEqual(first.seat,front);
+  assert.equal(nearestPassengerSeat(car,second,[[-1,0]]),null);
+  assert.equal(claimSeat(second,other,people,101),null);
+  driver.ride[9]='Ford';driver.ride[10]='Mustang Convertible';
+  assert.deepEqual(claimSeat(second,back,people,102),back);
+});
