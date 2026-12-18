@@ -22,6 +22,7 @@ import { CEILING,cornerFront,roomPoint } from './room.js';
 import {furnishedOverlap} from './room-fit.js';
 import { shopWorkshop } from './shop-prep.js';
 import { crossClubStairs } from './club-plan.js';
+import {concourseShop} from './concourse-shop.js';
 import { buildRoom, planUpstairs, roomStyle } from './interiors.js';
 import { planShopEntrance, treadHeight } from './shop-entrance.js';
 import { buildShopSteps } from './shop-steps.js';
@@ -178,6 +179,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
   const held = new Array(cells).fill(null), where = new Map();
   let shown = [], source = null, at = null, openAt = -1, lettered = 0;
   const rooms = new Map(), brokenGlass = new Map();
+  let stationShop=null,concourse=null;
   const entries = new Map();
   // Fetch the worker's modules while the nearest blocks are streaming.
   if(scene && typeof Worker!=='undefined')workshop.warm();
@@ -373,7 +375,21 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       for(const view of rooms.values())if(view.plan.core && view.group.visible)return view;
       return null;
     },
-    get occupiedFloors() { return active?.upper?[...rooms.values(),active.upper]:rooms.values(); },
+    get occupiedFloors() {
+      if(concourse)return [concourse];
+      return active?.upper?[...rooms.values(),active.upper]:rooms.values();
+    },
+    visitStation(hall,hours,occupied){
+      if(!hall){
+        stationShop?.dispose();stationShop=concourse=null;
+        return null;
+      }
+      stationShop??=concourseShop(scene,populate);
+      const p=stationShop.place;
+      const closed=!occupied && (!isOpen(p.kind,hours,p)||isClosed(p));
+      concourse=stationShop.update(hall,closed);
+      return concourse;
+    },
     get brokenPanes() { return brokenGlass; },
     breakGlass(view,id) {
       const key = view.plan.place.id, broken = brokenGlass.get(key) ?? new Set();
@@ -515,7 +531,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       shared.uNycPlaceRect.value.w = rooms.size ? 2 : shown.length ? 1 : 0;
     },
     dispose() {
-      workshop.dispose();
+      stationShop?.dispose();workshop.dispose();
       for (const view of rooms.values()) release(view);
       for(const entry of entries.values()){removeSteps(entry);entry.shutter?.userData.dispose();}
       entries.clear();

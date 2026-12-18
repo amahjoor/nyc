@@ -1,5 +1,5 @@
 import {DOOR,UPPER,GALLERY,TURN,HALF,RAIL,LOWER,WALL,hallSide,hallFloor,hallFlight,
-  hallStart,hallRoute,moveInHall} from './oculus-plan.js';
+  hallStart,hallRoute,moveInHall,hallShop} from './oculus-plan.js';
 import {concourseCrowd} from './oculus-commuters.js';
 import {clamp,worldPoint,localPoint} from './subway-space.js';
 
@@ -8,7 +8,7 @@ const streets=[
   {side:1,street:true,title:'Church Street',note:'Street exit · Fulton Street'}
 ];
 
-export function createOculusWalk(portal,player,interaction,gates,now){
+export function createOculusWalk(portal,player,interaction,gates,now,shop=()=>null){
   const {hall,site,hallGate}=portal;
   const c=Math.cos(hall.angle),s=Math.sin(hall.angle);
   const q=hallGate
@@ -24,7 +24,8 @@ export function createOculusWalk(portal,player,interaction,gates,now){
   function walkOut(){go(dest?null:streets[hallSide(q)===1?1:0]);}
   function interact(){
     if(dest){go(null);return;}
-    const rows=[...gates,...streets].map(goal=>({
+    const store=shop();
+    const rows=[...gates,...streets,...(store&&!store.closed?[hallShop]:[])].map(goal=>({
       name:goal.title,note:goal.note||goal.lines+'  ·  '+(goal.side<0?'West':'East')+' concourse',goal
     }));
     interaction.openList('Oculus · Wayfinding',rows,row=>go(row.goal),
@@ -42,7 +43,9 @@ export function createOculusWalk(portal,player,interaction,gates,now){
   }
   function walk(p,dt){
     const dx=(p.velocityX*c-p.velocityZ*s)*dt,dz=(p.velocityX*s+p.velocityZ*c)*dt;
-    const out=moveInHall(q,dx,dz,gates);
+    const store=shop();
+    const out=moveInHall(q,dx,dz,gates,Boolean(store&&!store.closed));
+    if(out?.shop)go(null);
     if(out?.street)q.x=out.street*(DOOR+.46);
     if(out?.gate)q.x=out.gate.side*DOOR;
     crowd.advance(dt,q);
@@ -72,6 +75,9 @@ export function createOculusWalk(portal,player,interaction,gates,now){
   }
   return {
     q,plan:hall,actors:crowd.people,walk,steer,walkOut,interact,follow,
+    returnToHall(a){
+      q.x=hallShop.x+a;q.z=-WALL+.013;q.deck='floor';go(null);
+    },
     get guiding(){return Boolean(dest);},
     get stairs(){return hallFlight(hall,q);},
     get ceiling(){

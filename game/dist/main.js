@@ -1115,6 +1115,8 @@ function openGarage(place, index=0) {
 function finishSubway(){
   if(!subwayVisit)return;
   subwayVisit.dispose();subwayVisit=null;sim.subway=null;
+  storefronts?.visitStation(null);
+  if(sim.doorway?.stationShop)sim.doorway=null;
   subwayStairs.openings.cabinAt(null);previewPortal=null;subwayView.root.visible=false;
   stairHere=null;chaseHeight=null;chaseEyeOffset=null;snapChase=false;
 }
@@ -1348,13 +1350,13 @@ function action(name,event) {
     return;
   }
   if(sim.busPassenger && !['pause','map','cash','phone','inventory'].includes(name))return;
-  if(subwayVisit && (name==='interact'||name==='shop')){
+  if(subwayVisit && !sim.room && (name==='interact'||name==='shop')){
     if(!mapOpen&&!paused&&!traveling&&!sim.ending){
       if(name==='shop')subwayVisit.walkOut();else subwayVisit.interact();
     }
     return;
   }
-  if(subwayVisit && !['pause','map','cash','phone','inventory'].includes(name))return;
+  if(subwayVisit && !['pause','map','cash','phone','inventory'].includes(name) && !(sim.room && ['shop','interact'].includes(name)))return;
   if(name==='map') { if(started&&!paused&&!traveling&&bootReady){phone?.setOpen(false);if(subwayVisit&&!mapOpen){gameMap.setPlayer(sim.player);gameMap.transit.setActive(true);}gameMap?.toggle();}return; }
   if(name==='pause'){
     if(!started)return;
@@ -3612,7 +3614,8 @@ function syncScene(dt,controls,fieldApproach) {
   if(!eyeView&&sim.room&&!sim.seat&&sim.doorway?.take?.heading!=null)p.angle=sim.doorway.take.heading;
   else if(sim.room&&p.armed&&!sim.seat&&!aerialView&&!cityView)p.angle=yaw;
   const occupiedRoom=sim.room&&sim.doorway;
-  if(occupiedRoom?.privateRoom)storefronts?.setActive(occupiedRoom.lobby??null,occupiedRoom);
+  if(occupiedRoom?.stationShop)storefronts?.setActive(null);
+  else if(occupiedRoom?.privateRoom)storefronts?.setActive(occupiedRoom.lobby??null,occupiedRoom);
   else storefronts?.setActive(occupiedRoom||null);
   roomGroup=occupiedRoom?.group||null;
   if(roomGroup)roomGroup.userData.floorY=occupiedRoom.floor;
@@ -3721,7 +3724,7 @@ function syncScene(dt,controls,fieldApproach) {
       if(behindPartition(view,actor))continue;
       extras.push(actor);pedestrians.push(actor);
     }
-    if(!view.privateRoom&&dt&&started&&!cityView&&!aerialView&&shopOpen(view.plan.place))inviteCustomer(view,crowd.people,sim.elapsed,(shop,price)=>work.sale(shop,price,'customer'),()=>sim.seat);
+    if(!view.privateRoom&&!view.stationShop&&dt&&started&&!cityView&&!aerialView&&shopOpen(view.plan.place))inviteCustomer(view,crowd.people,sim.elapsed,(shop,price)=>work.sale(shop,price,'customer'),()=>sim.seat);
   }
   playerStride+=pace*Math.min(.25,Math.max(0,elapsed-strideClock))*3.3;strideClock=elapsed;
   {
@@ -4358,7 +4361,7 @@ function updateCamera(dt,roomTilt) {
     camera.lookAt(p.x+sin*.30,eye,p.z+cos*.30);
     camera.near=.035;camera.fov=60;camera.updateProjectionMatrix();return;
   }
-  if(subwayVisit){
+  if(subwayVisit && !sim.room){
     const floor=p.y+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height);
     if(subwayVisit.guiding && !subwayVisit.journey.aboard && p.speed>.2){
       const assist=clamp((lookIdle-1.1)/.65,0,1);
@@ -4691,7 +4694,9 @@ function frame(now) {
     if(switchShot.active!==switchShotLive){switchShotLive=switchShot.active;for(const id of ['hud','mission-panel','wanted','touch-controls'])$(id).classList.toggle('switch-shot',switchShotLive);}
     if(!paused&&!traveling&&!cityView&&!mapOpen&&bootReady){
       if((subwayVisit || sim.busPassenger) && interaction?.open)controls={};
-      if(!subwayVisit && !sim.busPassenger && !pickup?.active)selectDoorway();
+      if(subwayVisit?.hall || sim.doorway?.stationShop){
+        sim.doorway=storefronts?.visitStation(subwayVisit?.hall?subwayStairs.oculus.plan:null,gfx.hours,Boolean(sim.room))??null;
+      }else if(!subwayVisit && !sim.busPassenger && !pickup?.active)selectDoorway();
       const p=sim.player,previous={x:p.x,y:p.y,z:p.z};
       if(!streetBuses && transitNetwork && busStops?.stops.length && sim.elapsed>=busRetryAt){
         busRetryAt=sim.elapsed+30;
@@ -4728,7 +4733,9 @@ function frame(now) {
     sim.updateGrounding();
   }
   if(subwayVisit){
-    subwayVisit.draw(figures);subwayStairs.openings.cabinAt(subwayVisit.cabin);
+    if(subwayVisit.hall)$('subway-status').hidden=Boolean(sim.room);
+    if(!sim.room)subwayVisit.draw(figures);
+    subwayStairs.openings.cabinAt(subwayVisit.cabin);
   }
   if(sim.busPassenger){
     const ride=sim.busPassenger,bus=ride.bus,{pattern}=bus.service;

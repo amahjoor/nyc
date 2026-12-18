@@ -135,3 +135,38 @@ test('following a line sign reaches its actual reader without paying or hopping'
     assert.ok(!sim.subway,gate.stop);
   }
 });
+
+test('walk to the Core counter from either side, leave the showroom and keep the same station visit',async t=>{
+  const {concourseShop}=await import('../dist/concourse-shop.js');
+  const {Group}=await import('../dist/vendor/three.module.min.js');
+  const {populateShop}=await import('../dist/shop-life.js');
+  const stairs=hub(t),scene=new Group();
+  const shop=concourseShop(scene,v=>populateShop(v));
+  t.after(()=>shop.dispose());
+  const hall=stairs.oculus.plan;
+  for(const side of [1,-1]){
+    const {sim,v,tick,interaction}=visit(stairs,side);
+    sim.doorway=shop.update(hall,false);
+    assert.equal(sim.doorway.menu.filter(t=>t.model==='phone').length,6);
+    assert.ok(sim.doorway.clerk.subway);
+    v.interact();
+    interaction.choose(interaction.rows.find(row=>row.goal.shop));
+    for(let k=0;k<8700 && !sim.room;k++)tick();
+    assert.equal(sim.room?.place.id,'core-wtc',JSON.stringify(v.hall));
+    assert.equal(sim.subway,v);
+    assert.equal(sim.room.core.entryY,0);
+    const out={moveX:Math.sin(hall.angle),moveZ:Math.cos(hall.angle)};
+    tick(55,{moveX:-out.moveX,moveZ:-out.moveZ});
+    assert.ok(sim.room.b>1);
+    tick(118,out);
+    assert.equal(sim.room,null);
+    assert.equal(sim.subway,v);
+    assert.equal(v.section,'oculus');
+    v.walkOut();tick(8000);
+    assert.ok(!sim.subway);
+  }
+  const {sim,v,interaction}=visit(stairs,1);
+  sim.doorway=shop.update(hall,true);v.interact();
+  assert.ok(!interaction.rows.some(row=>row.goal.shop));
+  v.dispose();
+});

@@ -19,6 +19,8 @@ export function buildArcades(m,lights,glass,sheet){
     const n=upper?8:12,len=upper?TURN*2+7.7:DOOR*2;
     const width=len/n,base=upper?GALLERY:0,z=WALL*s;
     for(let i=0;i<n;i++){
+      // Two bays on the north side belong to the playable Core store.
+      if(s<0 && (upper?i===5||i===6:i===7||i===8))continue;
       const x=(i-(n-1)*.5)*width,seed=(i*7+upper*5+(s>0?23:0))%41;
       const finish=finishes[seed%finishes.length],wood=seed%3?0x916c48:0x664534;
       const display=(a,b,u,w,h,d,c)=>m.box(x+a,base+b,z+s*u,w,h,d,c);

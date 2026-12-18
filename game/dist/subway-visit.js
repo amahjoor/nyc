@@ -77,7 +77,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     const leaving=guide.active;
     guide.stop();
     const gates=HALL_GATES.filter(g=>table.platforms[g.stop]);
-    hall=createOculusWalk(portal,sim.player,interaction,gates,j.now);
+    hall=createOculusWalk(portal,sim.player,interaction,gates,j.now,()=>sim.doorway?.stationShop?sim.doorway:null);
     j.z=JOIN;j.x=0;
     riders.visible.length=0;
     if(view.root)view.root.visible=false;
@@ -195,6 +195,10 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       j.update(dt);
       const {floor,out}=hall.walk(p,dt);
       lastFloor=floor;
+      if(out?.shop && sim.doorway?.stationShop){
+        sim.enterRoom(sim.doorway.plan);
+        sim.doorway.door.angle=Math.max(.58,sim.doorway.door.angle);
+      }
       if(out?.street)exit();
       if(out?.gate)enterPassage(out.gate);
       return floor;
@@ -374,6 +378,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   return {
     get trackAngle(){return platformFrame.angle;},
     journey:j,get actors(){return hall?hall.actors:riders.visible;},stairs,walk,draw,interact,cameraReach,seatAction,walkOut,steer,
+    returnToHall(a){hall?.returnToHall(a);},
     get hall(){return hall?.q;},
     get guiding(){return hall?hall.guiding:towardFare||guide.active;},
     climb(){

@@ -167,7 +167,7 @@ export function createConcourse(hall,gates=HALL_GATES){
       const anchor=[x,GALLERY+.05,b];
       m.rod(anchor,[x,h,head],.195,white,0,.474,9,true);
       m.rod([x,GALLERY+.36,b],[x,9.715,side*17.52],.162,white,0,.333,9);
-      if(i%2===0){
+      if(i%2===0 && !(side<0 && i===6)){
         m.rod([x,.012,side*16.86],[x,4.43,side*16.86],.213,ivory,0,.357,10,true);
         for(const u of [-1,1])m.rod([x,2.78,side*16.86],[x+u*1.353,4.76,side*16.83],.15,white,0,.266,8);
       }

@@ -65,10 +65,11 @@ export function hallFloor(hall,q) {
 }
 export const hallSide=q=>q.x<0?-1:1;
 const aisle=HALF-.38;
+export const hallShop={x:DOOR/3,z:-WALL,title:'Core World Trade Center',note:'Phones & pickup · Concourse',shop:true};
 
 // The concourse continues underneath the landings. A walker enters a
 // flight only over its end. A side contact slides past its balustrade.
-export function moveInHall(q,dx,dz,gates=HALL_GATES) {
+export function moveInHall(q,dx,dz,gates=HALL_GATES,shopOpen=false) {
   const side=hallSide(q),before=Math.abs(q.x),across=Math.abs(q.z);
   let x=q.x+dx,z=q.z+dz;
   if(q.deck==='lower' || q.deck==='upper'){
@@ -91,7 +92,12 @@ export function moveInHall(q,dx,dz,gates=HALL_GATES) {
       }
     }
   }else{
-    z=clamp(z,-WALL+.44,WALL-.44);
+    const atShop=shopOpen && Math.abs(x-hallShop.x)<.31;
+    if(atShop && z<=-WALL){
+      q.x=x;q.z=-WALL;
+      return {shop:true};
+    }
+    z=clamp(z,-WALL+(atShop?0:.44),WALL-.44);
     if (before<=LOWER && Math.abs(x)>LOWER && Math.abs(z)<=aisle)q.deck='lower';
     else if(Math.abs(x)>LOWER && Math.abs(x)<TURN+.48 && Math.abs(z)<HALF+.39) {
       if(across>=HALF+.39)z=Math.sign(q.z)*(HALF+.39);
@@ -146,7 +152,9 @@ export function hallRoute(q,dest) {
     if(Math.abs(x)>TURN+.4)point(x,z);
     if(Math.abs(q.x)>=LOWER)point(side*(LOWER-2),z);
   }
-  if(up){
+  if(dest.shop){
+    point(hallShop.x,-14.38);point(hallShop.x,-WALL-.7);
+  }else if(up){
     if(q.deck==='floor' || q.deck==='lower' && end!==side){
       toFloor(end);toGallery(end);
     }

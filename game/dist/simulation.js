@@ -694,6 +694,7 @@ export class Simulation {
   leaveRoom() {
     if (!this.room || this.room.b > 0 || Math.abs(this.room.a) > DOOR / 2) return false;
     this.shopping.leave(this.doorway);
+    if(this.doorway?.stationShop)this.subway?.returnToHall?.(this.room.a);
     this.room = null;
     this.police.roomChanged();
     return true;
@@ -3076,7 +3077,7 @@ export class Simulation {
       else if (magnitude > .02 && !sliding) player.angle += turnDelta(player.angle, Math.atan2(desiredX, desiredZ)) * (1 - Math.exp(-16 * dt));
     }
     if(this.busPassenger){this.busPassenger.walk(player,dt);return;}
-    if(this.subway){
+    if(this.subway && !this.room){
       const subway=this.subway,floor=subway.walk(player,dt);
       this._fall(player,dt,jumping,floor);
       const headroom=subway.ceiling(floor)-(player.height||1.76);
