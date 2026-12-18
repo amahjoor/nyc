@@ -17,6 +17,7 @@ import { TRICKS, startTrick, animateAir, landTrick } from './skate-tricks.js';
 import { motorist, phoneGlance } from './motorists.js';
 import { addMark } from './wound-mark.js';
 import { woundFrom, partForZone } from './street-wounds.js';
+import { Workout } from './workout.js';
 import { Fitness } from './fitness.js';
 import { Shopping,foodId,pantryItem } from './shopping.js';
 import { leaveMovingCar, stepCarExit } from './car-exit.js';
@@ -368,6 +369,7 @@ export class Simulation {
     this.cash = 0;
     this.shopping=new Shopping(this);
     this.fitness=new Fitness(this);
+    this.workout=new Workout(this);
     this.deliveries = 0;
     this.mission = emptyMission();
     this.notice = 'Welcome to SoHo. Open your phone to find work or request a ride.';
@@ -1080,6 +1082,7 @@ export class Simulation {
     this.transport?.abandon();
     this.ferry?.release();
     this.fishing?.pack();
+    this.workout.release(false);
     this.bike = null;
     this.shopping.interrupt();
     this.room = null; this.seat = null; this.doorway = null;
@@ -2197,6 +2200,7 @@ export class Simulation {
   _restoreCondition() {
     this.ferry?.release();
     this.fishing?.pack();
+    this.workout.release(false);
     this._jumpMode=null;this._footJump=null;this.escapeGuide=null;this.player.touchdown=null;
     this.shopping.interrupt();
     this.room = null; this.seat = null; this.doorway = null;
@@ -2272,6 +2276,7 @@ export class Simulation {
 
   _tick(input, dt) {
     this.elapsed += dt;
+    if(this.workout.active && this.player.mode!=='walk')this.workout.release();
     this.reputation.step(dt,!this.ending && !this.heat && !this.police.calls.length);
     const p=this.player;
     if(p.cabinWater && !this.cars.some(car=>car.id===p.vehicleId && car.flood===p.cabinWater))p.cabinWater=null;
@@ -3103,6 +3108,7 @@ export class Simulation {
   _walk(input, dt, jumping = false) {
     const player = this.player;
     if(this.escapeGuide)input=followEscape(this,input,jumping,dt);
+    if(this.workout.active && this.workout.step(input,dt,jumping))return;
     if(this.fishing?.active && this.fishing.step(input,dt))return;
     if(this.ferry?.ride)return this.ferry.walk(input,dt);
     if(player.water?.exit)return climbOut(player,dt);
