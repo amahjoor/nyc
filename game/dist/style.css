@@ -209,6 +209,12 @@ body:has(.hud-status :is(.cash-display,#health-display,#wanted:not(.calm)):not([
 #social-prompts .row{display:flex;align-items:center;gap:9px;font-size:15px;letter-spacing:.6px;color:#f4efe2}
 #social-prompts kbd{min-width:24px;padding:3px 6px;border-radius:5px;background:#f4efe2;color:#16181b;font:700 12px/1.2 inherit;text-align:center;text-shadow:none}
 #social-prompts .who{font-size:10px;letter-spacing:1.6px;color:#f2d48a;margin-bottom:1px}
+#give-up{pointer-events:auto;touch-action:none;user-select:none;padding:6px 8px;margin-top:3px;letter-spacing:1px;
+  border:1px solid #ffffff45;border-radius:4px;background:#14171be0;color:#f7efe0;font:700 10px/1.3 system-ui}
+#give-up.pressed{color:#171b23;background:#edd398}
+@media(pointer:coarse){#give-up{min-height:40px}}
+#wanted.cuffing #wanted-evade-track{display:block}
+#wanted.cuffing #wanted-evade{background:#ff924f}
 #wanted-evade-track{display:none;width:132px;height:3px;margin-top:3px;background:#ffffff2e}
 #wanted.searching #wanted-evade-track{display:block}
 #wanted-evade{display:block;height:100%;width:0;background:#f2d48a}

@@ -2625,8 +2625,9 @@ test('an indoor arrest and a later knockout release the player by their respecti
     sim.doorway=view;assert.ok(sim.enterRoom(view.plan));
     sim.police.officers.push({id:'indoor-arrest',x:ox,y:view.floor,z:oz,room:view,angle:0,phase:0,fire:1,health:100});
     sim.heat=1;sim.police.report(view.plan,true,true,'walk',view);
-    sim.police.arrest=.99;
-    app.frames(3);
+    for(let i=0;i<230 && sim.police.arrest<=.65;i++)app.frames(1);
+    assert.equal(sim.police.gripOfficer?.id,'indoor-arrest');
+    for(let i=0;i<100 && !release;i++)app.frames(1);
     await app.until(()=>Boolean(release));
     assert.equal(app.state().traveling,true);
     assert.ok(Math.hypot(sim.player.x-x,sim.player.z-z)<3,'the player waits at the incident');

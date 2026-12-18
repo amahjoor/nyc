@@ -1,6 +1,7 @@
 import {shopWitness,startReport,stepReport,releaseReport} from './witness-phone.js';
 import { partOf, partForZone, isLeg } from './street-wounds.js';
 import {addMark} from './wound-mark.js';
+import {resetCustody,chooseLead,stepCuffs,custodyIntent} from './custody.js';
 import { roadsideStop, stopTarget, extractionGrip } from './roadside-stop.js';
 import { IncidentResponse } from './incident-response.js';
 import { recordIncident,needsTransport } from './incident-reports.js';
@@ -50,7 +51,6 @@ const INTERCEPT = 55, CAR_RADIUS = 0.92;
 const OFFICER = { radius: 0.4, run: 7.2, search: 3, health: 100, range: 45, hold: 12 };
 export const HELICOPTER = { stars: 3, height: 62, speed: 34, chaseSight: 75, beam: 32 };
 // Seconds held before the cuffs go on.
-const BUST = 2;
 // Shooting: seconds to bring the gun up, seconds for the aim to settle, and the range at which a settled shot at somebody standing still is even odds.
 const AIM = { raise: .9, settle: 2.6, even: 9 };
 /**
@@ -92,7 +92,7 @@ export class Police {
     this.searchTime = 0; this.chaseTime = 0; this.fleeTime = 0;
     this.officers = []; this.downOfficers=[]; this.shots = [];
     this.helicopter = null;
-    this.arrest = 0; this.roadside=null; this.checkDoorAt=0; this.searchRoom = null;
+    resetCustody(this); this.roadside=null; this.checkDoorAt=0; this.searchRoom = null;
     // Calls on their way in, who has died, and what the police last saw the player in.
     this.calls?.forEach(releaseReport);
     this.calls = []; this.killed = 0; this.fallen = 0; this.known = null; this.armed = false;
@@ -229,7 +229,7 @@ export class Police {
   roomChanged() {
     this._lookAt = 0;
     this._seen = false;
-    this.arrest = 0; this.roadside=null;
+    resetCustody(this); this.roadside=null;
     for (const officer of this.officers) officer.sees = false;
   }
 
@@ -481,8 +481,9 @@ export class Police {
     return player.mode === 'drive' ? Math.hypot(player.velocityX || 0, player.velocityZ || 0) : Math.abs(player.speed || 0);
   }
 
-  update(dt) {
+  update(dt,input={}) {
     const sim = this.sim, player = sim.player;
+    custodyIntent(this,input);
     for(const actor of this.fieldOfficers){
       // An earlier impact can dispatch other officers from this same list.
       if(!this.fieldOfficers.includes(actor))continue;
@@ -1036,7 +1037,7 @@ export class Police {
     const sim = this.sim, player = sim.player, view = officer.room, plan = view.plan;
     const exiting = officer.roomExit || this.searchRoom !== view || !this._assigned(officer), away = distance(officer,player);
     const sees = !exiting && officer.sees && this._roomSeesPlayer(officer);
-    const shooting = chase && sees && (stars>=3 || (stars===2 && (this.armed || player.armed)));
+    const shooting = !this.surrendering && chase && sees && (stars>=3 || (stars===2 && (this.armed || player.armed)));
     officer.aiming = !officer.cuffing && sees && (shooting || speed<3.2 && away<8);
     const at = roomLocal(plan,officer.x,officer.z), aisle = shopAisle(view);
     if(exiting)this._planExit(officer,view,at);
@@ -1044,7 +1045,7 @@ export class Police {
        Math.hypot(at.a-officer.landing.a,at.b-officer.landing.b)<.18))officer.landing=null;
     const goal = exiting ? officer.roomExit[0] : officer.landing ||
       (sees ? roomLocal(plan,player.x,player.z) : this._searchGoal(officer,view,at,aisle));
-    const hold = sees ? (shooting && !officer.cuffing ? 4.3 : 1.05) : 0;
+    const hold = sees ? (officer.closing ? .74 : shooting ? 4.3 : 1.05) : 0;
     const pace = sees && !officer.landing ? clamp((away-hold)*3,0,5) : OFFICER.search;
     if(this._walkInside(officer,view,at,goal,pace,dt) && exiting && !officer.room)return;
     if (sees && officer.speed<1) officer.angle += turnDelta(officer.angle,Math.atan2(player.x-officer.x,player.z-officer.z))*(1-Math.exp(-12*dt));
@@ -1122,7 +1123,15 @@ export class Police {
       if(!route.path.length)route=officer.footRoute=null;
     }
     if(wanted<=.05){officer.footRoute=null;officer.blockedFor=0;return;}
-    const goal=route?.path[0] || target, before=distance(officer,goal);
+    let goal=route?.path[0] || target;
+    // Aim for the reach point instead of asking pedestrian avoidance
+    // for a way around the person whose wrists we want to hold.
+    if(officer.closing && target===sim.player && distance(officer,target)<1.7){
+      const t=.74/Math.max(.74,distance(officer,target));
+      goal={x:target.x+(officer.x-target.x)*t,z:target.z+(officer.z-target.z)*t};
+      officer.footRoute=null;
+    }
+    const before=distance(officer,goal);
     const blocked=(x,z)=>sim.isBlocked(x,z,OFFICER.radius,{baseHeight:officer.y}) ||
       sim._nearCar(x,z,OFFICER.radius,null,officer.y);
     const others=this._nearbyPeople(officer,3+wanted*dt);
@@ -1165,14 +1174,7 @@ export class Police {
     const sim = this.sim, player = sim.player, stars = this.stars, chase = this.state === 'chase', clear = this.state === 'clear';
     const driving = player.mode === 'drive', speed = this._playerSpeed();
     const stop=this.roadside;
-    let arresting=null;
-    if(chase && this.arrest>.45 && !driving){
-      let nearest=2.4;
-      for(const officer of this.officers){
-        const gap=distance(officer,player);
-        if((!stop || stop.id===officer.id) && !officer.reaction && officer.sees && gap<nearest && this._canReachSuspect(officer)){arresting=officer;nearest=gap;}
-      }
-    }
+    const lead=chooseLead(this);
     // Keep a small entry team. Additional arrivals watch the approaches,
     // leaving room on both sides of the doorway. Promote the next officer
     // if someone is injured or the search moves on.
@@ -1194,8 +1196,9 @@ export class Police {
         officer.kneeTime=officer.kneel=officer.ready=0;
         this._stepReaction(officer,dt);continue;
       }
-      officer.cuffing=officer===arresting;
       const away = distance(officer, player);
+      officer.closing=lead===officer;
+      officer.cuffing=officer.closing && away<=1.18;
       // Left behind with no car to go back to.
       if (away > 150) { this._board(officer, car); continue; }
       if (officer.room) { this._insideOfficer(officer,dt,chase,stars,speed);this._takeKnee(officer,dt,false); continue; }
@@ -1230,7 +1233,7 @@ export class Police {
       if (inactive || !checking && ((driving && speed > 6 && away > 28) || (!chase && this.searchTime > 10 && away > 50))) officer.returning = Boolean(car || officer.post);
       else if (chase && away < 60 && (!driving || speed < 2)) officer.returning = false;
       // Guns are out at three stars, and before that only for somebody who has one out themselves.
-      const shooting = !stop && chase && !officer.returning && (stars >= 3 || (stars === 2 && this.armed));
+      const shooting = !this.surrendering && !stop && chase && !officer.returning && (stars >= 3 || (stars === 2 && this.armed));
       let target, pace = OFFICER.run, hold = 1.3;
       officer.aiming = false;
       if(street){
@@ -1255,7 +1258,7 @@ export class Police {
         if (shooting && officer.sees) { hold = OFFICER.hold; officer.aiming = true; }
         else if (driving) hold = 2.6;
         if(!officer.cuffing && officer.sees && !driving && speed<3.2 && away<8) officer.aiming=true;
-        if(officer.cuffing){hold=1;officer.aiming=false;}
+        if(officer.closing){hold=.74;officer.aiming=false;}
         else if(!officer.sees && !driving)hold=.65;
       } else if (checking || this.searchTime < 3) { target = this.lastKnown; hold = 1.5; }
       else {
@@ -1294,7 +1297,7 @@ export class Police {
           continue;
         }
       }
-      const facing = street ? heading : (escort && (gap<1.48 || stop.stage==='exit')) || officer.aiming || (!doorTarget && moved < 1e-4) ? Math.atan2(player.x - officer.x, player.z - officer.z) : heading;
+      const facing = street ? heading : (escort && (gap<1.48 || stop.stage==='exit')) || officer.aiming || officer.cuffing || (!doorTarget && moved < 1e-4) ? Math.atan2(player.x - officer.x, player.z - officer.z) : heading;
       officer.angle += turnDelta(officer.angle, facing) * (1 - Math.exp(-12 * dt));
       // Nobody shoots on the run. Standing with the player in sight, the gun
       // comes up, the aim settles over a couple of seconds, and it is lost
@@ -1481,38 +1484,9 @@ export class Police {
     helicopter.light.z += (aim.z - helicopter.light.z) * ease;
   }
 
-  /** Animated arrests require a person present on foot, with the driver clear of the sill. */
   _arrests(dt) {
-    const sim = this.sim, player = sim.player, driving = player.mode === 'drive', speed = this._playerSpeed();
-    const view = this._activeRoom();
-    if(sim.moves && (driving || player.move?.access || player.move?.kind==='bail')){
-      this.arrest=0;
-      return;
-    }
-    let rate = 0;
-    if(this.state==='chase'){
-      for (const officer of this.officers) {
-        const away = distance(officer, player);
-        if (!officer.sees || officer.reaction || Math.abs(officer.y-player.y)>2) continue;
-        if (!this._canReachSuspect(officer,view)) continue;
-        if(this.roadside){
-          if(officer.id!==this.roadside.id || this.roadside.stage!=='cuff' || away>1.65)continue;
-          if(this.arrest>.2 && speed<.3){
-            const facing=Math.atan2(player.x-officer.x,player.z-officer.z);
-            player.angle+=turnDelta(player.angle,facing)*(1-Math.exp(-5*dt));
-          }
-          if(this.arrest>.65 && away>1.03)return;
-        }
-        if (driving ? away < 3.8 && speed < 1.5 : away < 2.4 && speed < 3.2) rate = 1;
-      }
-      if (!sim.moves && !sim.room && !rate && speed < 1.2) for (const car of sim.cars) if (car.type === 'police' && car._sees && distance(car, player) < 8) rate = 0.45;
-    }
-    // Training buys a little time to pull clear while still on your
-    // feet. It cannot break a hold once down or change a vehicle stop.
-    const resistance=player.mode==='walk' && !player.reaction && !player.move && !sim.seat
-      ? sim.fitness?.resistance??1 : 1;
-    this.arrest = rate ? this.arrest + dt * rate / (BUST*resistance) : Math.max(0, this.arrest - dt);
-    if (this.arrest < 1) return;
+    const sim=this.sim;
+    if(!stepCuffs(this,dt))return;
     const stars = this.stars;
     sim.end('busted', stars > 2 ? 'They got you.' : 'You are under arrest.',
       loss => sim.recoverAt('courthouse', 'Busted. ' + loss));
@@ -1521,7 +1495,7 @@ export class Police {
   _standDown() {
     this.state = 'clear';
     this.lastKnown = null;
-    this.evade = 0; this._travelCredit=0; this.searchTime = 0; this.chaseTime = 0; this.fleeTime = 0; this.arrest = 0; this.roadside=null; this.searchRoom = null;
+    this.evade = 0; this._travelCredit=0; this.searchTime = 0; this.chaseTime = 0; this.fleeTime = 0; resetCustody(this); this.roadside=null; this.searchRoom = null;
     this.killed = 0; this.fallen = 0; this.known = null;
     this.victims = 0; this.rammed = 0; this.heldTime = 0;
     this.facts = { vehicle: null, outfit: null, face: null, weapon: false };

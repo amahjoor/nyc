@@ -2233,6 +2233,8 @@ export class Simulation {
     // Capping a background-tab pause avoids simulating a long unattended chase.
     this._accumulator += clamp(finite(dt), 0, 0.25);
     const normalized = { forward: clamp(finite(input.forward), -1, 1), turn: clamp(finite(input.turn), -1, 1), lift: clamp(finite(input.lift), -1, 1), moveX: clamp(finite(input.moveX), -1, 1), moveZ: clamp(finite(input.moveZ), -1, 1), brake: Boolean(input.brake), handbrake: Boolean(input.handbrake), run: Boolean(input.run), jog: Boolean(input.jog) };
+    normalized.surrender=Boolean(input.surrender);
+    normalized.grappling=Boolean(input.grappling);
     if(this.player.mode==='bike')normalized.wheelie=Boolean(input.wheelie);
     if (Number.isFinite(input.aimYaw)) normalized.aimYaw = input.aimYaw;
     // At 144 Hz some frames contain no physics tick. Carry one press
@@ -2476,7 +2478,7 @@ export class Simulation {
       this._hitPeople(car);
     }
     this.updateGrounding(true);
-    if(!this.onlineReplica || this.heat || this.police.calls.length)this.police.update(dt);
+    if(!this.onlineReplica || this.heat || this.police.calls.length)this.police.update(dt,input);
     this._updateMission(dt,Boolean(this.subway));
     if (this.health <= 0 && !this.ending) {
       const cause = this._downed || 'wreck';

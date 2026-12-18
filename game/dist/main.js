@@ -2696,7 +2696,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   playerSeen.touchdown=p.touchdown;
   const impact=contact?.impact ?? (playerSeen.grounded===false&&p.grounded!==false?-playerSeen.vy:0);
   playerSeen.grounded=p.grounded!==false;if(p.grounded===false)playerSeen.vy=p.vy||0;
-  const held=p.mode==='passenger'?'sit':riding||driving?'drive':ending==='wasted'||sim.health<=0?'death':ending==='busted'||sim.police.roadside && arrest>.72?'cuffed':arrest>.6?'kneel':arrest>.2?'handsUp':null;
+  const held=p.mode==='passenger'?'sit':riding||driving?'drive':ending==='wasted'||sim.health<=0?'death':ending==='busted'||arrest>.57?'cuffed':sim.police.surrendering?'handsUp':null;
   // The fall plays from the start of Wasted and can settle before recovery.
   const heldTime=ending==='wasted' && held==='death'
     ? moves.clip(held).seconds*sim.ending.t/(sim.ending.T*.9) : undefined;
@@ -3539,14 +3539,22 @@ function assistDriver(body,officer){
     }
     reachWithHand(body,hand,gripOffset,supportPalm);
   }
-  if(!officer.cuffing || !playerBody || sim.police.roadside?.id!==officer.id)return;
-  const weight=THREE.MathUtils.smoothstep(sim.police.arrest,.7,.89);
-  if(!weight)return;
+  if(!officer.cuffing || !playerBody || sim.police.gripOfficer!==officer)return;
+  const t=sim.police.arrest,wrists=THREE.MathUtils.smoothstep(t,.56,.78);
   for(const side of ['l','r']){
-    playerBody.bones[playerBody.rig.index.get('hand_'+side)].getWorldPosition(handGoal);
+    // Catch the nearer elbow during the turn, then bring both hands
+    // down to the wrists. Preserve the raised hands on surrender.
+    const catchArm=!sim.police.surrendering && side===sim.police.gripSide;
+    const weight=catchArm ? THREE.MathUtils.smoothstep(t,0,.17) : THREE.MathUtils.smoothstep(t,.52,.78);
+    if(!weight)continue;
     const hand=body.bones[body.rig.index.get('hand_'+side)];
     hand.localToWorld(supportPalm.copy(gripOffset));
-    reachWithHand(body,side,gripOffset,supportPalm.lerp(handGoal,weight));
+    if(catchArm && wrists<1){
+      playerBody.bones[playerBody.rig.index.get('lowerarm_'+side)].getWorldPosition(handGoal);
+      supportPalm.lerp(handGoal,weight);
+    }
+    playerBody.bones[playerBody.rig.index.get('hand_'+side)].getWorldPosition(handGoal);
+    reachWithHand(body,side,gripOffset,supportPalm.lerp(handGoal,catchArm?wrists:weight));
   }
 }
 function drawOfficers(dt,p,extras){
@@ -4853,7 +4861,7 @@ function frame(now) {
       }else{
         p.angle=Math.atan2(target.x-p.x,target.z-p.z);target.heading=p.angle+Math.PI;
         const approach=Math.min(.8,Math.max(0,Math.hypot(target.x-p.x,target.z-p.z)-.56)*4);
-        controls={moveX:Math.sin(p.angle)*approach,moveZ:Math.cos(p.angle)*approach};p.guard=.2;
+        controls={moveX:Math.sin(p.angle)*approach,moveZ:Math.cos(p.angle)*approach,grappling:true};p.guard=.2;
       }
     }
     if(wheelSelection!==null){
@@ -5092,7 +5100,7 @@ function frame(now) {
     sim.threats=crowd?.threats||[];
     const rideControls=paused || traveling || mapOpen || interaction?.open ? null : cityRides;
     hud.city=sim.city;
-    hud.update(sim,focusedAim(),rideControls,pizzaShift?.hud());
+    hud.update(sim,focusedAim(),rideControls,pizzaShift?.hud(),matchMedia('(pointer:coarse)').matches?'touch':input.lastDevice);
     updateJobDirections();updateDirections();saveProgress();updateLocation();updateTimeButton();hudTime=0;
   }
   const surfaceSwimmer=sim.player.water?.tidal && sim.player.y+1.65>=WATER_LEVEL ? sim.player : null;

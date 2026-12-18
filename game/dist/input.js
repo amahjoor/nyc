@@ -542,6 +542,8 @@ export class Input {
       grab=grab||(has('KeyJ')?-1:has('KeyL')?1:0);handbrake=false;
     }
     return {
+      surrender:onFoot && !skating && this.context()==='walk' && (has('KeyN') || this.touch.has('surrender') ||
+        Boolean(this.padButtons[14] && !this.padAim && !this.padWheel && !this.keyWheel)),
       skateTrick:pop?.name,charge:pop?.charge??load,load,manual,grab,pushFoot,
       duck:this.context()==='drive' && (has('KeyX') || ps5 && this.psControls.ducking),
       jog: Boolean(this.jogging || padJog), forward, turn, lift: Math.max(-1,Math.min(1,Number(climb) - Number(descend)+padLift)), brake: false, handbrake, jumpPressed, run, wheelie,

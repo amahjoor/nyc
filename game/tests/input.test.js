@@ -762,3 +762,27 @@ test('keyboard, locked mouse and drag aiming work in both rows of a car',t=>{
     assert.deepEqual(actions.splice(0),['weaponSlot','weaponOpen','weaponClose','fire','lightOrReload','fire']);
   }
 });
+
+test('surrender is a deliberate hold on foot, released with the key, touch or D-pad',t=>{
+  const handlers={};
+  const touch={dataset:{control:'surrender'},setPointerCapture(){},classList:{add(){},remove(){}},
+    addEventListener(name,callback){handlers[name]=callback;}};
+  const {input,target,pad}=movementInput(t,undefined,undefined,[touch]);
+  input.context=()=>'walk';
+  const raised=()=>input.sample(0,1/60,true).surrender;
+  assert.equal(raised(),false);
+  target.emit('keydown',{code:'KeyN',target:{tagName:'CANVAS'}});
+  assert.equal(raised(),true);
+  assert.equal(input.sample(0,1/60,false).surrender,false);
+  target.emit('keyup',{code:'KeyN'});
+  assert.equal(raised(),false);
+  handlers.pointerdown({pointerId:1,preventDefault(){}});
+  assert.equal(raised(),true);
+  handlers.lostpointercapture();
+  assert.equal(raised(),false);
+  pad.buttons.push(...Array.from({length:4},()=>({pressed:false,value:0})));
+  pad.buttons[14].pressed=true;
+  assert.equal(raised(),true);
+  pad.buttons[14].pressed=false;
+  assert.equal(raised(),false);
+});

@@ -182,7 +182,7 @@ export class HUD {
     clearTimeout(this.healthTimer);
     this.healthTimer = setTimeout(() => { display.hidden = true; }, 4000);
   }
-  update(sim, aiming = false, cityRides = null, kitchen = null) {
+  update(sim, aiming = false, cityRides = null, kitchen = null, device = 'keyboard') {
     const p=sim.player, driving=p.mode==='drive', passenger=p.mode==='passenger', mission=sim.mission;
     const ride=sim.transport?.active, flying=isAircraft(ride?.spec);
     const cycling=p.mode==='bike', skating=p.mode==='skate';
@@ -237,15 +237,22 @@ export class HUD {
     const outlined = status === 'reported' || status === 'unknown';
     const starRow = '<span class="on">' + (outlined ? '☆' : '★').repeat(shown) + '</span><span class="off">' + '☆'.repeat(MAX_STARS - shown) + '</span>';
     if (this.previous['wanted-stars'] !== starRow) { $('wanted-stars').innerHTML = starRow; this.previous['wanted-stars'] = starRow; }
-    this.text('wanted-label', police.roadside?.stage==='order' ? 'STEP OUT' : police.arrest > .15 ? 'HANDS UP' : searching && police.searchRoom ? 'POLICE INVESTIGATING' : STATUS[status].label);
+    this.text('wanted-label', police.roadside?.stage==='order' ? 'STEP OUT' : police.arrest > .55 ? 'CUFFING' : police.arrest>0 ? 'IN THEIR GRIP' : police.surrendering ? 'HANDS UP' : searching && police.searchRoom ? 'POLICE INVESTIGATING' : STATUS[status].label);
     this.text('wanted-clues', (police.clues || []).map(clue => CLUES[clue]).join(' · '));
     const wanted = $('wanted');
     wanted.classList?.toggle('calm', status === 'clear');
     wanted.classList?.toggle('spotted', Boolean(stars && sim.spotted));
     wanted.classList?.toggle('searching', status === 'lost');
     for (const key of ['reported', 'unknown', 'wanted', 'heat']) wanted.classList?.toggle('is-' + key, status === key);
+    const hands=$('give-up');
+    if(hands){
+      hands.hidden=!police.canSurrender;
+      if(!hands.hidden)this.text('give-up',police.surrendering?'KEEP HANDS UP':
+        device==='touch'?'HOLD TO SURRENDER':device==='pad'?'HOLD ◀ TO SURRENDER':'HOLD N TO SURRENDER');
+    }
+    wanted.classList?.toggle('cuffing',police.arrest>0);
     const evade = $('wanted-evade');
-    if (evade?.style) evade.style.width = status === 'lost' && Number.isFinite(police.evadeTotal) && police.evadeTotal ? Math.round(100 * (1 - Math.max(0, police.evade) / police.evadeTotal)) + '%' : '0%';
+    if (evade?.style) evade.style.width = police.arrest>0 ? Math.round(100*police.arrest)+'%' : status === 'lost' && Number.isFinite(police.evadeTotal) && police.evadeTotal ? Math.round(100 * (1 - Math.max(0, police.evade) / police.evadeTotal)) + '%' : '0%';
     const trip=cityRides?.trip;
     const freeWheel=passenger && cityRides && sim.freeWheel?.();
     const whereTo=passenger && cityRides?.whereTo;

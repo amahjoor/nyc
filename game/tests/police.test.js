@@ -123,8 +123,11 @@ test('one officer cuffs a stopped suspect while the partner covers the arrest', 
   const [near, partner] = police.officers;
   Object.assign(near, { x: p.x + 1.5, z: p.z, sees: true });
   Object.assign(partner, { x: p.x - 3, z: p.z, sees: true });
-  police.report(); police.state = 'chase'; police.arrest = .6;
+  police.report(); police.state = 'chase';
   police._officers(1 / 60);
+  assert.equal(police.arrest,0,'closing from 1.5 m is not contact');
+  assert.ok(until(sim,2,()=>police.arrest>.25)>0);
+  assert.equal(police.gripOfficer,near);
   assert.ok(near.cuffing && !near.aiming);
   assert.ok(partner.aiming && !partner.cuffing);
   assert.equal(police.shots.length, 0);
@@ -788,9 +791,9 @@ test('a death or an arrest is watched before what follows it', () => {
   assert.equal(sim.ending, null); assert.equal(sim.health, 100); assert.equal(sim.cash, 0);
   // Arrested.
   sim.cash = 127.45;
-  sim.heat = 1; sim.police.report(); sim.police.arrest = .99;
+  sim.heat = 1; sim.police.report();
   sim.police.officers.push({ id: 'o', carId: null, x: sim.player.x + 1, z: sim.player.z, y: 0, angle: 0, speed: 0, health: 100, phase: 0, stride: 0, fire: 9, sees: true, aiming: false, returning: false, goal: null, side: 1, dodge: 0 });
-  advance(sim, .2);
+  assert.ok(until(sim,4,()=>sim.ending)>1.9);
   assert.equal(sim.ending?.kind, 'busted'); assert.equal(sim.cash, 0); assert.match(sim.ending.line, /seized \$127.45 in cash/);
   advance(sim, 1.1);
   assert.equal(sim.ending, null); assert.equal(sim.heat, 0); assert.equal(sim.cash, 0);
@@ -1425,15 +1428,93 @@ test('fitness increases the time to cuff a standing suspect without granting imm
     const officer=police.officers[0];
     Object.assign(officer,{x:p.x+1,z:p.z,sees:true,y:p.y,health:100});
     police.report();police.state='chase';
+    Object.assign(officer,{angle:-Math.PI/2,cuffing:true});
     if(down)p.reaction={fall:true};
     police._arrests(.25);
     const progress=police.arrest;
-    assert.ok(progress>0);
+    if(!down)assert.ok(progress>0);
     police.strike(p.x,p.z,p.angle,1,p.y,false,officer);
     assert.ok(!officer.reaction.fall);
     return {progress,health:officer.health};
   }
   const base=grapple(0),trained=grapple(100),down=grapple(100,true);
-  assert.equal(base.progress,down.progress);
+  assert.equal(down.progress,0,'a mid-fall body cannot be cuffed remotely');
   assert.ok(trained.progress<base.progress && trained.health<base.health);
+});
+
+function footStop(distance=.88,heat=1){
+  const sim=alone(new Simulation(grid({roads:[]}))),p=sim.player,police=sim.police;
+  sim.heat=heat;
+  assert.ok(police._dismount(patrolAt(sim,2,47)));
+  const [o,second]=police.officers;
+  Object.assign(o,{x:p.x,z:p.z+distance,y:p.y,angle:Math.PI,sees:true});
+  Object.assign(second,{x:p.x-3,z:p.z,y:p.y,angle:Math.PI/2,sees:true});
+  police.report();police.state='chase';sim.moves=true;sim.endingSeconds=1;
+  return {sim,police,p,o,second};
+}
+
+test('swinging in place, an attempted escape and a kick all break a wrist hold before the lock',()=>{
+  const {sim,police,p,o}=footStop();
+  assert.ok(until(sim,3,()=>police.arrest>.79)>1.5);
+  assert.ok(Math.abs(o.x-p.x)<.02,'an officer at arm’s reach holds steady instead of orbiting');
+  assert.ok(sim.fight(o,'light'));
+  advance(sim,.05);
+  assert.equal(police.arrest,0);
+  for(let i=0;i<360;i++){
+    if(!p.swing)sim.fight(o,'light');
+    sim.step({},1/60);
+    assert.equal(police.arrest,0);
+    assert.ok(!sim.ending);
+  }
+  assert.ok(until(sim,4,()=>police.arrest>.47)>0);
+  assert.ok(sim.kick());
+  advance(sim,.05);
+  assert.equal(police.arrest,0);
+  assert.ok(until(sim,4,()=>police.arrest>.45)>0);
+  sim.step({moveX:1},1/60);
+  assert.equal(police.arrest,0,'resisting immediately, even before reaching walking speed');
+  assert.equal(police.gripOfficer,null);
+});
+
+test('cuffing is continuous and belongs to one officer, with no credit through walls or from a car',()=>{
+  const {sim,police,o,second,p}=footStop();
+  assert.ok(until(sim,3,()=>police.arrest>.65)>1);
+  assert.equal(police.gripOfficer,o);
+  o.sees=false;o.cuffing=false;
+  Object.assign(second,{x:p.x,z:p.z-.8,y:p.y,angle:0,speed:0,cuffing:true});
+  police._arrests(1/60);
+  assert.equal(police.gripOfficer,second);
+  assert.ok(police.arrest<.02);
+  for(const change of [{angle:Math.PI},{airborne:true},{exiting:{}},{y:p.y+.8},
+      {z:p.z-1.4},{reaction:{fall:true}},{sees:false},{dead:true}]){
+    const copy={...second};
+    Object.assign(second,change);
+    police._arrests(.1);assert.equal(police.arrest,0);
+    Object.assign(second,copy,{cuffing:true});
+  }
+  sim.isBlocked=()=>true;
+  police._arrests(.2);
+  assert.equal(police.arrest,0);
+  police.officers.length=0;
+  const car=patrolAt(sim,p.x-2,p.z); car._sees=true;
+  sim.moves=false;
+  for(let i=0;i<200;i++)police._arrests(.05);
+  assert.ok(!sim.ending);assert.equal(police.arrest,0);
+});
+
+test('deliberate surrender lowers the weapon and brings a covering unit to the suspect before arrest',()=>{
+  const {sim,p,police}=footStop(10,4);
+  p.armed=true;police.armed=true;
+  advance(sim,.3,{surrender:true});
+  assert.ok(police.surrendering && !p.armed && !sim.ending);
+  assert.equal(police.arrest,0);
+  assert.ok(until(sim,5,()=>police.arrest>.34,{surrender:true})>0);
+  sim.step({},1/60);
+  assert.ok(!police.surrendering && !sim.ending);
+  assert.ok(police.arrest<.02);
+  assert.ok(until(sim,4,()=>sim.ending,{surrender:true})>1.2);
+  assert.equal(sim.ending.kind,'busted');
+  const lead=police.gripOfficer;
+  assert.ok(lead && Math.hypot(lead.x-p.x,lead.z-p.z)<.92);
+  assert.equal(sim.health,100);
 });
