@@ -155,12 +155,30 @@ export class HUD {
     this.radarExpanded = expanded;
     this.mapPanel.classList.toggle('radar-expanded', expanded);
   }
+  updateHealth({health,ending}) {
+    if(health===this.lastHealth)return;
+    if(this.lastHealth===null || ending)this.lastHealth=health;
+    else this.showHealth(health);
+  }
   showHealth(health) {
     const display = $('health-display');
-    const value = Math.round(health);
-    this.lastHealth = health;
-    $('health-bar').value = value;
-    display.hidden = false;
+    const previous=this.lastHealth, value=health>0?Math.max(1,Math.round(health)):0;
+    this.lastHealth=health;
+    $('health-bar').value=health;
+    this.text('health-value',String(value));
+    display.classList.toggle('low',health<=25);
+    display.hidden=false;
+    // The bar is already at the true value on the very first visible
+    // frame. Only the pale strip between the old and new values recedes.
+    if(health!==previous){
+      this.healthDrop?.cancel();
+      if(previous>health && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+        const from='scaleX('+previous/100+')',to='scaleX('+health/100+')';
+        this.healthDrop=$('health-loss').animate?.([
+          {transform:from},{transform:from,offset:.26,easing:'ease-out'},{transform:to}
+        ],{duration:690});
+      }
+    }
     clearTimeout(this.healthTimer);
     this.healthTimer = setTimeout(() => { display.hidden = true; }, 4000);
   }
@@ -196,8 +214,6 @@ export class HUD {
     this.lastChecking=checking;
     if(!$('cash-display').hidden)this.text('hud-checking',formatMoney(checking/100));
     this.updateCash(sim.cash);
-    if (this.lastHealth !== null && sim.health !== this.lastHealth && !sim.ending) this.showHealth(sim.health);
-    this.lastHealth = sim.health;
     const body=p.water||p.cabinWater||p.move?.waterExit,air=body?.air??1;
     const submerged=Boolean(body?.depth>0 || air<.995);
     $('breath-display').hidden=Boolean(!submerged || sim.ending);

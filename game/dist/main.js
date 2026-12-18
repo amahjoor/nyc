@@ -5563,6 +5563,8 @@ function frame(now) {
   }
   interaction?.update(paused||cityView||mapOpen||traveling?0:dt);
   phone?.update(elapsed);
+  // Resolve damage after crowd contacts, even between map and prompt refreshes.
+  hud.updateHealth(sim);
   updateTouchAction(updateHUD);
   updateEntryTitle();
   // A red-light camera's flash: the frame blows out for a tenth of a second.
