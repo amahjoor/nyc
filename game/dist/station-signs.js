@@ -19,10 +19,11 @@ export function stationSigns(width=2048,height=1024) {
       paint(ctx,w,h);
       ctx.restore();
     }
-    return (x,y,z,across,tall,angle=0) => {
+    return (x,y,z,across,tall,angle=0,pitch=0) => {
       const c=Math.cos(angle),s=Math.sin(angle),i=vertices.length/3;
       for(const [a,b] of [[0,0],[1,0],[1,1],[0,1]]) {
-        vertices.push(x+(a-.5)*across*c,y+(b-.5)*tall,z-(a-.5)*across*s);
+        const u=(a-.5)*across,v=(b-.5)*tall,d=v*Math.sin(pitch);
+        vertices.push(x+u*c+d*s,y+v*Math.cos(pitch),z-u*s+d*c);
         uv.push((l+1+a*(w-2))/width,1-(t+1+(1-b)*(h-2))/height);
       }
       indices.push(i,i+1,i+2,i,i+2,i+3);
