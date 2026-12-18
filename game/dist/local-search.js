@@ -9,6 +9,7 @@
 // the name, the name itself with numbers as digits, and the kind of street.
 
 import { punMode } from './business-puns.js';
+import { companionName } from './district-signs.js';
 import { aliasForPlace, facilityIndex, KINDS } from './places.js';
 
 const UNITS = { ZERO: 0, ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5, SIX: 6, SEVEN: 7, EIGHT: 8, NINE: 9, TEN: 10, ELEVEN: 11, TWELVE: 12, THIRTEEN: 13, FOURTEEN: 14, FIFTEEN: 15, SIXTEEN: 16, SEVENTEEN: 17, EIGHTEEN: 18, NINETEEN: 19,
@@ -211,12 +212,14 @@ export function parseQuery(text) {
  * The names of the bundled places, for searching the whole city at once.
  * `data` is place-names.json: { kinds, places: [[name, x, z, kind, borough]] }.
  */
-export function createPlaceIndex(data = null) {
+export function createPlaceIndex(data = null, usePuns = punMode) {
   const places = (data?.places || []).map(([raw,x,z,kind,borough,listing])=>{
     const kindIndex=facilityIndex(kind,raw,data.kinds);
     const known = KINDS[kindIndex];
-    const name = punMode && known?.label === data.kinds[kindIndex] ? aliasForPlace(raw,known,x,z) : raw;
-    return {name,x,z,kindIndex,...(listing?.id?{listing}:{}),kind:data.kinds[kindIndex] || '',borough:BOROUGH_NAMES[borough] || '',order:borough,words:plain(name).split(' ')};
+    const renamed=usePuns && known?.label === data.kinds[kindIndex];
+    const name = renamed ? aliasForPlace(raw,known,x,z) : raw;
+    const companion=renamed?companionName(raw,x,z):'';
+    return {name,x,z,kindIndex,companion,...(listing?.id?{listing}:{}),kind:data.kinds[kindIndex] || '',borough:BOROUGH_NAMES[borough] || '',order:borough,words:plain(name).split(' ')};
   });
   const facilities = {
     hospital: places.filter(place => place.kind === 'Hospital'),
@@ -250,7 +253,8 @@ export function createPlaceIndex(data = null) {
         // The mapped clubs use both spellings, and some share a name with their café.
         if (kindQuery === place.kind) score = 5;
         else if (lifeTime && place.kind === 'Gym' && /^LIFE ?TIME(?: FITNESS)?$/.test(name)) score = 6;
-        else if (name === whole) score = 5;
+        else if (name === whole || place.companion === whole) score = 5;
+        else if (place.companion && place.companion.includes(whole)) score = 4;
         else if (name.startsWith(`${whole} `)) score = 4;
         else if (asked.every((word, i) => place.words.some(own => own === word || (word.length >= (i === asked.length - 1 ? 2 : 3) && own.startsWith(word))))) score = name.startsWith(asked[0]) ? 3 : 2;
         else if (asked.length === 1 && place.words.some(own => typo(own, whole))) score = 1;

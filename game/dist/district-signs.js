@@ -39,7 +39,28 @@ export function localStreetName(text,x,z){
   return block && (block!=='mulberry'||z>680)?text+'  '+street:text;
 }
 
-// Short trade descriptions rather than guessed translations of proper names.
+// Original companion names for licensed shops in the Chinatown blocks.
+// Keep them short enough for a traditional projecting board. The English
+// and Chinese jokes can play on different sounds (e.g. 鑊 / wok and Wo).
+const companions={
+  NOMWAH:'南花茶室', NOMWAHRESTAURANT:'南花茶室', NOMWAHTEAPARLOR:'南花茶室',
+  WOHOP:'鑊合飯店', WOHOP17:'鑊合飯店', WOHOPNEXTDOOR:'隔籬鑊合', WOHOPKITCHEN:'鑊合小廚',
+  MEILAIWAH:'美味華', MEILAIWAHWONTONNOODLE:'美味華麵',
+  GONGCHA:'共茶', KUNGFUTEA:'茶出功夫', VIVIBUBBLETEA:'微微有茶',
+  TAIPANBAKERY:'大包餅店', CHINATOWNTAIPANBAKERY:'大包餅店', FAYDABAKERY:'飛撻西餅',
+  GREATNYNOODLETOWN:'麵麵俱到', NOODLEVILLAGE:'一麵之緣', WONTONNOODLE:'撈個麵',
+  TASTYHANDPULLEDNOODLES:'拉麵高手', GRANDMASDUMPLINGHOUSE:'婆婆好餃', TASTYDUMPLING:'餃餃者',
+  PEKINGDUCKHOUSE:'京城鴨韻', NORTHDUMPLING:'北餃之星', SHANDONGDUMPLING:'山東餃子',
+  HOPKEE:'合記好味', DIMSUMGOGO:'點心快步', DIMSUMPALACE:'點心殿堂',
+  MAXISNOODLE3:'滿麵春風', CHANGLAIFISHBALLSNOODLES:'常來魚蛋', BAONOODLEHOUSE:'包你滿意',
+  EASYJOYHOTPOTDIMSUMBUFFET:'鍋得開心', GOLDENMANNABAKERY:'金滿包', WHITESWANBAKERY:'鵝有好餅',
+};
+export function companionName(raw,x,z){
+  if(!raw||!localBlock(x,z))return '';
+  return companions[raw.toUpperCase().replace(/[^A-Z0-9]/g,'')]||'';
+}
+
+// Trade descriptions remain the fallback. No machine translation of names.
 const trade={
   chinese:'小菜飯店|中式餐館|美食小館',bakery:'麵包西餅|唐餅糕點',seafood:'海鮮酒家',
   fishmarket:'生猛海鮮',panasian:'亞洲美食',icecream:'手工雪糕',juice:'鮮榨果汁',coffee:'咖啡茶座',
@@ -87,6 +108,7 @@ function makeSign(place){
     else if(/ROASTED|ROAST DUCK|BBQ/i.test(original))options='港式燒臘';
     else if(/HERBAL|GINSENG/i.test(original))options='中藥參茸';
   }
+  if(!it&&place.registeredName)options=companionName(original,x,z)||options;
   if(!options)return null;
   const lines=options.split('|'),tagline=lines[seed%lines.length];
   const palette=paints[it?'italy':'china'];

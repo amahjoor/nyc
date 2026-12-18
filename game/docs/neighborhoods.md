@@ -17,6 +17,8 @@ In the city map, follow Mott south from Canal to Bayard and turn east on Pell. R
 
 The coordinates in `dist/district-signs.js` and `dist/district-lights.js` are in game metres. The highlighted stretches follow roads in cells `0_0` and `0_1`. These are styling choices around specific streets. They do not define official neighborhood boundaries. Leave mixed streets mixed. A restaurant, a pharmacy and a watch shop need different signs.
 
+In the fictional edition, look for two names belonging to one address. Try searching the handset for **鑊合** or **Wok Hop 17**. Both point to the same room. These are original jokes written for the game. The reference lettering includes [和合 on Mott Street](https://stkate.elsevierpure.com/ws/portalfiles/portal/39860095/nwav51_amp-omp_Cantonese_tse_h.pdf#page=13), [大班](https://www.taipanbakery.com/chinese-locations.html), [美麗華](https://mlwbakery.com/) and [貢茶](https://www.gongchatea.com/). For example, 鑊 is a wok, and the character 包 in 大包餅店 suggests a bun. The local edition keeps its original business names and descriptive subtitles.
+
 The near model and distant sign atlas share the same lettering and colors. A second strip on the near lettering sheet supplies both sides of the projecting sign. The bundled [Noto Sans CJK TC Bold subset](../dist/assets/fonts/canal-tc-OFL.txt) contains the Chinese characters in `district-signs.js` and `places.js`. Update the subset when adding a character. Check the result on a browser without system CJK fonts.
 
 Run `node --test tests/district-signs.test.js tests/street-signs.test.js tests/storefronts.test.js tests/stands.test.js` from the game directory.

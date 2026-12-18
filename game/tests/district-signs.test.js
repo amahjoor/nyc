@@ -78,3 +78,29 @@ test('decorations hang only between tall frontages and release the street mesh o
   assert.equal(group.children.length,0);
   lighting.dispose();
 });
+
+test('Chinese companion wordplay follows the actual storefront on the map and hanging blade',async()=>{
+  const {unpackPlace,KIND,KINDS}=await import('../dist/places.js');
+  const {createPlaceIndex}=await import('../dist/local-search.js');
+  const points=[
+    ['WO HOP 17','chinese',230,1029,'鑊合飯店','Wok Hop 17'],
+    ['MEI LAI WAH','bakery',229,929,'美味華','Mei Lai Wow'],
+    ['NOM WAH RESTAURANT','chinese',284,995,'南花茶室','Nom Nom Wah'],
+    ['CHINATOWN TAI PAN BAKERY','bakery',280,729,'大包餅店','Chinatown Pie Pan Bakery'],
+    ['FAY DA BAKERY','bakery',299,775,'飛撻西餅','Fay Dough Bakery'],
+    ['GONG CHA','coffee',232,926,'共茶','Gong Chai'],
+  ];
+  const data={kinds:KINDS.map(k=>k.label),places:points.map(([name,kind,x,z])=>[name,x,z,KIND[kind].index,1])};
+  const search=createPlaceIndex(data,true);
+  for(const [name,kind,x,z,line,fiction] of points){
+    const row=[x,z,KIND[kind].index,name];
+    const rendered=signFor(unpackPlace(row,'point',true));
+    assert.equal(rendered.name,fiction);
+    assert.equal(rendered.tagline,line);
+    assert.equal(rendered.style.district,'china');
+    assert.notEqual(signFor(unpackPlace(row,'actual',false)).tagline,line);
+    assert.equal(search.search(line.slice(0,2))[0].name,fiction);
+    assert.equal(search.search(fiction)[0].x,x);
+  }
+  assert.equal(createPlaceIndex(data,false).search('鑊合').length,0);
+});
