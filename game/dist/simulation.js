@@ -1159,7 +1159,7 @@ export class Simulation {
   fireFlight(){
     const p=this.player;
     if(!p.grounded || p.mode!=='walk' || this.room || this.subway || p.standing)return null;
-    return this.streetObjects.platforms.floor(p.x,p.z,p.y)?.flight??null;
+    return this.sites.flight(p)??this.streetObjects.platforms.floor(p.x,p.z,p.y)?.flight??null;
   }
 
   _footSurface(x,z,options){

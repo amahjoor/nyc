@@ -79,7 +79,7 @@ export class SitePhysics {
   }
   visit(){
     for(const site of this.active.values()){
-      const v=site.gate?.visit(this.sim);
+      const v=site.gate?.visit(this.sim)??site.visit?.(this.sim);
       if(v)return v;
     }
   }
@@ -106,6 +106,11 @@ export class SitePhysics {
       const {a,b}=roomLocal(f,x,z);
       if(inSite(f,a,b))return {site,a,b};
     }
+  }
+  flight(p){
+    if(!this.active.size)return;
+    const pos=this.at(p.x,p.z,p.y);
+    if(pos?.site.plan.kind==='school')return pos.site.floorAt(pos.a,pos.b,p.y)?.flight;
   }
   surfaceAt(x,z,options){
     const y=options?.referenceHeight;

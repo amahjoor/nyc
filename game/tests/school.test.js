@@ -1,0 +1,129 @@
+import {Simulation} from '../dist/simulation.js';
+import {roomLocal,roomPoint} from '../dist/room.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {schoolPlan} from '../dist/school-plan.js';
+import {schoolSite} from '../dist/school-site.js';
+
+// Flood from the cross hall at just over the character radius. Check
+// the last metre inside every door, not just the corridor outside.
+function access(f,step=.28){
+  const s=schoolSite(f),width=Math.floor(f.width/step),depth=Math.floor(f.depth/step);
+  const ox=f.lo+step/2;
+  const bad=[];
+  for(let t of f.floors){
+    const queue=[],marks=new Uint8Array(width*depth);
+    const mark=(i,j)=>{
+      if(i<0||j<0||j>=depth||i>=width)return;
+      const key=j*width+i;if(marks[key])return;
+      const a=ox+step*i,b=step*j;
+      marks[key]=1;
+      if(s.contact(a,b,.41,t.y,1.7))return;
+      marks[key]=2;queue.push(key);
+    };
+    mark(Math.round((f.stair.mid-ox)/step),Math.round((f.cross.start+1.16)/step));
+    for(let i=0;i<queue.length;i++){
+      const el=queue[i],x=el%width,b=Math.floor(el/width);
+      mark(x+1,b);mark(x-1,b);mark(x,b-1);mark(x,b+1);
+    }
+    function hit(a,b,name=0){
+      const x=Math.round((a-ox)/step),z=Math.round(b/step);
+      if(marks[z*width+x]!==2)bad.push([t.k,name,a.toFixed(1),b.toFixed(1)]);
+    }
+    if(!t.k)hit(0,.5,'entry');
+    if(f.levels>1)for(let sign of [-1,1])if(sign<0?t.k!==f.levels-1:!!t.k){
+      const a=f.stair.mid+sign*f.stair.half*.5;
+      hit(a,f.stair.turn+.68,'stair');
+    }
+    for(let r of t.rooms){
+      if(r.type==='gallery'||r.atrium)continue;
+      const a=r.face===Math.PI/2?r.l+1:r.face===-Math.PI/2?r.r-1:r.center;
+      const b=r.face===Math.PI?r.end-1:r.face===0?r.start+1:r.door;
+      hit(a,b,r.id);
+    }
+  }
+  return bad;
+}
+
+function building(width,depth,center=0,height=22,name='P.S. 130 Hernando de Soto',x=0){
+  return {x,z:0,nx:0,nz:-1,tx:1,tz:0,width:Math.min(10,width-2*Math.abs(center)),
+    place:{id:'school-'+x,name,x,z:0,kind:'school',bin:1003086},
+    building:{id:'lot-'+x,height,polygon:[[x+center-width/2,0],[x+center+width/2,0],[x+center+width/2,depth],[x+center-width/2,depth]]}};
+}
+function schoolWalk(f,rate=60){
+ const s=schoolSite(f),[x,z]=roomPoint(f,0,-2);
+ let sim;
+ sim=new Simulation({bounds:{minX:x-90,minZ:z-90,maxX:x+90,maxZ:z+90},roads:[],buildings:[f.building],spawn:{x,z,angle:f.stair.angle},sampleSurface:(x,z,opts)=>sim?.sites.surfaceAt(x,z,opts)??{elevation:f.street}});
+ sim.sites.set([s]);sim.moves=true;sim.cars=[];
+ const p=sim.player,S=f.stair;
+ let max=0, flights=0;
+ function walk(a,b,level){
+   const [x,z]=roomPoint(f,a,b);
+   for(let i=0;i<rate*17;i++){
+     const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+     if(d<.083)break;
+     const y=p.y;
+     sim.step({moveX:dx/Math.max(d,.36),moveZ:dz/Math.max(d,.36)},1/rate);
+     max=Math.max(max,Math.abs(p.y-y));
+     if(sim.fireFlight())flights++;
+   }
+   for(let i=0;i<rate*.37;i++)sim.step({},1/rate);
+   const {a:va,b:vb}=roomLocal(f,p.x,p.z);
+   if(Math.hypot(va-a,vb-b)>.23 || Math.abs(p.y-f.floor-level*f.rise)>.062)throw Error('Walk missed '+[a,b,level]+' at '+[va,vb,p.y-f.floor]);
+ }
+ const entry=S.mid-S.half*.5,exit=S.mid+S.half*.5,bottom=S.start-1.45,top=S.turn+.83;
+ walk(0,bottom,0);
+ for(let k=0;k<f.levels-1;k++){walk(entry,bottom,k);walk(entry,top,k+.5);walk(exit,top,k+.5);walk(exit,bottom,k+1);}
+ for(let k=f.levels-1;k>=1;k--){walk(exit,bottom,k);walk(exit,top,k-.5);walk(entry,top,k-.5);walk(entry,bottom,k-1);}
+ walk(0,bottom,0);walk(0,-2,(f.street-f.floor)/f.rise);
+ return {max,flights};
+}
+
+test('campus levels occupy actual parcels and the two programs share common facilities',()=>{
+  const front=building(56,34,0,29,'Chelsea Career and Technical');
+  const sibling={...front,place:{...front.place,id:'z',name:'NYC iSchool'}};
+  const f=schoolPlan(front,[front,sibling]);
+  assert.equal(f.campus.length,2);
+  assert.equal(f.style,'stone');
+  assert.equal(f.program,'technical');
+  assert.equal(f.levels,3);
+  assert.ok(f.width>=50 && f.depth>32 && f.ceiling<front.building.height);
+  assert.equal(f.floors[0].rooms.filter(r=>r.type==='gym').length,1);
+  assert.equal(f.floors[1].rooms.filter(r=>r.atrium).length,1);
+  assert.ok(f.floors[2].rooms.some(r=>r.type==='lab'));
+  assert.ok(f.floors[1].seats.some(t=>t.y>4));
+  assert.equal(schoolPlan(building(9,28)),undefined);
+  assert.equal(schoolPlan(building(32,12)),undefined);
+  assert.equal(schoolPlan(building(25,19,0,3)),undefined);
+  assert.equal(schoolPlan(front,[],(x,z)=>Math.max(z-4,0)*.12),undefined);
+});
+
+test('nearly centred and corner school doors lead to all student spaces at full walking width',()=>{
+  for(let i=0;i<54;i++){
+    const w=14+(i*3.781)%46,d=15+(i*1.698)%22,c=(i*1257.31%2-1)*(w*.5-2.45);
+    const f=schoolPlan(building(w,d,c,10.83+i%6,['Arts Academy','NYC Academy','PS 130'][i%3],i));
+    assert.ok(f);
+    assert.ok(f.floors[0].rooms.filter(r=>r.type==='hall'||r.type==='gym').length<=1);
+    assert.deepEqual(access(f,.29),[],f.place.name+' at '+[w,d,c]);
+  }
+});
+
+test('ascend both flights on each storey and descend to the original street without floating',()=>{
+  for(const hz of [15,30,60,144]){
+    const f=schoolPlan(building(52,17.31,1,25),[],(x,z)=>9.52+z*.017);
+    const {flights,max}=schoolWalk(f,hz);
+    assert.ok(flights>5*hz);
+    assert.ok(max<.19);
+  }
+});
+
+test('a ground-floor visitor cannot walk up the wrong side or cross through the stair rail',()=>{
+  const f=schoolPlan(building(41,29)),s=schoolSite(f),t=f.stair;
+  assert.ok(s.contact(t.mid+1,t.start-.09,.4,0,1.7));
+  assert.ok(s.contact(t.mid,t.start+2,.4,1,1.7));
+  assert.equal(s.contact(t.mid,t.turn+.66,.4,f.rise/2,1.7),null);
+  assert.equal(s.floorAt(0,2,f.floor).elevation<f.floor,true);
+  assert.ok(s.contact(0,.1,.8,0,1.7,{controlled:true}));
+  assert.equal(s.contact(0,.1,.4,0,1.7),null);
+  assert.ok(s.contact(0,.1,.4,f.rise,1.7));
+});
