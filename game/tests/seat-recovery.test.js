@@ -149,3 +149,25 @@ test('a worker falls along a narrow run between a pastry case and the rack, away
     }
   }
 });
+
+test('a sliding server stops at a chair even with a clear path for the pelvis',()=>{
+  for(const skew of [0,.31,-.24])for(const yaw of [0,1.43])for(const side of [1,-1]){
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    const chair={a:0,b:4,w:.53,d:.49,solid:true};
+    const plan={x:341,z:128,width:7,depth:9,tx:c,tz:s,nx:s,nz:-c,skew,things:[chair]};
+    const [x,z]=roomPoint(plan,-1.88*side,4);
+    const person={x,y:11.34,z,heading:-.74};
+    const r=receiveImpulse(person,8.1*side*c,8.1*side*s,{fall:true,rest:4,lift:1.65});
+    for(let i=0;i<95;i++){
+      stepRoomInjury({plan,floor:11.34},person,.028);
+      const angle=person.heading+Math.atan2(r.side,r.forward);
+      for(const reach of [0,.36,.58,.74,.93]){
+        const p=roomLocal(plan,person.x+reach*Math.sin(angle),person.z+reach*Math.cos(angle));
+        assert.ok(Math.abs(p.a)>.43 || Math.abs(p.b-4)>.41,JSON.stringify({p,skew,yaw,side,i,reach}));
+      }
+    }
+    const travel=roomLocal(plan,person.x,person.z).a*side+1.88;
+    assert.ok(travel>.42 && travel<.62,'retain motion until shoulder contact, got '+travel);
+    assert.ok(Math.hypot(r.vx,r.vz)<.005);
+  }
+});

@@ -11,22 +11,69 @@ function roomForFall(room,actor,hit){
   const origin=roomLocal(room,x,z),fixture=actor.backToSeat?.seat.fixture;
   const toward=heading+Math.atan2(hit.side,hit.forward);
   const side=room.width/2-.36*Math.hypot(1,room.skew||0);
+  const scale=(actor.look?.height||1.76)/1.76;
   let best=-Infinity,turn=toward;
   for(let i=0;i<16;i++){
     const angle=toward+Math.ceil(i/2)*(i%2?1:-1)*Math.PI/8;
     const dx=Math.sin(angle),dz=Math.cos(angle);
-    let roomLeft=0;
-    for(let n=1;n<=5;n++){
-      const end=roomLocal(room,x+dx*n*.2,z+dz*n*.2);
-      if(Math.abs(end.a)>side || end.b<.36 || end.b>room.depth-.36 ||
-         room.things.some(t=>t.solid && t!==fixture && crossesFixture(origin,end,t,.14)))break;
-      roomLeft=n;
+    // Keep the head, shoulders and trailing legs together as the pelvis
+    // slides. In a tight booth prefer a clear torso over extended feet.
+    function reach(step,count){
+      for(let n=count;n>0;n--){
+        const end=roomLocal(room,x+dx*n*step,z+dz*n*step);
+        if(Math.abs(end.a)<=side && end.b>=.36 && end.b<=room.depth-.36 &&
+           !room.things.some(t=>t.solid && t!==fixture && crossesFixture(origin,end,t,.18)))return n;
+      }
+      return 0;
     }
-    const score=roomLeft+Math.cos(angle-toward);
-    if(score>best){turn=angle;best=score;}
-    if(roomLeft===5)break;
+    const front=reach(.19*scale,5),back=reach(-.2*scale,3);
+    const score=front+.41*back+Math.cos(angle-toward);
+    if(score>best){
+      turn=angle;best=score;
+      const db=-dx*room.nx-dz*room.nz,da=dx*room.tx+dz*room.tz-(room.skew||0)*db;
+      const head=front*.19*scale,feet=back*.2*scale;
+      hit.roomSpan={da,db,offset:(head-feet)/2,radius:(head+feet)/2,fixture};
+    }
+    if(front===5 && back===3)break;
   }
   hit.side=Math.sin(turn-heading);hit.forward=Math.cos(turn-heading);
+}
+
+// Sweep the fallen body against a padded box. The possible separating
+// axes are the two faces of the box and the normal of the body segment.
+// Return the first contact so the remaining momentum slides along its edge.
+function catchFixture(room,span,from,to){
+  const va=to.a-from.a,vb=to.b-from.b;
+  if(!span || !span.radius || Math.abs(va)+Math.abs(vb)<1e-7)return;
+  const {da,db,offset,radius,fixture}=span;
+  const a=from.a+da*offset,b=from.b+db*offset;
+  let stop=1,normal;
+  for(const thing of room.things){
+    if(!thing.solid || thing===fixture)continue;
+    const x=thing.a-a,y=thing.b-b,w=thing.w*.5+.18,d=thing.d*.5+.18;
+    const ea=w+Math.abs(da)*radius,eb=d+Math.abs(db)*radius;
+    if(Math.abs(x)>ea+Math.abs(va) || Math.abs(y)>eb+Math.abs(vb))continue;
+    let enter=-Infinity,leave=stop,na,nb;
+    function overlaps(gap,speed,extent,u,v){
+      if(Math.abs(speed)<1e-9)return Math.abs(gap)<=extent;
+      const sign=speed>0?1:-1;
+      const first=(gap-sign*extent)/speed;
+      leave=Math.min(leave,(gap+sign*extent)/speed);
+      if(first>enter){enter=first;na=-sign*u;nb=-sign*v;}
+      return enter<=leave;
+    }
+    if(!overlaps(x,va,ea,1,0) || !overlaps(y,vb,eb,0,1) ||
+       !overlaps(x*db-y*da,va*db-vb*da,w*Math.abs(db)+d*Math.abs(da),db,-da) ||
+       enter<0 || enter>=stop)continue;
+    stop=enter;
+    const nn=na*(room.skew||0)-nb;
+    const length=Math.hypot(na,nn);
+    normal={nx:(na*room.tx+nn*room.nx)/length,nz:(na*room.tz+nn*room.nz)/length};
+  }
+  if(!normal)return;
+  const t=Math.max(0,stop-1e-5);
+  const [x,z]=roomPoint(room,from.a+t*va,from.b+t*vb);
+  return {x,z,hit:normal};
 }
 
 export function stepRoomInjury(view, actor, dt) {
@@ -50,6 +97,10 @@ export function stepRoomInjury(view, actor, dt) {
     const side=room.width/2-.35*Math.hypot(1,skew);
     const a=Math.max(-side-Math.min(0,da),Math.min(side-Math.max(0,da),moved.a));
     const b=Math.max(.35-Math.min(0,db),Math.min(room.depth-.35-Math.max(0,db),moved.b));
+    if(reaction.roomSpan && !reaction.recover){
+      const stopped=catchFixture(room,reaction.roomSpan,from,{a,b});
+      if(stopped)return stopped;
+    }
     const [wx,wz]=roomPoint(room,a,b);
     let hit;
     if(a!==moved.a){
