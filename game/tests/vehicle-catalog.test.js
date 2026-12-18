@@ -540,3 +540,23 @@ test('common vehicles have distinct light clusters with working lenses on both c
   }
   assert.equal(shapes.size,rows.length);
 });
+
+test('local model counts stay fixed while a share of each eligible year draws open',()=>{
+  const counts={version:1,variants:[['Honda','Accord',2018,'sedan'],['Ford','Mustang',2023,'coupe'],
+    ['Ford','Mustang',2022,'coupe']],city:[0,600,1,320,2,970],zips:{'10001':[0,500,2,970]}};
+  const zips=[['10001',-120,0,1470,base.city.bodies]];
+  const city=createFleet(null,counts,null,designFor).at(0,0);
+  const local=createFleet({...base,zips},counts,null,designFor).at(0,0);
+  function tally(mix,total){
+    const map={};
+    for(let i=0;i<total;i++){
+      const r=(i+.5)/total,v=drawVehicle(mix,r).identity;
+      assert.equal(drawVehicle(mix,r).identity,v);
+      const key=v.year+(v.asset.design.openTop?' open':' closed');
+      map[key]=(map[key]||0)+1;
+    }
+    return map;
+  }
+  assert.deepEqual(tally(city,1890),{'2018 closed':600,'2023 closed':320,'2022 open':320,'2022 closed':650});
+  assert.deepEqual(tally(local,1470),{'2018 closed':500,'2022 open':320,'2022 closed':650});
+});

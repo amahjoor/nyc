@@ -3,6 +3,7 @@
 // Passenger registrations supply joint make, model, year and body counts
 // for each ZIP. The earlier fleet bundle supplies centroids and paint.
 
+import { convertibleRates } from './convertible-rates.js';
 import { designFor } from './vehicle-designs.js';
 import { carPerformance } from './vehicle-performance.js';
 
@@ -51,9 +52,21 @@ const ENOUGH = 400;
 // Of what drives past, this share is not a neighbour's car but a van or a pickup at work.
 const AT_WORK = .14;
 
+// ZIP weights already include the open cars. Split each joint model-year
+// interval using the borough-wide share without another random draw. The
+// MINI and MX-5 already identify their own body in the base catalog.
+export function convertibleOption(make,model,year,shape){
+  if(shape!=='coupe' || model==='Cooper Convertible' || model==='MX-5')return null;
+  const share=convertibleRates[make+'/'+model]?.[year];
+  if(!share)return null;
+  const suffix=model==='SL-Class'?'Roadster':
+    ['Audi','Porsche','Mercedes-Benz'].includes(make)?'Cabriolet':'Convertible';
+  return {model:model+' '+suffix,share};
+}
+
 // Only named registrations participate in street traffic. Keep the original counts
 // in the catalog so the data viewer can still report registration coverage.
-function registrationPicker(pairs, variants) {
+function registrationPicker(pairs, variants, roofs) {
   const cars = [], ends = [];
   let total = 0;
   for (let i = 0; i < pairs.length; i += 2) {
@@ -69,7 +82,12 @@ function registrationPicker(pairs, variants) {
       const mid = (lo + hi) >>> 1;
       if (spot < ends[mid]) hi = mid; else lo = mid + 1;
     }
-    const identity = cars[lo];
+    let identity = cars[lo];
+    const option=roofs.get(identity);
+    if(option){
+      const start=lo ? ends[lo-1]:0;
+      if(r*total-start<option.share*(ends[lo]-start))identity=option.open;
+    }
     return { identity, shape: identity.shape };
   } };
 }
@@ -164,12 +182,20 @@ function workingFleet(data, design, paints, performance) {
 function registrationCatalog(data, assets, design, performance) {
   if (data?.version !== 1 || !data.city?.length || !Array.isArray(data.variants)) return null;
   const variants = catalogVehicles(data, assets, design, performance);
-  const city = registrationPicker(data.city, variants);
+  const roofs=new Map();
+  for(const car of variants){
+    const {make,model,year,shape}=car;
+    const option=convertibleOption(make,model,year,shape);
+    if(!option)continue;
+    const asset=design?.(make,option.model,year,shape) || null;
+    roofs.set(car,{share:option.share,open:{...car,model:option.model,asset}});
+  }
+  const city = registrationPicker(data.city, variants, roofs);
   if (!city) return null;
   return zip => {
     const pairs = data.zips?.[zip];
     if (!pairs?.length) return city.draw;
-    const local = registrationPicker(pairs, variants);
+    const local = registrationPicker(pairs, variants, roofs);
     if (!local) return city.draw;
     const weight = Math.min(1, local.total / ENOUGH);
     if (weight === 1) return local.draw;
